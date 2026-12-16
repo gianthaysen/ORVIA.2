@@ -14,6 +14,12 @@
    (Mo–So), die noch keine Aktivitaet tragen. Gewaehlt wird die naechste am
    Tag (Abstand 0 zuerst), bei Gleichstand die FRUEHERE (nachgeholt schlaegt
    vorgezogen). Keine Sportart ('other') ⇒ keine Zuordnung.
+   v8-469 (Gians Entscheidung 16.12., ersetzt „naechste am Tag / nachgeholt"): NUR DERSELBE
+   TAG. Der Lauf vom Mittwoch stand beim Montag. Eine Einheit ohne Plan an ihrem Tag
+   bleibt unverknuepft und erscheint dort als „Zusaetzlich". Passt die Art nicht
+   (locker statt Tempo), zaehlt sie trotzdem fuer ihren Tag — die Karte sagt es dazu.
+   Von mehreren Einheiten eines Tages gewinnt die passende. Alles Weitere unten gilt
+   nur noch fuer diese Auswahl.
    v8-468 (Gians Befund 16.12.: 3,9 km in 8:34/km galten als „Intervalle erledigt"):
    beim Laufen muss die Art passen. Ein nachweislich lockerer Lauf erfuellt weder
    Intervalle noch Tempo, ein deutlich zu kurzer keinen Long Run (fits). Er geht an den
@@ -23,7 +29,7 @@
    ============================================================ */
 (function (root) {
   var O = root.ORVIA = root.ORVIA || {};
-  var VERSION = 'plan-auto-link@6';
+  var VERSION = 'plan-auto-link@7';
   var WEEKS_BACK = 8;
 
   function _iso(d) { return (typeof root.todayStr === 'function') ? root.todayStr(d) : new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); }
@@ -46,6 +52,12 @@
     /* Nur Pace: erst ab der langsamen Haelfte des lockeren Bereichs „locker" — Intervalle haben Trabpausen. */
     return (km && a.durationSeconds > 0 && easyLoSec > 0 && a.durationSeconds / km >= easyLoSec + 16) ? 'easy' : null;
   }
+  function refs() {
+    var hrMax = null, easyLo = null;
+    try { var P = root.PROFILE || (typeof PROFILE !== 'undefined' ? PROFILE : null), m = O.sourceContract && O.sourceContract.hfMax ? O.sourceContract.hfMax(P) : null; hrMax = m ? m.value : null; } catch (e) {}
+    try { var g = root.goalOf ? root.goalOf() : null, z = (g && g.targetMin && root.Calc && root.Calc.paceZones) ? root.Calc.paceZones(g.distanceKm, g.targetMin) : null, e2 = z && z.filter(function (x) { return x.k === 'Easy'; })[0]; easyLo = e2 ? e2.lo : null; } catch (e) {}
+    return { hrMax: hrMax, easyLo: easyLo };
+  }
   /* false = passt nachweislich nicht. act.effort, act.km; unit.kind, unit.km */
   function fits(act, unit) {
     if (!act || !unit || act.sportId !== 'running' || !unit.kind) return true;
@@ -62,16 +74,13 @@
     var units = ((input && input.units) || []).filter(function (u) { return u && u.occurrenceId && u.sportId && u.localDate; });
     var taken = {}; var out = [];
     acts.forEach(function (a) {
-      var wk = weekOf(a.localDate); var ad = dayIdx(a.localDate);
-      var cands = units.filter(function (u) { return !taken[u.occurrenceId] && u.sportId === a.sportId && wk.indexOf(u.localDate) >= 0 && fits(a, u); });
+      var cands = units.filter(function (u) { return !taken[u.occurrenceId] && u.sportId === a.sportId && u.localDate === a.localDate; });
       if (!cands.length) return;
       cands.sort(function (x, y) {
-        var dx = Math.abs(dayIdx(x.localDate) - ad), dy = Math.abs(dayIdx(y.localDate) - ad);
-        if (dx !== dy) return dx - dy;
-        return x.localDate < y.localDate ? -1 : x.localDate > y.localDate ? 1 : 0;
+        return (fits(a, y) ? 1 : 0) - (fits(a, x) ? 1 : 0);   /* stabil: sonst Planreihenfolge */
       });
       var pick = cands[0]; taken[pick.occurrenceId] = true;
-      out.push({ activityId: a.id, occurrenceId: pick.occurrenceId, reason: pick.localDate === a.localDate ? 'auto_same_day' : 'auto_same_week' });
+      out.push({ activityId: a.id, occurrenceId: pick.occurrenceId, reason: 'auto_same_day' });
     });
     return out;
   }
@@ -106,9 +115,7 @@
          wandern bei Planaenderung/Verfuegbarkeits-Umbau) — zaehlt nirgends und blockierte
          bisher die automatische Zuordnung („schon verknuepft"). Sie wird wie unverknuepft
          behandelt und protokolliert neu zugeordnet (fromOccurrenceId bleibt erhalten). */
-      var acts = [], linked = [], hrMax = null, easyLo = null;
-      try { var _hm = O.sourceContract && O.sourceContract.hfMax ? O.sourceContract.hfMax(root.PROFILE || (typeof PROFILE !== 'undefined' ? PROFILE : null)) : null; hrMax = _hm ? _hm.value : null; } catch (e) {}
-      try { var _g = root.goalOf ? root.goalOf() : null, _z = (_g && _g.targetMin && root.Calc && root.Calc.paceZones) ? root.Calc.paceZones(_g.distanceKm, _g.targetMin) : null; var _e = _z && _z.filter(function (x) { return x.k === 'Easy'; })[0]; easyLo = _e ? _e.lo : null; } catch (e) {}
+      var acts = [], linked = [], _rf = refs(), hrMax = _rf.hrMax, easyLo = _rf.easyLo;
       (store.listActivities() || []).forEach(function (a) {
         if (!a || (store.isTombstoned && store.isTombstoned(a))) return;
         var c = a.metrics && a.metrics.planLinkCorrection;
@@ -118,8 +125,8 @@
         var rec = { id: a.id || a.clientRecordId, sportId: norm(a.sportId), localDate: ld, startedAt: a.startedAt || '' };
         if (rec.sportId === 'running') {
           rec.effort = effortOf(a, hrMax, easyLo); rec.km = (a.summary && a.summary.distanceKm > 0) ? a.summary.distanceKm : null;
-          rec.auto = !!(c && c.method === 'auto');
         }
+        rec.auto = !!(c && c.method === 'auto');
         var cur = store.planLinkOf(a);
         if (cur) linked.push({ act: rec, occ: cur }); else acts.push(rec);
       });
@@ -137,7 +144,7 @@
       var dangling = 0, info = res.unitInfo || {};
       var unitOf = function (occ) { return info[occ] || {}; };
       linked.forEach(function (l) { if (pendWeek(l.act.localDate)) { deferred++; return; } if (!known[l.occ]) { l.act.dangling = true; acts.push(l.act); dangling++; }
-        else if (l.act.auto && !fits(l.act, unitOf(l.occ))) { l.act.mismatch = l.occ; acts.push(l.act); } });
+        else if (l.act.auto && String(l.occ).slice(0, 3) === 'po:' && String(l.occ).slice(3, 13) !== l.act.localDate) { l.act.mismatch = l.occ; acts.push(l.act); } });
       if (!acts.length) return { ok: true, applied: 0, decisions: [], dangling: 0, deferred: deferred };
       /* Fehlzuordnung zuerst loesen: ihre Einheit ist damit wieder frei. */
       var freed = {};
@@ -215,5 +222,5 @@
     return out;
   }
 
-  O.planAutoLink = { VERSION: VERSION, effortOf: effortOf, fits: fits, decide: decide, run: run, weekOf: weekOf, debug: debug };
+  O.planAutoLink = { VERSION: VERSION, effortOf: effortOf, refs: refs, fits: fits, decide: decide, run: run, weekOf: weekOf, debug: debug };
 })(typeof window !== 'undefined' ? window : globalThis);

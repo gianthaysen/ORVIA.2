@@ -30,7 +30,7 @@
 (function (root) {
   root.ORVIA = root.ORVIA || {};
   var O = root.ORVIA;
-  var VERSION = 'run-week-model@2';
+  var VERSION = 'run-week-model@3';
   var LEVELS = ['beginner', 'intermediate', 'advanced', 'competitive'];
   var PEAK = {
     5:       { beginner: 25, intermediate: 35, advanced: 45, competitive: 60 },
@@ -119,6 +119,24 @@
     return out;
   }
 
+  /* v8-469 · SCHRITTWEISE STATT SPRUNG (Gian, 16.12.: 4 km je Woche, der Plan stand bei 13).
+     Das Mindestmass je Lauf hob eine kleine Woche sofort auf 13 km. Jetzt steigt die Woche
+     hoechstens um STEP_KM ueber die staerkste der letzten vier; was nicht hineinpasst, wird
+     NICHT gekuerzt, sondern faellt als Lauf weg (Reihenfolge KEEP) und wird im Plan durch
+     gelenkschonende Ausdauer ersetzt. Absolute Grenze statt Prozent: bei 4 km sind 8 % nichts.
+     fit({ recentMaxKm, ahead, weekKm, runs:[{id,kind}] }) → null (passt) | { capKm, keep:[ids], drop:[ids] } */
+  var STEP_KM = 3, CAP_MIN = 6, KEEP = { race: 0, long: 1, easy: 2, tempo: 3, interval: 4 };
+  function fit(input) {
+    var i = input || {}, runs = (i.runs || []).filter(Boolean), rm = _num(i.recentMaxKm), ahead = Math.max(0, _num(i.ahead) || 0);
+    if (rm == null || runs.length < 2) return null;
+    var cap = Math.max(CAP_MIN, rm + STEP_KM) + STEP_KM * ahead, need = Math.max(_num(i.weekKm) || 0, runs.length * MIN_RUN + 1);
+    if (need <= cap || need > FLOOR_MAX + 5) return null;
+    var k = Math.max(1, Math.floor(cap / MIN_RUN));
+    if (k >= runs.length) return null;
+    var sorted = runs.map(function (r, n) { return { r: r, n: n }; }).sort(function (a, b) { return ((KEEP[a.r.kind] != null ? KEEP[a.r.kind] : 2) - (KEEP[b.r.kind] != null ? KEEP[b.r.kind] : 2)) || a.n - b.n; });
+    return { capKm: Math.round(cap * 2) / 2, keep: sorted.slice(0, k).map(function (x) { return x.r.id; }), drop: sorted.slice(k).map(function (x) { return x.r.id; }) };
+  }
+
   /* Aufbau einer Qualitaetseinheit aus ihrer Gesamtstrecke — Teile ergeben wieder km. */
   function intervalParts(km) {
     var reps = Math.max(2, Math.min(6, Math.floor((km - 2.9) / 1.2)));
@@ -130,7 +148,7 @@
     return { mainKm: main, warmKm: warm, coolKm: Math.round((easy - warm) * 10) / 10 };
   }
 
-  var api = { VERSION: VERSION, PEAK: PEAK, START: START, STEP: STEP, TAPER: TAPER, volume: volume, allocate: allocate, intervalParts: intervalParts, tempoParts: tempoParts };
+  var api = { VERSION: VERSION, PEAK: PEAK, START: START, STEP: STEP, TAPER: TAPER, volume: volume, allocate: allocate, fit: fit, intervalParts: intervalParts, tempoParts: tempoParts };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   O.runWeekModel = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

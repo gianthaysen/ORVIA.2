@@ -59,7 +59,7 @@
       return 'Ruhepuls ' + m.rhr + ' vs. Baseline ' + Math.round(ctx.rhrBase) + ' (' + (dev >= 0 ? '+' : '') + dev.toFixed(0) + ')' + band;
     }
     if (name === 'Atemfrequenz' && ctx.respToday != null && ctx.respBase != null) return 'Atemfrequenz im Schlaf ' + r1(ctx.respToday) + ' vs. deine Norm ' + r1(ctx.respBase) + ' pro Minute';
-    if (name === 'Stress' && ctx.stressAvg != null) return 'Garmin-Tagesstress ' + Math.round(ctx.stressAvg) + '/100 (bis 25 = Ruhe)';
+    if (name === 'Stress' && ctx.stressAvg != null) return 'Ø Stress gestern ' + Math.round(ctx.stressAvg) + '/100 (bis 25 = Ruhe)';
     if (name === 'Body Battery' && m.bb != null && ctx.bbBase != null) return 'Body Battery ' + m.bb + ' vs. dein üblicher Morgenwert ' + Math.round(ctx.bbBase);
     if (name === 'Schlaf-Konto' && ctx.sleepDebtH != null) return 'Schlafdefizit der letzten 7 Nächte: ' + (Math.round(ctx.sleepDebtH * 10) / 10) + ' h';
     if (name === 'HRV' && m.hrvMs != null && ctx.hrvBase7 != null) return 'HRV ' + m.hrvMs + ' ms vs. Baseline ~' + Math.round(Math.exp(ctx.hrvBase7)) + ' ms';

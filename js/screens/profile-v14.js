@@ -474,7 +474,7 @@
     var mt = metricTypeFor(m.category); m.metricType = mt;
     /* K2 (2026-10-29): gemeinsame Lesart (performance-input.parseUserTime); vorher las
        parseDuration 1:50 als 1 min 50 s und 42 als 42 s. */
-    if (tm) { var raw = String(tm.value || '').trim(); if (!raw) { m.targetValue = null; m.unit = 's'; } else { var PI = O.performanceInput; var rt = (PI && PI.parseUserTime) ? PI.parseUserTime(raw, PI.kmForGoal(m.category)) : { ok: false }; m.targetValue = (rt.ok && rt.seconds > 0) ? rt.seconds : NaN; m.unit = 's'; _sheetTimeErr = rt.ok ? null : (rt.error || null); } }
+    if (tm) { var raw = String(tm.value || '').trim(); if (!raw) { m.targetValue = null; m.unit = 's'; } else { var PI = O.performanceInput; var rt = (PI && PI.parseUserTime) ? PI.parseGoalTime(raw, m.category) : { ok: false }; m.targetValue = (rt.ok && rt.seconds > 0) ? rt.seconds : NaN; m.unit = 's'; _sheetTimeErr = rt.ok ? null : (rt.error || null); } }
     else if (va) { var v = String(va.value || '').replace(',', '.').trim(); m.targetValue = v === '' ? null : (isNaN(+v) ? NaN : +v); }
     return m;
   }

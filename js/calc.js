@@ -674,7 +674,8 @@ function readiness(m,ctx){
   /* v9: eindeutige Namen. Vorher standen „Schlafqualitaet (gemessen) 76" und
      „Schlafqualitaet 80" untereinander — nicht unterscheidbar. */
   if(_hasSleepScore)add('Schlaf-Score (Gerät)',ctx.sleepScore,14);
-  if(m.sleepQ!=null)add('Schlafgefühl',m.sleepQ*10,_hasSleepScore?5:14);
+  /* v8-469: aus dem Schlaf-Score abgeleitete Qualitaet ist dieselbe Messung — nicht doppelt zaehlen. */
+  if(m.sleepQ!=null&&!m._sleepQWatch)add('Schlafgefühl',m.sleepQ*10,_hasSleepScore?5:14);
   /* v9: Die Phasen zaehlen nur noch OHNE gemessenen Sleep Score — mit Score
      waeren sie dieselbe Nacht ein zweites Mal (Garmin rechnet sie dort ein). */
   if(!_hasSleepScore&&ctx.phaseShareToday>0&&ctx.phaseShareBase>0){
@@ -1826,7 +1827,7 @@ function buildTrainingDecision(input){
   /* v8-467: aus der Herzfrequenz berechnet ist kein Mangel, den der Nutzer beheben
      muss — als Hinweis hinten, nicht als erster Grund. */
   if(_loadOnlyEstimated&&_mi.acuteFlatDays===0)reasons.push('Trainingslast der letzten 7 Tage teils aus der Herzfrequenz berechnet');
-  else if(_loadOnlyEstimated)reasons.unshift('Trainingslast der letzten 7 Tage teils geschätzt (RPE fehlt) — Zahl belastbar, harte Steigerung trotzdem vorsichtig');
+  else if(_loadOnlyEstimated)reasons.unshift('Trainingslast teils geschätzt (RPE fehlt)');
   else if(_loadNotAssessable)reasons.unshift('Trainingslast der letzten 7 Tage lückenhaft');
   if(matchConflict)reasons.unshift('Fester Termin in '+matchConflict.days+' Tag(en)');
   if(safety.redFlags.length)reasons=safety.redFlags.concat(reasons);
