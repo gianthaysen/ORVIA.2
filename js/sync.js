@@ -1,8 +1,9 @@
 /* ============================================================
    ORVIA · Cloud-Sync  (Phase 1)
    Verlustfreier JSONB-Snapshot des App-Status ↔ Supabase (Tabelle app_state).
-   Strategie: Last-Write-Wins auf Snapshot-Ebene + Migrations-Dialog beim
-   ersten Login. Multi-Device-Feinmerge ist als spätere Runde markiert (TODO).
+   Strategie (v8-463): Schreiben nur auf den Stand, den dieses Geraet zuletzt gesehen hat
+   (updated_at als Bedingung). Hat ein anderes Geraet inzwischen geschrieben, wird dessen
+   Stand geladen, zusammengefuehrt (sync-merge.js) und erst dann geschrieben.
    Funktioniert nur, wenn auth.js einen Client + Session gesetzt hat (window.ORVIA.sb/user).
    ============================================================ */
 (function () {
@@ -83,23 +84,108 @@
   function isLocalDirty() { try { return localStorage.getItem('orvia_local_dirty') === '1'; } catch (e) { return false; } }
   window.orviaIsLocalDirty = isLocalDirty;
 
-  async function push() {
+  /* ---- Gemeinsamer Stand (v8-463) ----
+     seen: updated_at der Cloud-Zeile, auf der der lokale Stand aufbaut.
+     base: Pruefsummen dieses Standes (Boden des Dreiwege-Abgleichs). */
+  const SEEN_KEY = 'orvia_sync_seen', BASE_KEY = 'orvia_sync_base';
+  let mem = null;                              // Fassung im Speicher: traegt auch bei vollem localStorage
+  function readCommon(uid) {
+    if (mem) return mem.uid === uid && mem.at ? mem : null;
+    try { const c = JSON.parse(localStorage.getItem(SEEN_KEY) || 'null'); return c && c.uid === uid ? c : null; } catch (e) { return null; }
+  }
+  function readBase() { if (mem) return mem.base; try { return JSON.parse(localStorage.getItem(BASE_KEY) || 'null'); } catch (e) { return null; } }
+  function markCommon(uid, at, keys) {
+    mem = { uid: uid, at: at || null, base: O.syncMerge.fingerprint(keys) };
+    try {
+      localStorage.removeItem(SEEN_KEY);       // nie ein neuer Boden mit altem Stand oder umgekehrt
+      localStorage.setItem(BASE_KEY, JSON.stringify(mem.base));
+      if (at) localStorage.setItem(SEEN_KEY, JSON.stringify({ uid: uid, at: at }));
+    } catch (e) { console.warn('[ORVIA sync] gemeinsamer Stand nicht gespeichert', e && e.name); }
+  }
+  function forgetCommon() { mem = null; try { localStorage.removeItem(SEEN_KEY); localStorage.removeItem(BASE_KEY); } catch (e) {} }
+  function sameKeys(a, b) { return KEYS.every(k => (a[k] == null ? null : a[k]) === (b[k] == null ? null : b[k])); }
+
+  async function readRemote(sb, u) {
+    const { data, error } = await sb.from('app_state').select('data,updated_at,device_id').eq('user_id', u.id).maybeSingle();
+    if (error) throw error;
+    return data || null;
+  }
+  /* Cloud-Stand in den lokalen einarbeiten. Liest lokal erst JETZT (nicht vor dem Netzabruf),
+     damit eine Eingabe waehrend des Ladens nicht verloren geht. */
+  function mergeRemote(u, remote) {
+    try { if (typeof flushAuto === 'function') flushAuto(); } catch (e) { console.warn('[ORVIA sync] flushAuto', e); }
+    const rkeys = (remote && remote.data && remote.data.keys) || {};
+    const local = snapshot().keys;
+    let base = readCommon(u.id) ? readBase() : null;
+    /* Erster Lauf nach dem Update (noch kein Boden): ohne offene lokale Aenderung ist der
+       lokale Stand selbst der Boden — der neuere Cloud-Stand gilt dann vollstaendig. */
+    let knownRev = 0; try { knownRev = Number(localStorage.getItem('orvia_sync_rev') || 0) || 0; } catch (e) {}
+    if (!base && !isLocalDirty() && Number((remote.data && remote.data.savedAt) || 0) > knownRev) base = O.syncMerge.fingerprint(local);
+    const merged = O.syncMerge.mergeKeys(local, rkeys, base);
+    /* Boden = der Cloud-Stand, den wir jetzt enthalten. */
+    const changed = !sameKeys(merged, local);
+    if (changed) applySnapshot({ keys: merged });
+    markCommon(u.id, remote.updated_at, rkeys);
+    markDirty();                               // erst der folgende Schreibvorgang macht sauber
+    return changed;
+  }
+
+  /* Schreiben mit Bedingung. Liefert true, wenn DIESER Stand jetzt in der Cloud liegt. */
+  async function writeSnapshot(sb, u, snap, seenAt) {
+    const row = { data: snap, device_id: deviceId(), updated_at: new Date().toISOString() };
+    const q = seenAt
+      ? sb.from('app_state').update(row).eq('user_id', u.id).eq('updated_at', seenAt).select('updated_at')
+      : sb.from('app_state').insert(Object.assign({ user_id: u.id }, row)).select('updated_at');
+    const { data, error } = await q;
+    if (error) { if (!seenAt && error.code === '23505') return false; throw error; }   // 23505: Zeile existiert bereits
+    const hit = Array.isArray(data) ? data[0] : data;
+    if (!hit) return false;
+    markCommon(u.id, hit.updated_at, snap.keys);
+    return true;
+  }
+
+  let pushChain = null;
+  /* Ein Schreibvorgang zur Zeit; ein weiterer Aufruf haengt sich EINMAL an. */
+  function push() {
+    if (pushChain) { pushChain.again = true; return pushChain.p; }
+    const c = pushChain = { again: false };
+    c.p = (async () => {
+      try { let r = await _push(); while (c.again) { c.again = false; r = await _push(); } return r; }
+      finally { pushChain = null; }
+    })();
+    return c.p;
+  }
+  async function _push() {
     const sb = O.sb, u = O.user;
-    if (!sb || !u) { setState('local'); return; }
-    if (!navigator.onLine) { setState('offline'); return; }
+    if (!sb || !u) { setState('local'); return false; }
+    if (!navigator.onLine) { setState('offline'); return false; }
     setState('pending');
     try {
-      const snap = snapshot();
-      const { error } = await sb.from('app_state').upsert(
-        { user_id: u.id, data: snap, device_id: deviceId() }, { onConflict: 'user_id' });
-      if (error) throw error;
-      markRev(snap.savedAt);
-      markClean();
-      // Eigentümer der lokalen Daten festschreiben → verhindert, dass beim nächsten
-      // Login eines ANDEREN Nutzers diese Daten in dessen Konto gepusht werden.
-      try { localStorage.setItem('orvia_data_owner', u.id); } catch (e) {}
-      setState('synced');
-    } catch (e) { console.error('[ORVIA sync] push', e); setState('error'); }
+      for (let i = 0; i < 4; i++) {
+        const common = readCommon(u.id);
+        let done = false, snap = null;
+        if (common || i > 0) {
+          snap = snapshot();
+          done = await writeSnapshot(sb, u, snap, common ? common.at : null);
+        }
+        if (done) {
+          if (O.user !== u && (!O.user || O.user.id !== u.id)) return false;   // inzwischen abgemeldet
+          markRev(snap.savedAt);
+          /* Waehrend des Schreibens Geaendertes bleibt offen und geht mit dem naechsten Lauf. */
+          if (sameKeys(snapshot().keys, snap.keys)) markClean(); else if (pushChain) pushChain.again = true;
+          // Eigentümer der lokalen Daten festschreiben → verhindert, dass beim nächsten
+          // Login eines ANDEREN Nutzers diese Daten in dessen Konto gepusht werden.
+          try { localStorage.setItem('orvia_data_owner', u.id); } catch (e) {}
+          setState('synced');
+          return true;
+        }
+        const remote = await readRemote(sb, u);
+        if (!O.user || O.user.id !== u.id) return false;
+        if (remote) mergeRemote(u, remote);
+        else forgetCommon();        // Zeile geloescht ⇒ neu anlegen
+      }
+      throw new Error('sync_contention');
+    } catch (e) { console.error('[ORVIA sync] push', e); setState('error'); return false; }
   }
   function schedulePush() {
     markDirty();
@@ -136,6 +222,7 @@
      Zuordnung wird weiterhin gelöscht (fail-safe in Richtung Datenschutz).
      Belegt in supabase/tests/sets_survive_reload_test.mjs. */
   function clearLocalUserData(currentUserId) {
+    mem = null;
     var keep = { orvia_device: 1, orvia_active_user: 1, orvia_onboard_pending: 1 };
     var mine = currentUserId ? String(currentUserId) : null;
     try {
@@ -187,13 +274,9 @@
   }
   async function _startInner(sb, u) {
     setState('pending');
-    // Lokale Daten sind fuer das aktive Geraet MASSGEBLICH, solange nicht klar ist, ob die
-    // Cloud einen ECHTEN neueren Stand von einem anderen Geraet hat. Cloud wird ohne
-    // Rueckfrage geladen, wenn lokal LEER ist ODER lokal keine unuebertragenen Aenderungen
-    // hat (Punkt 1 der Cloud-Autoload-Regel). Gibt es lokale Aenderungen, werden sie ZUERST
-    // ueber den bestehenden kanonischen Push gesichert, dann wird frisch geladen (Punkt 2+3).
-    // Ein Dialog erscheint nur noch bei einem technischen Fehler waehrend dieses Ablaufs
-    // (Punkt 4) — nie mehr routinemaessig bei jedem Start.
+    // Lokal leer ⇒ Cloud uebernehmen. Sonst: Cloud-Stand laden, zusammenfuehren, dann
+    // schreiben (nie umgekehrt). Ein Dialog erscheint nur, wenn das Zusammenfuehren
+    // technisch scheitert — nie routinemaessig beim Start.
     if (countLocalDays() > 0) {
       var owner = null; try { owner = localStorage.getItem('orvia_data_owner'); } catch (e) {}
       if (owner && owner !== u.id) {
@@ -202,77 +285,44 @@
         clearLocalUserData(u.id);
       } else {
         try { localStorage.setItem('orvia_data_owner', u.id); } catch (e) {}
-        /* INCIDENT-FIX (2026-07-11): Die reine Rev-Ungleichheit erzeugte auf iOS einen
-           DAUER-DIALOG — beim App-Schliessen stirbt der JS-Kontext oft, bevor markRev
-           nach dem letzten Push gespeichert ist; die App hielt dann ihre EIGENEN
-           Cloud-Daten fuer fremd. Robuste Regel bleibt:
-           - remote.device_id === dieses Geraet  → kein fremder Stand, push.
-           - remote NUMERISCH neuer als knownRev UND fremdes Geraet → echter Abgleich noetig.
-           - sonst (Cloud aelter/gleich = eigener alter/haengender Push) → push. */
+        /* Eigene, neuere oder fremde Cloud-Staende muessen hier nicht mehr unterschieden
+           werden (frueher: device_id + knownRev): push() schreibt nur auf den zuletzt
+           gesehenen Stand und fuehrt sonst zusammen. Ohne offene lokale Aenderung genuegt
+           Laden — der Dreiwege-Abgleich uebernimmt dann genau die Cloud-Aenderungen. */
         let remote0 = null;
-        try {
-          const { data, error } = await sb.from('app_state').select('data,updated_at,device_id').eq('user_id', u.id).maybeSingle();
-          if (error) throw error;
-          remote0 = data;
-        } catch (e) {
+        try { remote0 = await readRemote(sb, u); }
+        catch (e) {
           // offline/Fehler → lokal weiterarbeiten, kein Datenverlust; naechster Online-Trigger versucht erneut.
           setState(navigator.onLine ? 'error' : 'offline');
           return;
         }
+        if (!O.user || O.user.id !== u.id) return;
+        const common = readCommon(u.id);
         const remoteHas0 = remote0 && remote0.data && remote0.data.keys && remote0.data.keys[DB_KEY];
-        let knownRev = 0; try { knownRev = Number(localStorage.getItem('orvia_sync_rev') || 0) || 0; } catch (e) {}
-        const remoteRev = remoteHas0 ? (Number(remote0.data.savedAt || 0) || 0) : 0;
-        const remoteDevice = remote0 && remote0.device_id ? String(remote0.device_id) : null;
-        const isOwnDevice = remoteDevice && remoteDevice === deviceId();
-        const cloudIsNewer = remoteHas0 && !isOwnDevice && remoteRev > knownRev;
-
-        if (!cloudIsNewer) { await push(); return; }
-
-        if (!isLocalDirty()) {
-          // Punkt 1: keine unuebertragenen lokalen Aenderungen -> neueren Cloud-Stand
-          // automatisch laden, ohne Rueckfrage.
-          applySnapshot(remote0.data); markRev(String(remote0.data.savedAt || '')); setState('synced');
-          return;
-        }
-
-        // Punkt 2+3: lokale Aenderungen vorhanden UND Cloud ist von einem anderen Geraet
-        // neuer. Zuerst verlustfrei ueber den bestehenden kanonischen Push sichern, danach
-        // den aktuellen Cloud-Stand erneut laden und die UI vollstaendig aktualisieren.
-        try {
-          await push();
-          const { data: data2, error: err2 } = await sb.from('app_state').select('data,updated_at').eq('user_id', u.id).maybeSingle();
-          if (err2) throw err2;
-          if (data2 && data2.data && data2.data.keys && data2.data.keys[DB_KEY]) {
-            applySnapshot(data2.data); markRev(String(data2.data.savedAt || ''));
-          }
-          setState('synced');
-        } catch (e) {
-          // Punkt 4: tatsaechlich nicht automatisch loesbar (technischer Fehler beim
-          // Zusammenfuehren) -> ehrlicher Hinweis statt stillem Datenverlust in eine Richtung.
-          console.error('[ORVIA sync] auto-merge', e);
-          syncErrorPrompt();
-        }
+        if (remoteHas0 && (!common || common.at !== remote0.updated_at)) {
+          try { mergeRemote(u, remote0); }
+          catch (e) { console.error('[ORVIA sync] auto-merge', e); syncErrorPrompt(); return; }
+          if (sameKeys(snapshot().keys, remote0.data.keys)) { markClean(); markRev(String(remote0.data.savedAt || '')); setState('synced'); return; }
+        } else if (common && remoteHas0 && JSON.stringify(O.syncMerge.fingerprint(snapshot().keys)) === JSON.stringify(readBase())) { markClean(); setState('synced'); return; }
+        await push();
         return;
       }
     }
     let remote = null;
     try {
-      const { data, error } = await sb.from('app_state').select('data,updated_at').eq('user_id', u.id).maybeSingle();
-      if (error) throw error;
-      remote = data;
+      remote = await readRemote(sb, u);
     } catch (e) { console.error('[ORVIA sync] pull', e); setState('error'); return; }
     const remoteHas = remote && remote.data && remote.data.keys && remote.data.keys[DB_KEY];
-    if (remoteHas) { applySnapshot(remote.data); markRev(String(remote.data.savedAt || '')); setState('synced'); return; }
+    if (remoteHas) { applySnapshot(remote.data); markCommon(u.id, remote.updated_at, remote.data.keys); markRev(String(remote.data.savedAt || '')); setState('synced'); return; }
     setState('synced');
   }
   window.orviaSyncStart = start;
   // Sofortiger Push (ohne Debounce) — beim App-Schließen/Backgrounden aufrufen.
-  window.orviaFlushSync = function () { try { clearTimeout(pushTimer); } catch (e) {} if (O.sb && O.user && navigator.onLine) push(); };
+  window.orviaFlushSync = function () { try { clearTimeout(pushTimer); } catch (e) {} if (O.sb && O.user && navigator.onLine) return push(); };
 
   /* ---- Fehleranzeige: automatisches Zusammenfuehren technisch fehlgeschlagen ----
-     GM7.6 Cloud-Autoload: kein Routine-Dialog mehr bei jedem Start (Punkt 1–3 laufen
-     automatisch). Dieser Dialog erscheint NUR noch, wenn der automatische Push-dann-
-     Neuladen-Ablauf technisch scheitert (Punkt 4) — lokale Daten bleiben in jedem Fall
+     Kein Routine-Dialog beim Start. Dieser Dialog erscheint NUR, wenn das Zusammenfuehren
+     technisch scheitert — lokale Daten bleiben in jedem Fall
      unangetastet, es wird nichts blind ueberschrieben. */
   function syncErrorPrompt() {
     // SINGLETON — ein zweiter Aufruf ersetzt den Dialog, statt ihn zu stapeln.
@@ -297,7 +347,7 @@
 
   /* ---- Netzstatus ---- */
   // Voller Abgleich statt Blind-Push: nach einer Offline-Phase koennte die Cloud von einem
-  // anderen Geraet aus neuer sein — start() prueft das (Punkt 1–4), statt blind zu pushen.
+  // anderen Geraet aus neuer sein — start() prueft das, statt blind zu pushen.
   window.addEventListener('online',  () => { if (O.sb && O.user) start(); });
   window.addEventListener('offline', () => { if (O.sb && O.user) setState('offline'); });
 })();

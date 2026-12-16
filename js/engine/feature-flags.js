@@ -26,7 +26,7 @@
   root.ORVIA = root.ORVIA || {};
   var O = root.ORVIA;
 
-  var VERSION = 'feature-flags@5';   // v8-448A: performance_ledger in KNOWN
+  var VERSION = 'feature-flags@6';   // v8-463: STANDARD_ON behaelt die letzte Serverantwort, Erneuerung vor Ablauf
   var TABLE = 'user_feature_flags';
   var TTL_MS = 5 * 60 * 1000;
 
@@ -46,6 +46,33 @@
        sind noch nicht ausgeliefert — das Flag allein schaltet nichts ein. */
     'performance_ledger'];
 
+  /* v8-463 · STANDARD-AN-SCHALTER. Befund 16.12.2026: isEnabled() meldete nach TTL_MS „aus",
+     nachgeladen wurde aber nur beim Start. Nach fuenf Minuten verschwanden damit im Wochenplan
+     die Anpassung bei Krankheit/Verletzung und das Hauptziel — ein kranker Nutzer sah wieder
+     Kraft und Long Run. Fuer Canary-Schalter (Engine v2 …) ist „unbestaetigt = aus" die sichere
+     Richtung. Fuer diese beiden ist es die UNSICHERE: sie sind per Migration 0042/0046 der
+     Normalbetrieb, aus heisst „Schutz weg". Deshalb gilt hier die LETZTE AUSDRUECKLICHE
+     Serverantwort desselben Nutzers — ueber Ablauf, Funkloch, Abfragefehler und Neustart
+     hinweg. Ausgeschaltet wird nur durch eine Serverantwort (auch: Zeile fehlt) oder den
+     Notschalter. Ohne je gelesene Antwort bleibt auch hier alles aus. */
+  var STANDARD_ON = ['goal_plan_input', 'absence_replanner'];
+  var REFRESH_MS = 4 * 60 * 1000;   /* kuerzer als TTL_MS: ein gelesener Wert laeuft in der offenen App nicht ab */
+  var LS_PREFIX = 'orvia_flags_confirmed_';
+  var _confirmed = { uid: null, flags: {} };
+
+  function _loadConfirmed(uid) {
+    if (!uid) return {};
+    if (_confirmed.uid === uid) return _confirmed.flags;
+    var f = {};
+    try { var o = JSON.parse(localStorage.getItem(LS_PREFIX + uid) || 'null'); STANDARD_ON.forEach(function (k) { if (o && o[k] === true) f[k] = true; }); } catch (e) { /* kein Speicher ⇒ nichts bestaetigt */ }
+    _confirmed = { uid: uid, flags: f };
+    return f;
+  }
+  function _storeConfirmed(uid, flags) {
+    _confirmed = { uid: uid, flags: flags };
+    try { if (uid) localStorage.setItem(LS_PREFIX + uid, JSON.stringify(flags)); } catch (e) { /* gilt dann nur fuer diese Sitzung */ }
+  }
+
   /* state: flag -> { enabled, at, source, reason, cohort } */
   var _state = {};
   var _inflight = null;
@@ -56,10 +83,19 @@
   }
   function _uid() { try { return (O.user && O.user.id) || null; } catch (e) { return null; } }
 
+  function _standardOn(flag) {
+    var s = _state[flag];
+    if (s && s.source === 'kill_switch') return false;
+    if (s && s.source === 'test') return s.enabled === true;
+    if (s && (s.source === 'server' || s.source === 'server_no_row') && s.uid === _uid()) return s.enabled === true;
+    return _loadConfirmed(_uid())[flag] === true;
+  }
+
   /* Synchroner Lesezugriff — das ist der Weg, den die Oberfläche nimmt.
      Liefert IMMER einen Wert; ohne belastbare Information ist er false. */
   function isEnabled(flag) {
     if (KNOWN.indexOf(flag) < 0) return false;
+    if (STANDARD_ON.indexOf(flag) >= 0) return _standardOn(flag);
     var s = _state[flag];
     if (!s) return false;
     if (s.enabled !== true) return false;
@@ -123,12 +159,15 @@
           _state[f] = {
             /* Nur ein ausdrückliches true zählt. Fehlende Zeile ⇒ aus. */
             enabled: !!(r && r.enabled === true),
+            uid: uid,
             at: _now(),
             source: r ? 'server' : 'server_no_row',
             reason: r ? r.reason : null,
             cohort: r ? r.cohort : null
           };
         });
+        var conf = {}; STANDARD_ON.forEach(function (f) { if (_state[f].enabled) conf[f] = true; });
+        _storeConfirmed(uid, conf);
         return { ok: true, reason: null, flags: snapshot() };
       })
       .catch(function (e) {
@@ -145,6 +184,7 @@
      Es gibt bewusst KEIN Gegenstück zum Einschalten. */
   function killSwitch() {
     KNOWN.forEach(function (f) { _state[f] = { enabled: false, at: _now(), source: 'kill_switch' }; });
+    _storeConfirmed(_uid(), {});
     return snapshot();
   }
 
@@ -153,9 +193,23 @@
   if (typeof window !== 'undefined' && window.addEventListener) {
     window.addEventListener('orvia:auth-ready', function () { try { refresh({ force: true }); } catch (e) {} });
     try { setTimeout(function () { try { refresh(); } catch (e) {} }, 1800); } catch (e) {}
+    /* v8-463: gelesene Werte VOR Ablauf erneuern — in der offenen App alle vier Minuten, beim
+       Zurueckkehren und bei neuem Netz sofort, wenn der Stand alt ist. Der Notschalter bleibt
+       bis zum Neustart gezogen. */
+    var _renew = function () {
+      try {
+        if (!_uid() || (typeof document !== 'undefined' && document.visibilityState === 'hidden')) return;
+        var s = _state[KNOWN[0]];
+        if (s && (s.source === 'kill_switch' || (s.source === 'server' || s.source === 'server_no_row') && _now() - s.at < REFRESH_MS - 5000)) return;
+        refresh();
+      } catch (e) { /* naechster Takt versucht es erneut */ }
+    };
+    try { var _iv = setInterval(_renew, REFRESH_MS); if (_iv && typeof _iv.unref === 'function') _iv.unref(); } catch (e) { /* ohne Timer: Erneuerung beim Zurueckkehren */ }
+    window.addEventListener('online', _renew);
+    if (typeof document !== 'undefined' && document.addEventListener) document.addEventListener('visibilitychange', _renew);
   }
 
-  var api = { VERSION: VERSION, TABLE: TABLE, KNOWN: KNOWN, TTL_MS: TTL_MS,
+  var api = { VERSION: VERSION, TABLE: TABLE, KNOWN: KNOWN, STANDARD_ON: STANDARD_ON, TTL_MS: TTL_MS, REFRESH_MS: REFRESH_MS,
     isEnabled: isEnabled, describe: describe, snapshot: snapshot,
     refresh: refresh, killSwitch: killSwitch,
     /* nur für Tests: Zustand direkt setzen. Trägt den Namen, der klarmacht,

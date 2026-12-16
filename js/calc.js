@@ -114,7 +114,13 @@ function loadConfidenceContract(confidence){
 
 /* ---- Wochen-km-Rampe (Fix: Vorzeichen; neu: Entlastungswochen) ----
    weeksAhead: 0=diese Woche, 1=nächste, ... Deload alle 4 Planwochen (-28%). */
+/* v8-463: Das Wochenziel kommt aus engine/run-week-model (Historie, Distanz, Stand); ui.js meldet
+   den Anbieter hier an, damit ALLE Leser von weekKmTarget dieselbe Zahl bekommen. Die Tabelle
+   darunter ist nur noch Rueckfall, wenn der Anbieter null liefert (Modul oder Historie fehlt). */
+let _runWeekProvider=null;
+function setRunWeekProvider(fn){_runWeekProvider=(typeof fn==='function')?fn:null;}
 function weekKmTarget(daysToRace,weeksAhead){
+  if(_runWeekProvider&&daysToRace>=0){const p=_runWeekProvider(weeksAhead||0);if(p&&typeof p.weekKm==='number'&&isFinite(p.weekKm))return p.weekKm;}
   const d=daysToRace-(weeksAhead||0)*7;
   if(d<0)return 0;
   const w=Math.ceil(Math.max(d,1)/7); // Wochen bis Race
@@ -928,6 +934,7 @@ function weeklyJump(kmThis,kmLast){
 }
 /* Long-Run-Soll nach Wochen bis Race */
 function lrTarget(weeksToRace){
+  if(_runWeekProvider){const p=_runWeekProvider(0);if(p&&p.longKm>0)return[Math.round(p.longKm*0.9),Math.round(p.longKm*1.1)];}
   if(weeksToRace>=10)return[12,14];if(weeksToRace>=6)return[14,16];
   if(weeksToRace>=3)return[16,19];return[8,12];
 }
@@ -1947,7 +1954,7 @@ function nutritionTargets(p){
     carbsGuide:carbsGuide,carbsBelowGuide:carbs<carbsGuide};
 }
 const Calc={HM_KM,RACE_DATE,avg,median,sd,clampC,fmtPace,fmtTime,fmtDuration,paceZones,bmr,nutritionTargets,ewma,sessionLoad,acwr,
-  loadModel,loadSeries,loadConfidenceContract,weekKmTarget,effectiveKmTarget,runnaWeek,planStatus,resolvePlanActual,activityDuplicate,racePhases,buildIntervals,swimPace100,aggregateMuscleVolume,muscleVolumeStatus,muscleWeeklyEquivalent,muscleTargetRange,activityPlausibility,moveActivity,isValidRunForAnalytics,applyActivityPatchPreview,racePhase,trendDir,readiness,ampel,hrvScoreOf,riegel,riegelHM,goalEngine,
+  loadModel,loadSeries,loadConfidenceContract,weekKmTarget,setRunWeekProvider,effectiveKmTarget,runnaWeek,planStatus,resolvePlanActual,activityDuplicate,racePhases,buildIntervals,swimPace100,aggregateMuscleVolume,muscleVolumeStatus,muscleWeeklyEquivalent,muscleTargetRange,activityPlausibility,moveActivity,isValidRunForAnalytics,applyActivityPatchPreview,racePhase,trendDir,readiness,ampel,hrvScoreOf,riegel,riegelHM,goalEngine,
   easyShare,easyShareDetail,weeklyJump,lrTarget,hrSpread,easyTooHard,efSeries,nextRunRec,heavyLegs,sleepDebt,weightHint,
   recentRunStats,calculateRecommendedWeeklyRunVolume,runLevelOf,RUN_LEVEL_ALIASES,runSeedHistory,
   dayStateEngine,adaptSessionPlan,adaptWeekPlan,

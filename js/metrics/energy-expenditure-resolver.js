@@ -21,6 +21,11 @@
      gewichte). adj = −(Trend kg/28 d × 7700 kcal/kg)/28 × 0,5
      (Dämpfung 50 %, da die Zufuhr nicht getrackt wird), Kappung ±250.
      Erst ab ≥8 Messungen über ≥14 Tage Spannweite.
+   - LAUFENDER TAG (v8-463): Provider-Kalorien von HEUTE sind ein Zwischenstand, kein Tages-
+     umsatz (um 12 Uhr z. B. 1.150 statt 2.700). Mit dayFraction < 1 (Anteil des Tages beim
+     letzten Geraete-Stand) wird der Rest als RUHIGER Tag ergaenzt: (BMR + NEAT-Pauschale) × TEF
+     × Restanteil. Meldet der Anbieter den Grundumsatz bereits fuer den ganzen Tag, kommt nur
+     noch der NEAT-Rest dazu. Ohne dayFraction gilt der Wert als vollstaendig.
    Beide Modi werden parallel berechnet; gewählt wird provider > orvia.
    Vertragstest: supabase/tests/energy_resolver_p7_test.mjs
    ============================================================ */
@@ -97,10 +102,24 @@
     else if (active != null && resting != null) provider = { tdee: Math.round(active + resting), source: 'active_plus_resting' };
     else if (active != null) provider = { tdee: Math.round(b.value + active), source: 'active_plus_bmr' };
 
+    // Laufender Tag: Rest des Tages als ruhigen Tag ergaenzen (nur summierte Provider-Werte).
+    var f = _num(inputs.dayFraction);
+    f = (f != null && f >= 0 && f < 1) ? f : 1;
+    var neatBase = b.value * NEAT_FALLBACK_OF_BMR;
+    if (provider) {
+      provider.measuredSoFar = provider.tdee; provider.dayFraction = f;
+      if (f < 1) {
+        var bmrIsFullDay = provider.source === 'active_plus_bmr' || (resting != null && f < 0.9 && resting >= 0.95 * b.value);
+        provider.projectedRest = Math.round((bmrIsFullDay ? neatBase : b.value + neatBase) * (1 + TEF_FACTOR) * (1 - f));
+        provider.tdee += provider.projectedRest;
+      }
+    }
+
     // ORVIA-Modus.
     var sk = stepKcal(inputs.steps, inputs.weightKg);
     var stepsEstimated = sk == null;
-    var neat = stepsEstimated ? Math.round(b.value * NEAT_FALLBACK_OF_BMR) : sk;
+    /* Schritte des laufenden Tages: bisherige plus ruhiger Rest — morgens sonst fast null. */
+    var neat = stepsEstimated ? Math.round(neatBase) : Math.round(sk + neatBase * (1 - f));
     var training = Math.max(0, Math.round(_num(inputs.trainingKcal) || 0));
     var subtotal = b.value + neat + training;
     var tef = Math.round(subtotal * TEF_FACTOR);

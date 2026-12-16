@@ -100,3 +100,5 @@ window.ORVIA_MAP_CONFIG = {
   logo: 'https://api.maptiler.com/resources/logo.svg',
   attribution: '© MapTiler © OpenStreetMap contributors'
 };
+/* Name des Anbieters fuer die Datenschutzerklaerung (orvia-pro.js) — hier, weil er nur hier stehen darf. */
+window.ORVIA_LEGAL_PROVIDERS = { karten: 'MapTiler' };
