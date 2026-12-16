@@ -718,6 +718,13 @@ function readiness(m,ctx){
     var _rsd=(ctx.rhrSd!=null&&isFinite(ctx.rhrSd)&&ctx.rhrSd>0)?clampC(ctx.rhrSd,1.5,5):3;
     add('Ruhepuls',100-clampC(Math.max(rhrDev,0)/_rsd,0,5)*20,15);
   }
+  /* v8-466: Atemfrequenz im Schlaf — nur ERHOEHT zaehlt (frueher Infekt-/Ueberlastungs-
+     hinweis), gegen die eigene Norm und Streuung (auf 0,5–1,5/min begrenzt). Kleines
+     Gewicht: Handgelenkmessung, ein Zusatzhinweis. Ohne >=14 eigene Naechte kein Beitrag. */
+  if(ctx.respToday!=null&&ctx.respBase!=null){
+    var _rs=clampC(ctx.respSd>0?ctx.respSd:1,0.5,1.5);
+    add('Atemfrequenz',100-clampC((ctx.respToday-ctx.respBase)/_rs,0,5)*20,6);
+  }
   /* v8-317 · MUSKELKATER IST REGIONAL, NICHT GLOBAL (Gians Befund).
      „Wenn ich gestern Beine trainiert habe und heute Oberkörper dran ist und
      Muskelkater 7 habe, darf der Score das nicht so ändern, dass ich keinen

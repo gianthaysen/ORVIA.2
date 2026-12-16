@@ -229,7 +229,7 @@ function sb2CF() {
 /* ---------- F) recoveryCtx liefert rhrN (echter ui.js-Slice) ---------- */
 {
   const uiSrc = readFileSync(new URL('ui.js', base), 'utf8');
-  const ctxBlock = slice(uiSrc, 'function recoveryCtx', 'function readinessFor');
+  const ctxBlock = slice(uiSrc, 'function dayBasis', 'function readinessFor');
   const sb = {}; sb.window = sb; sb.globalThis = sb;
   sb.Date = Date; sb.Math = Math;
   sb.todayStr = d => { const x = d || new Date(TODAY + 'T12:00'); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };

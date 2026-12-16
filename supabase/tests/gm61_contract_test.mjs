@@ -520,7 +520,7 @@ ok('§4/D4 Fokus: die Felder sind fokussierbar und assistiv als Schalter erkennb
 ok('§4/D4 Tap: der Tap markiert nur optisch und fuehrt in das echte Formular',
    /gmSetMood\(this\);gotoCheckinForm\(\)/.test(ciFn) && /event\.stopPropagation\(\)/.test(ciFn));
 ok('§4/D4: A/F/P veraendern den gespeicherten Wert nicht — die Auswahl ist nur in Stufe a sichtbar',
-   /if\(lvl==='a'&&!d\.ciDone\)/.test(ciFn) && !/\.feel\s*=/.test(ciFn));
+   /if\(lvl==='a'&&!d\.ciDone(&&!\(d\.hasScore&&d\.basis&&d\.basis\.watchOnly\))?\)/.test(ciFn) && !/\.feel\s*=/.test(ciFn));
 ok('§4/D4: der Renderer schreibt keinen Check-in- und keinen Decision-Zustand',
    !/saveDB|runEngine|persistCheckin|localStorage|supabase|fetch\(/.test(ciFn));
 ok('§4/D4 fehlender Wert: ohne feel ist d.mood null ⇒ KEIN Feld erhaelt .on',

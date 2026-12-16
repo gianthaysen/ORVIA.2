@@ -21,7 +21,7 @@ function confChip(level){return '<span class="conf conf-'+level.c+'">Confidence:
    · intelCtx()      — Merkmale + Zustand der fertigen Tagesentscheidung. Nur diese
      Schicht darf Handlungstexte (Tipps, Empfehlungen) speisen. */
 function intelFeatures(){
-  var e=DB[cur]||{},m=e.morning||{},ev=e.eve||{};
+  var e=DB[cur]||{},m=((typeof dayMorning==='function')?dayMorning(cur):e.morning)||{},ev=e.eve||{};
   var ctx=(typeof recoveryCtx==='function')?recoveryCtx(cur):{};
   var sleepH=m.sleepMin!=null?m.sleepMin/60:null;
   var rhrDev=(ctx.rhrBase!=null&&m.rhr!=null)?m.rhr-ctx.rhrBase:null;
