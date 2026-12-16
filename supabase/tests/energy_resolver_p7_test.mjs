@@ -115,6 +115,8 @@ const BODY = { weightKg: 75, heightCm: 180, age: 22, sex: 'm' };
   vm.runInContext(readFileSync(new URL('metrics/energy-expenditure-resolver.js', base), 'utf8'), sb, { filename: 'er.js' });
   vm.runInContext(readFileSync(new URL('calc.js', base), 'utf8'), sb, { filename: 'calc.js' });
   vm.runInContext(readFileSync(new URL('nutrition.js', base), 'utf8'), sb, { filename: 'nutrition.js' });
+  /* v8-463: Tagesende — der Provider-Wert ist dann vollstaendig. Der laufende Tag hat einen eigenen Test. */
+  sb.orviaNowMs = () => new Date('2026-07-18T23:59:59').getTime();
   // Heutige Provider-Metriken im Cache (wie von _ciAutoLoad gestasht).
   sb._metricsResolved = { date: '2026-07-18', resolved: {
     total_kcal_provider: { value: 2950, source: 'automatic', stale: false, metricDate: '2026-07-18' },

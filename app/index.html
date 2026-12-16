@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-title" content="ORVIA">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#08090B">
-<meta name="orvia-build" content="orvia-v8-462">
+<meta name="orvia-build" content="orvia-v8-463">
 <link rel="manifest" href="manifest.webmanifest">
 <!-- ============ ORVIA BRAND · icons & meta ============ -->
 <title>ORVIA · Performance OS</title>
@@ -28,11 +28,11 @@
 <meta name="twitter:title" content="ORVIA · Personal Performance OS">
 <meta name="twitter:description" content="Know your state. Move with precision.">
 <meta name="twitter:image" content="assets/og/orvia-og-image.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<!-- v8-463: Schrift und Bibliotheken liegen bei der App (assets/). Vorher kamen sie beim Start von
+     Google Fonts, cdnjs und jsDelivr: fremde Server sahen jeden Aufruf, die Anmeldebibliothek hatte
+     keine feste Version, und offline fehlten Diagramme und Anmeldung. -->
+<script src="assets/vendor/chart-4.4.1.umd.js"></script>
+<script src="assets/vendor/supabase-js-2.120.1.js"></script>
 <script src="env.js"></script>
 <!-- B-13 (2026-09-11): i18n-Laufzeit + Referenzkatalog DE — vor allen UI-Modulen, damit t() ueberall verfuegbar ist. -->
 <script src="js/i18n.js"></script>
@@ -517,6 +517,7 @@
 <script src="js/readiness-store.js"></script>
 <script src="js/training-migration.js"></script>
 <script src="js/workout-store.js"></script>
+<script src="js/sync-merge.js"></script>
 <script src="js/sync.js"></script>
 <script src="js/profile-ui-kit.js"></script>
 <script src="js/onboarding/onboarding-profile-logic.js"></script>
@@ -664,6 +665,7 @@
 <script src="js/engine/goal-feasibility-adapter.js"></script>
 <script src="js/engine/goal-realism.js"></script>
 <script src="js/engine/long-run-progression.js"></script>
+<script src="js/engine/run-week-model.js"></script>
 <script src="js/engine/goal-taper-resolver.js"></script>
 <script src="js/engine/season-phases.js"></script>
 <script src="js/engine/run-classifier.js"></script>

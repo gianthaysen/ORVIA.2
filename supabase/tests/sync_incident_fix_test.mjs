@@ -28,9 +28,12 @@ const base = new URL(_APPREL + 'js/', import.meta.url);
 /* ---------- 1) sync.js — Dialog-Regel + Guards ---------- */
 {
   const s = readFileSync(new URL('sync.js', base), 'utf8');
-  ok('S1 device_id wird mitgeladen und verglichen', /select\('data,updated_at,device_id'\)/.test(s) && /remoteDevice === deviceId\(\)/.test(s));
-  ok('S2 eigenes Gerät ⇒ nie Dialog', /!isOwnDevice && remoteRev > knownRev/.test(s));
-  ok('S3 Rev-Vergleich NUMERISCH (> statt !==)', /remoteRev > knownRev/.test(s) && !/remoteRev !== knownRev/.test(s));
+  /* v8-463: Die Unterscheidung „eigenes/fremdes Geraet, neuere Revision" ist durch bedingtes
+     Schreiben (updated_at) + Zusammenfuehren ersetzt — das Verhalten prueft
+     sync_two_devices_v463_test. Hier bleibt der Incident-Vertrag: kein Routine-Dialog. */
+  ok('S1 geschrieben wird nur auf den zuletzt gesehenen Stand', /\.eq\('updated_at', seenAt\)/.test(s) && !/\.upsert\(/.test(s));
+  ok('S2 genau EIN Dialog-Aufruf, und nur im Fehlerfall des Zusammenfuehrens', (s.match(/syncErrorPrompt\(\);/g) || []).length === 1 && /catch \(e\) \{ console\.error\('\[ORVIA sync\] auto-merge', e\); syncErrorPrompt\(\);/.test(s));
+  ok('S3 Rev-Vergleich NUMERISCH (> statt !==)', /> knownRev/.test(s) && !/remoteRev !== knownRev/.test(s));
   ok('S4 start-Reentrancy-Guard (kein Doppel-Dialog)', /start\._busy/.test(s) && /_startInner/.test(s));
   /* GM7.6 Cloud-Autoload: der Merge-Dialog wurde durch automatisches Zusammenfuehren
      ersetzt; ein Dialog (syncErrorPrompt) erscheint nur noch bei echtem technischem

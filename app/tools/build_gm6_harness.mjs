@@ -49,10 +49,9 @@ export function buildHarness(appRoot, outFile) {
   /* ---- 1) Netzabhaengigkeiten entfernen (file://, keine Konsolenfehler) ---- */
   html = html
     .replace(/<link[^>]+rel="(manifest|icon|apple-touch-icon|mask-icon|preconnect)"[^>]*>\s*/g, '')
-    .replace(/<link[^>]+fonts\.googleapis[^>]*>\s*/g, '')
-    .replace(/<script src="https:\/\/cdnjs\.cloudflare\.com[^"]*"><\/script>/,
+    .replace(/<script src="assets\/vendor\/chart[^"]*"><\/script>/,
       '<script>/* Harness-Stub statt CDN */window.Chart=function(){this.destroy=function(){}};window.Chart.register=function(){};window.Chart.defaults={plugins:{}};</script>')
-    .replace(/<script src="https:\/\/cdn\.jsdelivr\.net[^"]*"><\/script>/,
+    .replace(/<script src="assets\/vendor\/supabase-js[^"]*"><\/script>/,
       '<script>/* Harness-Stub statt CDN (supabase-js) */</script>')
     .replace(/<script src="env\.js"><\/script>/,
       '<script>/* Harness: unkonfiguriert = lokaler Modus */</script>');

@@ -121,6 +121,8 @@ const live = await page.evaluate(async () => {
      user_goals liefert einen Fehler (Ehrlichkeits-Beweis); Rest 1 Zeile. */
   window.ORVIA = window.ORVIA || {};
   const filters = [];
+  const noUser = await exportCloudData();
+  ORVIA.user = { id: 'U-1' };
   ORVIA.sb = { from: (t) => { const q = {
     select: () => q,
     eq: (col, val) => { filters.push(t + ':' + col + '=' + val); return q; },
@@ -142,6 +144,8 @@ const live = await page.evaluate(async () => {
   const out = await exportCloudData();
   URL.createObjectURL = orig; HTMLAnchorElement.prototype.click = origClick;
   return {
+    noUserNull: noUser === null,
+    unscoped: Object.keys(out.tables).filter(t => !window.__exFilters.includes(t + ':user_id=U-1')),
     tables: Object.keys(out.tables).length,
     seriesRows: (out.tables.user_metric_series || []).length,
     seriesPages: queried.filter(q => q.indexOf('user_metric_series') === 0).length,
@@ -154,6 +158,9 @@ const live = await page.evaluate(async () => {
       && !!out.tables.exercises && out._manifest.filtered.some(f => f.table === 'exercises')
   };
 });
+ok('LIVE · jede Tabelle mit Nutzerspalte auf das eigene Konto eingegrenzt (owner_all liest sonst fremde Daten)',
+   JSON.stringify(live.unscoped.sort()) === JSON.stringify(['workout_template_days', 'workout_template_exercises']), live.unscoped.join(','));
+ok('LIVE · ohne angemeldetes Konto kein Export', live.noUserNull);
 ok('LIVE · exercises nur nutzerdefiniert exportiert (is_system=false, im Manifest dokumentiert)', live.exercisesFiltered);
 ok('LIVE · alle Tabellen der Liste abgefragt', live.queriedAll && live.tables >= 30, 'tables=' + live.tables);
 ok('LIVE · Paging: >1000-Zeilen-Tabelle vollstaendig (2 volle Seiten + Rest, 3 Requests)',

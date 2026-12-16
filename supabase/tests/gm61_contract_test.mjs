@@ -78,10 +78,11 @@ sec('A · §3 Boot-Aufrufkette (Beleg fuer „kein kuenstlicher Boot-Spinner")')
 /* Der Auftrag verlangt: „Wenn der initiale Boot vollstaendig synchron ist und
    tatsaechlich keine asynchrone Grenze besitzt, belege das mit der vollstaendigen
    Aufrufkette. Dann darf kein kuenstlicher Boot-Spinner entstehen." */
-const bootStmt = uiL.filter(l => /^renderDay\(\);\s*$/.test(l));
-ok('Boot-Einstieg: renderDay(); ist eine Top-Level-Anweisung in js/ui.js (Zeile ' +
-   (uiL.findIndex(l => /^renderDay\(\);\s*$/.test(l)) + 1) + ')',
-   bootStmt.length === 1, bootStmt.length + ' Treffer');
+/* v8-463: Das erste Zeichnen laeuft nach dem letzten Skript (DOMContentLoaded) statt mitten im
+   Laden — weiterhin ohne kuenstliche Wartezeit und ohne Spinner. */
+const bootStmt = uiL.filter(l => /^function orviaBootRender\(\)\{_orviaBooting=true;try\{renderDay\(\);\}finally\{_orviaBooting=false;\}\}\s*$/.test(l));
+ok('Boot-Einstieg: orviaBootRender() zeichnet genau einmal renderDay(), ausgeloest von DOMContentLoaded',
+   bootStmt.length === 1 && /addEventListener\('DOMContentLoaded',orviaBootRender\);else orviaBootRender\(\);/.test(uiL.join('\n')) && !uiL.some(l => /^renderDay\(\);/.test(l)));
 
 const iUi = html.indexOf('js/ui.js'), iAuth = html.indexOf('js/auth.js');
 ok('index.html laedt js/ui.js VOR js/auth.js ⇒ renderDay() laeuft vor jedem Auth-Await',

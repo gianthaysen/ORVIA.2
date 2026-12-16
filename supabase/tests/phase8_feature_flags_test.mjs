@@ -215,8 +215,11 @@ ok('das Modul führt keinen schreibenden Supabase-Aufruf (insert/update/upsert/d
 /* Kommentare ausblenden: das Modul ERWÄHNT localStorage in der Begründung, warum es
    ihn NICHT benutzt. Geprüft wird der Code, nicht der Text. */
 const srcCode = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/[^\n]*$/gm, '');
-ok('das Modul persistiert den Schaltzustand nicht im localStorage (dort wäre er clientseitig manipulierbar)',
-   !/localStorage\s*\./.test(srcCode));
+/* v8-463: Ausnahme NUR fuer die beiden Standard-an-Schalter (0042/0046) — dort ist „aus" die
+   unsichere Richtung. Canary-Schalter werden weiterhin nie lokal gesichert. */
+ok('gespeichert werden ausschliesslich bestätigte Standard-an-Schalter, nie ein Canary-Schalter',
+   JSON.stringify(FF.STANDARD_ON) === JSON.stringify(['goal_plan_input', 'absence_replanner']) &&
+   (srcCode.match(/localStorage\.setItem/g) || []).length === 1 && /STANDARD_ON\.forEach\(function \(f\) \{ if \(_state\[f\]\.enabled\) conf/.test(srcCode));
 ok('_setForTest ist als Testweg gekennzeichnet (Unterstrich + Name)',
    typeof FF._setForTest === 'function' && src.indexOf('_setForTest') > 0 && src.indexOf('nur für Tests') > 0);
 

@@ -302,11 +302,19 @@ var ORVIA_CLOUD_EXPORT_TABLES=[
   'readiness_scores','readiness_components','readiness_baselines',
   'training_load_daily','data_providers','connected_devices','device_capabilities',
   'user_metrics','user_metric_series','profile_metric_settings',
+  /* v8-463: personenbezogene Tabellen, die im Export fehlten */
+  'profiles','user_feature_flags','engine_decision_log','goal_shadow_log','onboarding_step_log','strength_workout_exports',
   'daily_energy_expenditure','metric_anomalies','user_week_plans','orvia_migrations'
 ];
 async function exportCloudData(){
   var sb=(window.ORVIA&&ORVIA.sb)||null;
   if(!sb||!sb.from){if(typeof toast==='function')toast('Cloud-Export braucht eine aktive Anmeldung');return null;}
+  /* v8-463: Ein Konto mit Rolle „owner" darf per RLS (owner_all) die Zeilen ALLER Nutzer lesen —
+     ohne eigenen Filter enthielt sein Export fremde Gesundheitsdaten. Deshalb immer auf das
+     eigene Konto eingrenzen; die beiden Vorlagentabellen haben keine Nutzerspalte. */
+  var uid=ORVIA.user&&ORVIA.user.id;
+  if(!uid){if(typeof toast==='function')toast('Cloud-Export braucht eine aktive Anmeldung');return null;}
+  var NO_USER_COL={workout_template_days:1,workout_template_exercises:1};
   var out={_manifest:{exportedAt:new Date().toISOString(),format:'orvia-cloud-export-v1',
     tables:ORVIA_CLOUD_EXPORT_TABLES.length+1,
     filtered:[{table:'exercises',filter:'is_system=false',reason:'nur nutzerdefinierte Übungen — Systemübungen sind keine personenbezogenen Daten'}],
@@ -325,6 +333,7 @@ async function exportCloudData(){
       var rows=[],from=0;
       for(;;){
         var q=sb.from(t).select('*');
+        if(!NO_USER_COL[t])q=q.eq('user_id',uid);
         if(FILTERED[t])q=FILTERED[t](q);
         var r=await q.range(from,from+PAGE-1);
         if(r.error)throw new Error(r.error.message||'query_error');

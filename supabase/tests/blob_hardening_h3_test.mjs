@@ -99,10 +99,10 @@ const base = new URL(_APPREL + 'js/', import.meta.url);
 {
   const sy = readFileSync(new URL('sync.js', base), 'utf8');
   // Incident-Fix v8-183: Regel verschärft — numerisch neuer UND fremdes Gerät.
-  ok('D1 kein Blind-Push mehr: fremde NEUERE Cloud-Rev wird vor push() geprüft', /remoteRev > knownRev/.test(sy) && /isOwnDevice/.test(sy));
-  ok('D2 ohne lokale Aenderungen: Cloud automatisch geladen (kein Dialog)', /if \(!isLocalDirty\(\)\) \{/.test(sy) && /Punkt 1:/.test(sy));
+  ok('D1 kein Blind-Push: Cloud-Stand wird geladen und verglichen, Schreiben nur mit Bedingung (v8-463)', /await readRemote\(sb, u\)/.test(sy) && /\.eq\('updated_at', seenAt\)/.test(sy));
+  ok('D2 ohne lokale Aenderungen: Cloud automatisch uebernommen (kein Dialog)', /!isLocalDirty\(\) && Number/.test(sy) && /mergeRemote\(u, remote0\)/.test(sy));
   ok('D3a Fremd-Owner-Schutz bleibt (kein A→B-Push)', /owner && owner !== u\.id/.test(sy));
-  ok('D3b mit lokalen Aenderungen: erst push() (sichern), danach frisch geladen', /Punkt 2\+3/.test(sy) && (sy.match(/await push\(\);/g) || []).length >= 2);
+  ok('D3b mit lokalen Aenderungen: zusammenfuehren, DANN push() (v8-463, vorher umgekehrt = Datenverlust)', sy.indexOf('mergeRemote(u, remote0)') > 0 && sy.indexOf('mergeRemote(u, remote0)') < sy.indexOf('await push();'));
   ok('D4 offline/Fehler ⇒ kein Haenger, ehrlicher Zustand statt Blind-Push', /offline\/Fehler/.test(sy) || /lokal weiterarbeiten/.test(sy));
   ok('D5 Dialog nur noch bei echtem technischem Fehler (syncErrorPrompt), kein Routine-Dialog', /function syncErrorPrompt/.test(sy) && !/function migratePrompt/.test(sy) && /syncErrorPrompt\(\)/.test(sy));
   ok('D6 lokale Aenderungen werden nie blind verworfen: dirty-Flag treibt die Entscheidung', /isLocalDirty\(\)/.test(sy) && /markDirty/.test(sy) && /markClean/.test(sy));

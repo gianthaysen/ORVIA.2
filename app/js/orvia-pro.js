@@ -274,11 +274,12 @@ var ORVIA_LEGAL={
     '<p class="modtext">ORVIA befindet sich in einer geschlossenen Beta (Research-Preview). Kein Medizinprodukt, keine Heilkunde.</p>',
   'Datenschutzerklärung':
     '<p class="modtext"><b>Was ORVIA tatsächlich verarbeitet (Entwurf)</b></p>'+
-    '<p class="modtext">1. <b>Lokal zuerst:</b> Check-ins, Trainingsdaten und Einstellungen liegen primär auf deinem Gerät (Browser-Speicher). Ohne Konto verlässt nichts dein Gerät.</p>'+
-    '<p class="modtext">2. <b>Konto &amp; Sync (Supabase):</b> Mit Konto werden Profil, Aktivitäten, Kennzahlen und Pläne in deiner privaten Datenbankzeile gespeichert (Row-Level-Security: nur dein Konto liest deine Daten). Rechtsgrundlage: Vertragserfüllung, Art. 6 Abs. 1 lit. b DSGVO.</p>'+
+    '<p class="modtext">1. <b>Lokal zuerst:</b> Check-ins, Trainingsdaten und Einstellungen liegen primär auf deinem Gerät (Browser-Speicher). Ohne Konto werden diese Eingaben nicht übertragen. Beim Öffnen lädt dein Browser die App-Dateien vom Hoster (GitHub Pages); dabei fällt dort technisch deine IP-Adresse an.</p>'+
+    '<p class="modtext">2. <b>Konto &amp; Sync (Supabase):</b> Mit Konto werden Profil, Aktivitäten, Kennzahlen und Pläne in deiner privaten Datenbankzeile gespeichert (Row-Level-Security: andere Nutzer haben keinen Zugriff; der Betreiber kann die Daten für Betrieb und Support technisch einsehen). Rechtsgrundlage: Vertragserfüllung, Art. 6 Abs. 1 lit. b DSGVO; für Gesundheitsdaten (Schlaf, Puls, Beschwerden) zusätzlich deine ausdrückliche Einwilligung, Art. 9 Abs. 2 lit. a DSGVO <i>[vor Veröffentlichung juristisch zu prüfen]</i>.</p>'+
     '<p class="modtext">3. <b>Garmin:</b> Auf Wunsch synchronisiert ein eigener Worker deine Garmin-Daten (Aktivitäten, Schlaf, HF-Kennzahlen). Die Anmeldung erfolgt ausschließlich auf deinem eigenen Rechner; ORVIA speichert dein Garmin-Passwort nicht. Rechtsgrundlage: Einwilligung, Art. 6 Abs. 1 lit. a DSGVO — jederzeit widerrufbar durch Trennen der Verbindung.</p>'+
-    '<p class="modtext">4. <b>Keine Werbung, kein Tracking:</b> keine Werbe-Tracker, kein Verkauf von Daten, keine Analyse-Cookies Dritter.</p>'+
-    '<p class="modtext">5. <b>Deine Rechte:</b> Auskunft, Berichtigung, Löschung, Datenübertragbarkeit (JSON-Export in der App), Widerruf. Löschen entfernt Konto und Daten.</p>'+
+    '<p class="modtext">4. <b>Karten:</b> Öffnest du eine Aktivität mit Strecke, lädt dein Gerät Kartendaten direkt bei {KARTENANBIETER}. Dabei werden IP-Adresse und der angezeigte Kartenausschnitt übertragen, nicht deine Strecke.</p>'+
+    '<p class="modtext">5. <b>Keine Werbung, kein Tracking:</b> keine Werbe-Tracker, kein Verkauf von Daten, keine Analyse-Cookies Dritter.</p>'+
+    '<p class="modtext">6. <b>Deine Rechte:</b> Auskunft, Berichtigung, Löschung, Datenübertragbarkeit (JSON-Export in der App), Widerruf. Löschen entfernt Konto und Daten.</p>'+
     '<p class="modtext"><i>Entwurf — vor Veröffentlichung juristisch zu prüfen (u. a. Auftragsverarbeiter-Liste, Speicherorte, Fristen).</i></p>',
   'Nutzungsbedingungen':
     '<p class="modtext"><b>Nutzungsbedingungen (Entwurf)</b></p>'+
@@ -294,7 +295,8 @@ var ORVIA_LEGAL={
     '<p class="modtext">Einwilligungen zu inhaltlichen Funktionen (z. B. Garmin-Sync) verwaltest du unter „Einwilligungen verwalten".</p>'
 };
 function openLegalDoc(t){
-  var body=ORVIA_LEGAL[t]||('<p class="modtext">'+escH(t)+' — Dokument nicht gefunden.</p>');
+  var mp=(window.ORVIA_LEGAL_PROVIDERS&&ORVIA_LEGAL_PROVIDERS.karten)||'einem externen Kartenanbieter';
+  var body=(ORVIA_LEGAL[t]||'').replace('{KARTENANBIETER}',escH(mp))||('<p class="modtext">'+escH(t)+' — Dokument nicht gefunden.</p>');
   oModal(t,body);
 }
 function openMedical(){oModal('Medizinischer Hinweis','<p class="modtext">'+escH(ORVIA_DISCLAIMER)+'</p><p class="modtext" style="margin-top:10px">Bei Warnsignalen (starke/zunehmende Schmerzen, Schmerz in Ruhe, Schwellung, Taubheit, Ausstrahlung, Fieber, Atemnot, Brustschmerz, Schwindel) gibt ORVIA keine Trainingsentscheidung, sondern empfiehlt ärztliche Abklärung.</p>');}

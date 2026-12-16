@@ -798,7 +798,10 @@ function gmObsActivities(list){
   for(var i=0;i<list.length;i++)out[i]=gmObsSlim(list[i]);
   return out;
 }
+var _orviaBooting=false;
 function gmObserveWeekPlan(w,src){
+  if(typeof _orviaBooting!=='undefined'&&_orviaBooting)return w;   /* v8-463: das erste Zeichnen kennt Cloud-Profil und Aktivitaeten noch nicht — ein Tages-Protokoll daraus waere falsch und sperrte den richtigen Eintrag */
+  if(typeof _absenceBusy!=='undefined'&&_absenceBusy)return w;   /* v8-463: Lesung des Grundplans (ohne Krankheitsanpassung) ist keine Planbeobachtung */
   try{
     if(!Array.isArray(w))return w;
     var OI=(window.ORVIA&&ORVIA.observerInput)||null;
@@ -2060,7 +2063,8 @@ function renderDecision(){var _rdP=(window.ORVIA&&window.ORVIA.perf)||{now:funct
   _rdP.mark('renderDecision: v1 decision + render',_rd0);
   // E2: Engine-v2 SHADOW-Lauf (protokolliert v1-vs-v2, steuert NIE die Anzeige).
   var _rd1=_rdP.now();
-  try{if(t&&window.ORVIA&&window.ORVIA.engineShadow)window.ORVIA.engineShadow.run();}catch(e){}
+  /* v8-463: nicht beim ersten Zeichnen (siehe gmObserveWeekPlan) — ein Eintrag je Tag, der erste gewinnt. */
+  try{if(t&&!(typeof _orviaBooting!=='undefined'&&_orviaBooting)&&window.ORVIA&&window.ORVIA.engineShadow)window.ORVIA.engineShadow.run();}catch(e){}
   _rdP.mark('renderDecision: engineShadow.run (duplicate v2 engine pass)',_rd1);
   /* Phase 8.4: Aktivierungsversuch im selben Takt. Bei ausgeschaltetem Flag kehrt
      die Funktion sofort zurueck (kein Aufwand, kein Protokolleintrag). Ein
@@ -3054,8 +3058,12 @@ function renderBanners(){const out=document.getElementById('banners');let html='
   if(cur===todayStr()&&hr>=9&&hr<21&&(!e||!e.morning))
     html+=`<div class="banner info">${ic('sun')}<span>Morgen-Check-in fehlt noch — 2 Minuten, dann gibt's deine Ampel.</span></div>`;
   const lb=DB._lastBackup;const nDays=Object.keys(DB).filter(isDay).length;
-  if(nDays>=5&&(!lb||Date.now()-lb>7*864e5))
-    html+=`<div class="banner warn2">${ic('save')}<span>${lb?'' + _uiT('ui.backup_aelter_als_7_tage') + '':'' + _uiT('ui.noch_kein_backup') + ''} — Daten liegen nur im Browser.</span><button onclick="exportData();renderBanners()">Sichern</button></div>`;
+  /* v8-463 (F17): „nur im Browser" stimmt nur ohne Konto. Mit Konto zaehlt der Cloud-Stand:
+     abgeglichen ⇒ kein Hinweis; Abgleich scheitert ⇒ genau das sagen. */
+  const _cs=(window.ORVIA&&ORVIA.user&&typeof window.orviaSyncState==='function')?window.orviaSyncState():null;
+  const _bkWarn=_cs==null?(nDays>=5&&(!lb||Date.now()-lb>7*864e5)):_cs==='error';
+  if(_bkWarn)
+    html+=`<div class="banner warn2">${ic('save')}<span>${_cs==='error'?_uiT('ui.cloud_abgleich_fehlgeschlagen'):_uiT(lb?'ui.backup_aelter_als_7_tage':'ui.noch_kein_backup')+' — '+_uiT('ui.daten_nur_im_browser')}</span><button onclick="exportData();renderBanners()">Sichern</button></div>`;
   out.innerHTML=html;}
 
 /* ============ ZENTRALE TAG-LOGIK ============ */
@@ -3308,11 +3316,54 @@ function lrShadowReport(){
     return {entries:n,meanDelta:n?Math.round(diff/n*10)/10:null,candidateHigher:over,candidateLower:under,rows:arr};
   }catch(_){return {entries:0,meanDelta:null,candidateHigher:0,candidateLower:0,rows:[]};}
 }
+/* ====== v8-463 · Laufwoche aus EINEM Modell (engine/run-week-model) ======
+   runWeek(n) → { weekKm, longKm, byId:{ <Einheit-id>: km }, phase, basis … } fuer diese Woche
+   (n=0) oder n Wochen voraus; null ⇒ Historie/Modul fehlt, die Aufrufer bleiben beim Rueckfall.
+   Verteilt wird auf den GRUNDPLAN ohne Krankheits-/Ausfallanpassung: faellt der Long Run wegen
+   Krankheit weg, duerfen die uebrigen Laeufe dadurch nicht laenger werden. */
+var _runWeekBusy=false,_runWeekMemo=null;
+function _runLevel(){
+  try{var r=(PROFILE.sports||[]).filter(function(s){return s&&s.sportId==='running';})[0];
+    var pm=ORVIA.profileModel;return (r&&pm.normalizeLevelKey&&pm.normalizeLevelKey(r.level))||pm.primarySportLevel(PROFILE)||null;}catch(_){return null;}
+}
+function runWeek(ahead){
+  var n=ahead||0;if(n<0||_runWeekBusy)return null;
+  var M=window.ORVIA&&ORVIA.runWeekModel;if(!M)return null;
+  /* Ein Bildaufbau fragt dieselbe Woche viele Male: Ergebnis gilt fuer den laufenden Aufruf-Stapel. */
+  _runWeekBusy=true;
+  try{
+    var g=goalOf(),wp=(typeof PROFILE!=='undefined'&&PROFILE&&PROFILE.weekPlan)||null,key=[g&&g.type,g&&g.raceDate,g&&g.distanceKm,_runLevel(),todayStr()].join('|');
+    if(!_runWeekMemo||_runWeekMemo.key!==key||_runWeekMemo.wp!==wp){_runWeekMemo={key:key,wp:wp};Promise.resolve().then(function(){_runWeekMemo=null;});}
+    if(n in _runWeekMemo)return _runWeekMemo[n];
+    var hist=[1,2,3,4].map(function(i){return weekRunKm(i);});
+    var race=g&&g.raceDate,d=race?daysTo(race):null,wtr=null;
+    if(d!=null&&isFinite(d)){var dow=(new Date(todayStr()+'T12:00').getDay()+6)%7;wtr=Math.floor((d+dow)/7)+1;if(wtr<1)return (_runWeekMemo[n]=null);}
+    var raceKm=(typeof isRunDistanceGoal==='function'&&isRunDistanceGoal(g))?g.distanceKm:null;
+    var vol=M.volume({level:_runLevel(),weeksKm:hist,raceKm:raceKm,weeksToRace:wtr,ahead:n});
+    if(!vol)return (_runWeekMemo[n]=null);
+    if(vol.phase==='past')return (_runWeekMemo[n]={weekKm:0,longKm:null,byId:{},phase:'past'});
+    var longest=_longestRunKm(28),LR=ORVIA.longRunProgression,lk=null;
+    if(LR&&raceKm){var c=LR.candidate({level:vol.level,longest28Km:longest>0?longest:null,raceKm:raceKm,weeksToRace:wtr==null?null:Math.max(1,wtr-n)});
+      /* Vorausschau: der Long Run waechst mit der Woche; die Schranke ist der Anteil an der Woche. */
+      lk=c.km!=null?(n===0||c.cap==='taper'?c.km:Math.min(c.peakKm,Math.round(c.km*Math.pow(1+c.step,n)*10)/10)):null;}
+    if(!(lk>0))lk=longest>0?longest*1.1:null;
+    var was=_absenceBusy,plan;_absenceBusy=true;try{plan=activeWeekPlan();}finally{_absenceBusy=was;}
+    var runs=[];(plan||[]).forEach(function(day){(day||[]).forEach(function(it){if(it&&it.t==='Laufen'&&it.id)runs.push({id:it.id,kind:unitKind(it)});});});
+    return (_runWeekMemo[n]=Object.assign({},vol,M.allocate({weekKm:vol.km,longKm:lk,runs:runs})));
+  }catch(e){console.warn('[ORVIA] Laufwoche nicht berechenbar',e);return null;}
+  finally{_runWeekBusy=false;}
+}
+/* Geplante Kilometer EINER Einheit — null, wenn das Modell sie nicht kennt. */
+function runUnitKm(item,ahead){var w=(item&&item.t==='Laufen'&&item.id)?runWeek(ahead||0):null;return (w&&w.byId&&w.byId[item.id]!=null)?w.byId[item.id]:null;}
+if(typeof Calc!=='undefined'&&Calc.setRunWeekProvider)Calc.setRunWeekProvider(runWeek);
 function lrKm(wk){
   // Nur echtes Lauf-Distanzziel mit Renndatum → Runna-Long-Run-Progression.
   if(typeof isRunDistanceGoal==='function'&&isRunDistanceGoal()&&goalOf().raceDate){
     var _legacy=(wk>=25)?null:(wk>=22?[12,10,8][wk-22]:Math.max(7,Math.min(20,wk-2)));
-    try{lrShadowRecord(wk,_legacy);}catch(_){ }   /* SHADOW: nur protokollieren */
+    try{lrShadowRecord(wk,_legacy);}catch(_){ }   /* Protokoll alte Tabelle ↔ Kandidat laeuft weiter */
+    /* v8-463 (Gian, 16.12.2026): Modell statt fester Tabelle; die Tabelle ist nur noch Rueckfall. */
+    var _rw=(typeof runWeek==='function')?runWeek(Math.max(0,wk-Calc.runnaWeek(daysTo(RACE.date)))):null;
+    if(_rw)return _rw.longKm;
     return _legacy;
   }
   // Sonst: profil-/historienbasiertes Long-Run-Limit (Anfänger konservativ).
@@ -4347,10 +4398,13 @@ function runPrescription(item,kind){
   var ez=unitZone('easy'),tz=unitZone('tempo'),iz=unitZone('interval'),lz=unitZone('long');
   var easyP=avgSec(ez)||390,tempoP=avgSec(tz)||315,intP=avgSec(iz)||290,longP=avgSec(lz)||405;
   var p={t:'Laufen',kind:kind};
-  if(kind==='easy'){p.dist=8;p.pace=ez;p.dur=8*easyP/60;p.splits=[['1 km','locker einlaufen'],['6 km','stabil locker @ '+pz(ez)],['1 km','auslaufen']];p.goal='' + _uiT('ui.grundlagenausdauer_locker_aerob_foerdert_erholung') + '';p.cues='Unterhaltungstempo.';}
-  else if(kind==='long'){p.dist=lk;p.pace=lz;p.dur=lk*longP/60;p.splits=[['0–'+Math.round(lk*0.3)+' km','sehr locker'],[Math.round(lk*0.3)+'–'+Math.round(lk*0.8)+' km','stabil @ '+pz(lz)],[Math.round(lk*0.8)+'–'+lk+' km','' + _uiT('ui.optional_leicht_zuegiger_wenn_score') + '']];p.goal='' + _uiT('ui.ausdauer_long_run_oekonomie') + '';p.cues='' + _uiT('ui.bewusst_langsam_starten') + '';}
-  else if(kind==='tempo'){p.dist=10;p.pace=tz;p.dur=(2*easyP+5*tempoP+3*easyP)/60;p.splits=[['2 km','' + _uiT('ui.warm_up_easy') + ''],['5 km','@ '+pz(tz)+' (komfortabel hart)'],['3 km','' + _uiT('ui.cool_down_easy') + '']];p.goal='' + _uiT('ui.laktatschwelle_kontrolliert_hart') + '';p.cues='' + _uiT('ui.gleichmaessig_noch_kontrolliert') + '';}
-  else{p.dist=9;p.pace=iz;p.dur=(2*easyP+6*0.8*intP+6*0.4*easyP+2*easyP)/60;p.splits=[['2 km','' + _uiT('ui.warm_up_easy_3_4') + ''],['6 × 800 m','@ '+pz(iz)],['je 400 m / 2 min','Trab-Pause'],['2 km','' + _uiT('ui.cool_down_easy') + '']];p.goal='' + _uiT('ui.vo2max_schnelligkeit_reize_ueber_der') + '';p.cues='' + _uiT('ui.letzte_wiederholung_nicht_langsamer') + '';}
+  var RW=(window.ORVIA&&ORVIA.runWeekModel)||null,uk=(typeof runUnitKm==='function')?runUnitKm(item,0):null;
+  var kmT=function(x){return fmtDe(Math.round(x*10)/10)+' km';};
+  if(kind==='easy'){p.dist=uk||8;p.pace=ez;p.dur=p.dist*easyP/60;p.splits=p.dist>=4?[['1 km','locker einlaufen'],[kmT(p.dist-2),'stabil locker @ '+pz(ez)],['1 km','auslaufen']]:[[kmT(p.dist),'durchgehend locker @ '+pz(ez)]];p.goal='' + _uiT('ui.grundlagenausdauer_locker_aerob_foerdert_erholung') + '';p.cues='Unterhaltungstempo.';}
+  else if(kind==='long'){lk=uk||lk;p.dist=lk;p.pace=lz;p.dur=lk*longP/60;p.splits=[['0–'+Math.round(lk*0.3)+' km','sehr locker'],[Math.round(lk*0.3)+'–'+Math.round(lk*0.8)+' km','stabil @ '+pz(lz)],[Math.round(lk*0.8)+'–'+fmtDe(lk)+' km','' + _uiT('ui.optional_leicht_zuegiger_wenn_score') + '']];p.goal='' + _uiT('ui.ausdauer_long_run_oekonomie') + '';p.cues='' + _uiT('ui.bewusst_langsam_starten') + '';}
+  else if(kind==='tempo'){p.dist=uk||10;var tp=RW?RW.tempoParts(p.dist):{warmKm:2,mainKm:5,coolKm:3};p.pace=tz;p.dur=((tp.warmKm+tp.coolKm)*easyP+tp.mainKm*tempoP)/60;p.splits=[[kmT(tp.warmKm),'' + _uiT('ui.warm_up_easy') + ''],[kmT(tp.mainKm),'@ '+pz(tz)+' (komfortabel hart)'],[kmT(tp.coolKm),'' + _uiT('ui.cool_down_easy') + '']];p.goal='' + _uiT('ui.laktatschwelle_kontrolliert_hart') + '';p.cues='' + _uiT('ui.gleichmaessig_noch_kontrolliert') + '';}
+  else{p.dist=uk||11;var ip=RW?RW.intervalParts(p.dist):{reps:6,warmKm:2.3,coolKm:1.9};p.pace=iz;p.dur=((ip.warmKm+ip.coolKm+(ip.reps-1)*0.4)*easyP+ip.reps*0.8*intP)/60;p.splits=[[kmT(ip.warmKm),'' + _uiT('ui.warm_up_easy_3_4') + ''],[ip.reps+' × 800 m','@ '+pz(iz)],['je 400 m / 2 min','Trab-Pause'],[kmT(ip.coolKm),'' + _uiT('ui.cool_down_easy') + '']];p.goal='' + _uiT('ui.vo2max_schnelligkeit_reize_ueber_der') + '';p.cues='' + _uiT('ui.letzte_wiederholung_nicht_langsamer') + '';}
+  p.fromModel=uk!=null;
   p.hf=unitHF(kind);p.rpe={easy:'' + _uiT('ui.rpe_3_4') + '',long:'' + _uiT('ui.rpe_4_5') + '',tempo:'' + _uiT('ui.rpe_7') + '',interval:'' + _uiT('ui.rpe_8_9') + ''}[kind];p.alt=unitStruct(item,kind).alt;return p;
 }
 function bikeSub(item){var l=(item.l||'').toLowerCase();if(l.indexOf('long')>=0)return 'long';if(l.indexOf('recovery')>=0||l.indexOf('regener')>=0||l.indexOf('commute')>=0)return 'recovery';if(l.indexOf('interval')>=0||l.indexOf('tempo')>=0||l.indexOf('z3')>=0)return 'interval';return 'easy';}
@@ -4461,6 +4515,11 @@ function openUnit(di,ii,dateIso){
 function planNoteFor(item){
   try{
     var kind=(typeof unitKind==='function')?unitKind(item):item.t;
+    /* v8-463: Laeufe beschreiben sich aus derselben Vorgabe wie Karte und Wochenziel. */
+    if(typeof runUnitKm==='function'&&runUnitKm(item,0)!=null){
+      var rp=runPrescription(item,kind);
+      return fmtDe(rp.dist)+' km · '+rp.splits.map(function(x){return x[0]+' '+x[1];}).join(' · ');
+    }
     if(typeof unitStruct==='function'){
       var s=unitStruct(item,kind);var parts=[];
       if(s){if(s.warmup)parts.push('' + _uiT('ui.auf') + ''+s.warmup);if(s.main)parts.push(s.main);if(s.cooldown)parts.push('' + _uiT('ui.ab') + ''+s.cooldown);}
@@ -5732,7 +5791,13 @@ if(window.visualViewport){
 /* Profil laden + Race/Ziel synchronisieren; Onboarding bei frischer Installation */
 const _profileExisted=(typeof ensureProfile==='function')?ensureProfile():true;
 if(typeof PROFILE!=='undefined'&&PROFILE&&PROFILE.hmTargetMin&&DB._hmTargetMin==null)DB._hmTargetMin=PROFILE.hmTargetMin;
-renderDay();
+/* v8-463: Das erste Zeichnen wartet, bis ALLE Skripte der Seite gelaufen sind. Vorher rechnete
+   es mitten im Laden (ui.js ist Skript 25 von 193): Wochenplaner und Lasthistorie fehlten noch,
+   die Tagesentscheidung beruhte auf einem anderen Wochenplan („GELB · Ganzkoerper") und blieb
+   bis zum naechsten Neuzeichnen stehen, waehrend die Planseite schon den richtigen zeigte.
+   DOMContentLoaded kommt ohne kuenstliche Wartezeit direkt nach dem letzten Skript. */
+function orviaBootRender(){_orviaBooting=true;try{renderDay();}finally{_orviaBooting=false;}}
+if(document.readyState==='loading'&&document.addEventListener)document.addEventListener('DOMContentLoaded',orviaBootRender);else orviaBootRender();
 // App startet IMMER auf „Heute" (kein Wiederherstellen des letzten Tabs). Aktive Workout-Session
 // wird nur im Hintergrund hydriert (tryRestore), ohne Tab-Wechsel oder Overlay.
 try{localStorage.removeItem('orvia_tab');}catch(e){}
@@ -6556,7 +6621,7 @@ function gmDashVM(){
   if(suppress){atl=null;ctl=null;tsb=null;}
   var u=null;try{u=(typeof todayPrimaryUnit==='function')?todayPrimaryUnit():null;}catch(_){ }
   var g=null;try{g=(typeof goalOf==='function')?goalOf():null;}catch(_){ }
-  var wk=null;try{if(typeof isRunDistanceGoal==='function'&&isRunDistanceGoal()&&g&&g.raceDate)wk='' + _uiT('ui.woche__') + ''+Math.max(1,Math.min(25,Calc.runnaWeek(daysTo(RACE.date))))+' / 25';}catch(_){ }
+  var wk=null;try{if(g&&g.raceDate&&typeof gmWeekOfPlanText==='function')wk=gmWeekOfPlanText();}catch(_){ }
   var goalName=null;try{goalName=gmGoalLabel(g);}catch(_){ }
   var ciVals=[];
   if(ciDone){if(m.sleepMin!=null)ciVals.push(['' + _uiT('ui.schlaf') + '',fmtDe(m.sleepMin/60)+' h']);
@@ -6979,7 +7044,7 @@ function gmModNutrition(d){
       '<span><i class="nu-p"></i>' + _uiT('ui.protein') + '<b>'+gmEsc(fmtDe(t.protein))+' g</b></span>'+
       '<span><i class="nu-c"></i>' + _uiT('ui.carbs') + '<b>'+gmEsc(fmtDe(t.carbs))+' g</b></span>'+
       '<span><i class="nu-f"></i>' + _uiT('ui.fett') + '<b>'+gmEsc(fmtDe(t.fat))+' g</b></span></div>'+
-    (wk?'<div class="nu-foot"><span>' + _uiT('ui.protein_ziel_diese_woche') + '</span><b>'+wk.proteinDays+'/7 ' + _uiT('ui.tage__') + '</b></div>':'')+
+    (wk?'<div class="nu-foot"><span>' + _uiT('ui.protein_ziel_diese_woche') + '</span><b>'+gmEsc((typeof nutProteinWeekText==='function')?nutProteinWeekText(wk):'—')+'</b></div>':'')+
     '</div>';
 }
 /* Detail-Sheet: gemessene Protein-Historie (echte Abend-Eintraege, KEINE erfundene
@@ -7943,6 +8008,9 @@ function gmSeasonNow(){
     return sp;
   }catch(_){return null;}
 }
+/* v8-463 (F07): EINE Wochenzaehlung fuer Dashboard, Plan und Profil — das Saisonmodell. Vorher
+   zaehlte das Dashboard in einem festen 25-Wochen-Raster („Woche 1 / 25"), der Plan „1 von 14". */
+function gmWeekOfPlanText(){var sp=gmSeasonNow();return (sp&&sp.weekIndex&&sp.totalWeeks)?_uiT('ui.woche__')+sp.weekIndex+' / '+sp.totalWeeks:null;}
 function gmPlanWeekMeta(){
   var wk=null,phase=null,range='',phaseWeek=null,phaseWeeks=null,season=false;
   var sp=gmSeasonNow();
@@ -8508,7 +8576,7 @@ function renderGMPlan(){
   try{var _wh=gmPlanWeekHeader(_wOff);_wLbl=_wh.label;_wRange=_wh.range;}catch(_){ }
   h+='<div class="sectlabel" data-gm-slot="plan-week">'+gmEsc(_wLbl)+
      '<span class="edit">'+
-       '<button class="iconbtn" aria-label="Woche zurück" onclick="gmShiftPlanWeek(-1)">'+icon('chev','xs')+'</button>'+
+       '<button class="iconbtn" aria-label="Woche zurück" onclick="gmShiftPlanWeek(-1)"><span class="ic-flip">'+icon('chev','xs')+'</span></button>'+
        '<span style="margin:0 8px;font-variant-numeric:tabular-nums">'+gmEsc(_wRange)+'</span>'+
        '<button class="iconbtn" aria-label="Woche vor" onclick="gmShiftPlanWeek(1)">'+icon('chev','xs')+'</button>'+
        (_wOff!==0?'<button class="iconbtn" aria-label="' + _uiT('ui.zur_aktuellen_woche_') + '" onclick="gmPlanWeekToday()" style="margin-left:6px">Heute</button>':'')+
@@ -8610,6 +8678,9 @@ function renderGMPlan(){
          nicht als Untertitel zeigen. Echter Umfang (14 km) käme aus dem session.*-Vertrag (blockiert). */
       var _dOk=it.d&&!/^(lr|iv|ez|tempo|recovery|long|easy)$/i.test(String(it.d).trim());
       var subP=gmEsc(it.t)+(_dOk?' · '+gmEsc(it.d):'');
+      /* v8-463: geplante Kilometer aus dem Wochenmodell — Summe der Laeufe = Wochenziel. Vergangene
+         Wochen bekommen keine nachtraegliche Vorgabe. */
+      var _uk=(_wOff>=0&&typeof runUnitKm==='function')?runUnitKm(it,_wOff):null;if(_uk!=null)subP+=' · '+gmEsc(fmtDe(_uk))+' km';
       /* Konkrete Vorgabe statt Engine-Kuerzel: „5:53–6:25/km" bzw. „140–188 W".
          Traegt die Konfidenz mit — eine abgeleitete Zahl darf nicht aussehen wie
          eine gemessene. Ohne Referenz erscheint nichts (kein erfundener Bereich). */
@@ -8853,7 +8924,7 @@ function gmOpenSessionPage(di,ii,dateIso){
   var _undoPd=_pd2?'<button class="cta wide-ghost" style="margin:10px 18px 0;width:calc(100% - 36px)" onclick="confirmUndoPlanDone(\''+gmEsc(it.t)+'\',\''+gmEsc(dIso)+'\',\''+gmEsc(_occ2)+'\')">' + _uiT('ui.erledigt_') + '-Markierung zurücknehmen</button>':'';
   pg.innerHTML='<div class="page-head"><div class="page-head-row"><button class="backbtn" onclick="gmCloseSessionPage()" aria-label="' + _uiT('ui.zurueck') + '">'+icon('chev')+'</button><div><h2>'+gmEsc(DAYNAMES[di])+_dLbl2+' · '+gmEsc(it.l)+'</h2><p>Planvorgabe</p></div></div></div>'+   /* siehe GM7.9h-Notiz unter dieser Funktion */
     '<div class="plan-hero"><div class="plan-kicker">'+gmEsc(it.t)+'</div><h2>'+gmEsc(it.l)+'</h2><p>' + _uiT('ui.geplante_einheit_aus_deinem_wochenplan') + '</p>'+
-    '<div class="week-progress"><div class="wp"><b>'+(it.d&&!/^(iv|ez|lr|tempo)$/.test(it.d)?gmEsc(it.d):'—')+'</b><span>' + _uiT('ui.umfang') + '</span></div><div class="wp"><b>—</b><span>' + _uiT('ui.intensitaet_') + '</span></div><div class="wp"><b>—</b><span>' + _uiT('ui.ziel___') + '</span></div><div class="wp"><b>—</b><span>' + _uiT('ui.konfidenz___') + '</span></div></div></div>'+
+    '<div class="week-progress"><div class="wp"><b>'+((isToday||gmSessInThisWeek(dIso))&&runUnitKm(it,0)!=null?gmEsc(fmtDe(runUnitKm(it,0)))+' km':(it.d&&!/^(iv|ez|lr|tempo)$/.test(it.d)?gmEsc(it.d):'—'))+'</b><span>' + _uiT('ui.umfang') + '</span></div><div class="wp"><b>—</b><span>' + _uiT('ui.intensitaet_') + '</span></div><div class="wp"><b>—</b><span>' + _uiT('ui.ziel___') + '</span></div><div class="wp"><b>—</b><span>' + _uiT('ui.konfidenz___') + '</span></div></div></div>'+
     '<div class="coach-card"><h3>'+icon('sparkle','sm')+' Warum diese ' + _uiT('ui.einheit') + '?</h3><p>'+(note?gmEsc(note):'' + _uiT('ui.eine_kanonische_begruendung_ist_noch') + '')+'</p></div>'+
     _linkBlock+cta+_undoPd+'<div class="tabspacer"></div>';
   pg.classList.add('on');
@@ -8875,6 +8946,7 @@ function gmOpenSessionPage(di,ii,dateIso){
       Aktivitaetsdetail — diese Seite zeigt daher ausschliesslich die Planvorgabe. Der
       GM-Untertitel waere hier ein Versprechen, das die Seite nicht einloest; „Planvorgabe"
       ist der praezisere Text und bleibt bewusst stehen. */
+function gmSessInThisWeek(iso){try{var dw=(new Date(todayStr()+'T12:00').getDay()+6)%7,x=daysTo(iso);return x>=-dw&&x<=6-dw;}catch(_){return false;}}
 function gmCloseSessionPage(){var pg=document.getElementById('gmPage');if(pg)pg.classList.remove('on');}
 /* Bestehende Session-Aktion bleibt der Einstieg: openUnit zeigt jetzt die GM-Vollseite. */
 /* v8-310a: Die GM-Vollseite ERSETZT das aeltere openUnit-Sheet (spaetere
@@ -12033,7 +12105,7 @@ function gmAnaOverview(ctx){
   var d=null;try{d=(typeof gmDashVM==='function')?gmDashVM():null;}catch(_){ }
   var heroT=(d&&d.reco&&d.reco.t)?d.reco.t:'—';
   var heroP='';
-  if(d){heroP=(lvl==='a'&&d.simpleReco&&(d.simpleReco.d||d.simpleReco.t))?(d.simpleReco.d||d.simpleReco.t):(d.pro||'');}
+  if(d){heroP=(lvl==='a'&&d.simpleReco&&(d.simpleReco.d||d.simpleReco.t))?gmEsc(d.simpleReco.d||d.simpleReco.t):(d.pro||'');}   /* d.pro ist fertiges, in gmDashVM maskiertes HTML — nicht noch einmal maskieren */
   var sc=null;try{sc=(typeof orviaScore==='function')?orviaScore():null;}catch(_){ }
   var ctl=(ctx.ok&&ctx.S)?Math.round(ctx.S.ctl[ctx.S.ctl.length-1]):null;
   var atl=(ctx.ok&&ctx.S)?Math.round(ctx.S.atl[ctx.S.atl.length-1]):null;
@@ -12042,7 +12114,7 @@ function gmAnaOverview(ctx){
      × 25 % + Umsetzung × 15 %), nicht die Erholung — er heißt deshalb auch so. */
   if(d&&lvl==='p'){heroP='' + _uiT('ui.orvia_score') + ' '+(sc&&sc.score!=null?sc.score:'—')+'' + _uiT('ui.ctl') + ''+(ctl!=null?ctl:'—')+'' + _uiT('ui.acwr') + ''+(acwrShow!=null?fmtDe(acwrShow):'—')+'' + _uiT('ui.alle_werte_read_only_aus') + '';}
   if(!heroP)heroP=GM_NA+'' + _uiT('ui.die_entscheidung_erscheint_nach_dem') + '';
-  var h='<div class="decision-hero"><div class="eyebrow">' + _uiT('ui.wichtigste_erkenntnis_heute') + '</div><h2>'+gmEsc(heroT)+'</h2><p>'+gmEsc(heroP)+'</p>'+
+  var h='<div class="decision-hero"><div class="eyebrow">' + _uiT('ui.wichtigste_erkenntnis_heute') + '</div><h2>'+gmEsc(heroT)+'</h2><p>'+heroP+'</p>'+
     '<div class="decision-actions"><button onclick="gmAnaGoPlan()">Im Plan ansehen</button><button onclick="gmSetAnaSeg(\'endurance\')">Daten prüfen</button></div></div>';
   /* 4 KPI-Slots — nur kanonische Werte */
   var kpis=[

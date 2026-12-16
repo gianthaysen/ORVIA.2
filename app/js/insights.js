@@ -99,7 +99,7 @@ function insVolume() {
 /* ---- Ernährung: Protein-Treffer ---- */
 function insProtein() {
   if (typeof nutWeekly !== 'function') return null; var w; try { w = nutWeekly(); } catch (e) { return null; }
-  if (w.proteinDays <= 2) return { area: 'Ernährung', statement: '' + _insT('ins.dein_protein_ziel_triffst_du') + '', reason: _insT('ins.grund_protein_tage', { days: w.proteinDays }), impact: '' + _insT('ins.zu_wenig_protein_bremst_regeneration') + '', rec: '' + _insT('ins.pro_mahlzeit_eine_proteinquelle_einplanen') + '', conf: 'mittel' };
+  if (typeof nutProteinRarelyHit === 'function' && nutProteinRarelyHit(w)) return { area: 'Ernährung', statement: '' + _insT('ins.dein_protein_ziel_triffst_du') + '', reason: _insT('ins.grund_protein_tage', { days: w.proteinDays, logged: w.loggedDays }), impact: '' + _insT('ins.zu_wenig_protein_bremst_regeneration') + '', rec: '' + _insT('ins.pro_mahlzeit_eine_proteinquelle_einplanen') + '', conf: 'mittel' };
   return null;
 }
 

@@ -35,15 +35,44 @@ function trainingBurnToday() {
   if (s['Mobilität']) b += (s['Mobilität'].dur || 0) * 3.5;
   return Math.round(b);
 }
+/* v8-463 (F04): Erledigtes zaehlt zuerst, sonst gilt der PLAN von heute. Vorher wurden nur
+   absolvierte Einheiten gelesen — ein Tag mit geplanten Intervallen hiess bis zum Training
+   „Ruhetag", also genau dann, wenn die Vorbereitung zaehlt. */
+function _plannedToday() {
+  try {
+    if (typeof activeWeekPlan !== 'function') return [];
+    if (typeof pauseFor === 'function' && pauseFor(todayStr())) return [];
+    var e = DB[todayStr()];
+    if (e && e._adaptItem && e._adaptItem.item) return [e._adaptItem.item];
+    return activeWeekPlan()[(new Date(todayStr() + 'T12:00').getDay() + 6) % 7] || [];
+  } catch (x) { return []; }   /* ohne lesbaren Plan zaehlt nur Erledigtes */
+}
 function dayTypeToday() {
-  var e = DB[todayStr()]; var s = e && e.sessions;
-  if (!s) return 'rest';
-  var L = s.Laufen;
+  var e = DB[todayStr()]; var s = (e && e.sessions) || {};
+  var plan = _plannedToday();
+  var planned = function (t) { return plan.filter(function (u) { return u && u.t === t; })[0] || null; };
+  var kindOf = function (u) { return (u && typeof unitKind === 'function') ? unitKind(u) : ''; };
+  var blocked = false;   /* Tagesentscheidung „Ersetzen/Pausieren": keine Vorbereitung auf eine harte Einheit */
+  try { var dec = (typeof getDecision === 'function') ? getDecision() : null; blocked = !!(dec && (dec.dayState === 'RED' || dec.dayState === 'ORANGE')); } catch (x) { blocked = false; }
+  var L = s.Laufen, pl = planned('Laufen'), k = kindOf(pl);
   if (L && L.dist >= 14) return 'long';
   if (L && (L.rpe || 0) >= 7) return 'quality';
-  if (s.Gym) return 'strength';
-  if (L || s.Rad || s.Schwimmen) return 'easy';
+  if (!L && pl && !blocked) {
+    if (k === 'long' || k === 'race') return 'long';
+    if (k === 'interval' || k === 'tempo') return 'quality';
+  }
+  if (s.Gym || (planned('Gym') && !blocked)) return 'strength';
+  if (L || s.Rad || s.Schwimmen || pl || planned('Rad') || planned('Schwimmen')) return 'easy';
   return 'rest';
+}
+/* Anteil des heutigen Tages, den der Geraete-Stand abdeckt: Zeitpunkt des letzten Abrufs,
+   sonst jetzt. */
+function nutDayFraction(syncedAt) {
+  var now = new Date((typeof orviaNowMs === 'function') ? orviaNowMs() : Date.now());
+  var at = syncedAt ? new Date(syncedAt) : null;
+  if (!at || isNaN(at.getTime()) || at > now || todayStr(at) !== todayStr(now)) at = now;
+  var f = (at.getHours() * 60 + at.getMinutes()) / 1440;
+  return f > 0.98 ? 1 : f;   /* letzte halbe Stunde: Tag gilt als vollstaendig */
 }
 /* Phase 7: heutige Energie-Metriken aus dem Resolver-Cache (befüllt von
    _ciAutoLoad in ui.js). NUR heutige, nicht-stale Werte — alles andere null. */
@@ -63,6 +92,10 @@ function nutMetricsToday() {
     out.activeKcal = pick('active_kcal');
     out.restingKcal = pick('resting_kcal');
     out.totalKcalProvider = pick('total_kcal_provider');
+    /* Stand der Geraetedaten = letzter Abruf beim Anbieter (nicht imported_at: das bleibt beim
+       Aktualisieren der Tageszeile auf dem ersten Abruf stehen). */
+    (s.providers || []).forEach(function (p) { var t = p && (p.last_successful_sync_at || p.last_sync_at); if (t && (!out.syncedAt || Date.parse(t) > Date.parse(out.syncedAt))) out.syncedAt = t; });
+    if (!out.syncedAt && typeof _gmDevSync !== 'undefined' && _gmDevSync) out.syncedAt = _gmDevSync.lastSyncAt || null;
   } catch (e) {}
   return out;
 }
@@ -99,7 +132,7 @@ function nutToday() {
         weightKg: np.weightKg, heightCm: np.heightCm, age: np.age, sex: np.sex,
         bodyFatPct: nutBodyFat(),
         steps: mx.steps, activeKcal: mx.activeKcal, restingKcal: mx.restingKcal,
-        totalKcalProvider: mx.totalKcalProvider,
+        totalKcalProvider: mx.totalKcalProvider, dayFraction: nutDayFraction(mx.syncedAt),
         trainingKcal: np.trainingBurn, weightSeries: nutWeightSeries()
       });
       if (E) { np.tdee = E.tdee; np.energy = E; _nutPersistEnergy(E); }
@@ -156,16 +189,22 @@ function fuelingToday() {
 function nutWeekly() {
   var t = nutToday(); var pTarget = t ? t.protein : null;
   if (pTarget == null) return null;   // P2: kein erfundenes Proteinziel
-  var today = todayStr(), pd = 0, weights = [];
+  var today = todayStr(), pd = 0, logged = 0, weights = [];
   for (var i = 0; i < 7; i++) {
     var d = new Date(today + 'T12:00'); d.setDate(d.getDate() - i); var k = todayStr(d); var e = DB[k]; if (!e) continue;
-    if (e.eve && e.eve.prot != null && e.eve.prot >= pTarget * 0.9) pd++;
+    if (e.eve && e.eve.prot != null) { logged++; if (e.eve.prot >= pTarget * 0.9) pd++; }
     if (e.morning && e.morning.weight != null) weights.push([k, e.morning.weight]);
   }
   var wt = '';
   if (weights.length >= 2) { weights.sort(function (a, b) { return a[0] < b[0] ? -1 : 1; }); var diff = weights[weights.length - 1][1] - weights[0][1]; wt = (diff >= 0 ? '+' : '') + diff.toFixed(1) + ' kg'; }
-  return { proteinDays: pd, weightTrend: wt };
+  return { proteinDays: pd, loggedDays: logged, weightTrend: wt };
 }
+/* v8-463 (F05): kein Eintrag ist kein verfehltes Ziel — gezaehlt wird nur gegen erfasste Tage. */
+function nutProteinWeekText(w) {
+  return w && w.loggedDays ? _nutT('nut.protein_x_von_y', { x: w.proteinDays, y: w.loggedDays }) : _nutT('nut.protein_keine_eintraege');
+}
+/* „Selten getroffen" braucht mindestens vier erfasste Tage. */
+function nutProteinRarelyHit(w) { return !!w && w.loggedDays >= 4 && w.proteinDays <= 2; }
 function macroCell(label, grams, kcal, cls) {
   return '<div class="nut-m"><span class="nut-mg">' + grams + '<small>g</small></span>' +
     '<span class="nut-mk">' + escH(label) + '</span><span class="nut-mc nut-' + cls + '">' + kcal + ' kcal</span></div>';
@@ -208,7 +247,7 @@ function renderNutritionToday() {
        vorhandenem Gewichtstrend wirkte die Zeile ueberladen. Zwei klar getrennte
        Haelften statt einer Zeile. */
     (function () {
-      var left = '<div class="nut-week-half"><span>' + _nutT('nut.protein_ziel_diese_woche') + '</span><b>' + wk.proteinDays + '/7 Tage</b></div>';
+      var left = '<div class="nut-week-half"><span>' + _nutT('nut.protein_ziel_diese_woche') + '</span><b>' + escH(nutProteinWeekText(wk)) + '</b></div>';
       var right = wk.weightTrend ? ('<div class="nut-week-half"><span>' + _nutT('nut.gewicht_7_tage') + '</span><b>' + escH(wk.weightTrend) + '</b></div>') : '';
       return '<div class="nut-week' + (right ? ' nut-week-split' : '') + '">' + left + right + '</div>';
     })() +

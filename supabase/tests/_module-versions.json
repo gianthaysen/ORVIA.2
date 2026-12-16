@@ -20,8 +20,8 @@
     "contentHash": "cf58514b"
   },
   "flags": {
-    "version": "feature-flags@5",
-    "contentHash": "601e1d0d"
+    "version": "feature-flags@6",
+    "contentHash": "98d01295"
   },
   "log": {
     "version": "decision-log@5",

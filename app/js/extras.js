@@ -26,7 +26,7 @@ function forecastCauses(){
   try{var days=Object.keys(DB).filter(isDay).sort().reverse().slice(0,7);
     var sl=days.map(function(k){return DB[k].morning&&DB[k].morning.sleepMin;}).filter(function(x){return x;});
     if(sl.length>=3&&Calc.avg(sl)<360)c.push('' + _extT('ext.schlaf_im_schnitt_unter_6') + '');}catch(e){}
-  try{var w=(typeof nutWeekly==='function')?nutWeekly():null;if(w&&w.proteinDays<=2)c.push('' + _extT('ext.protein_ziel_selten_getroffen_erholung') + '');}catch(e){}
+  try{var w=(typeof nutWeekly==='function')?nutWeekly():null;if(typeof nutProteinRarelyHit==='function'&&nutProteinRarelyHit(w))c.push('' + _extT('ext.protein_ziel_selten_getroffen_erholung') + '');}catch(e){}
   if(!c.length)c.push('' + _extT('ext.mehr_konsistenz_bei_den_schluessel') + '');
   return c;
 }
