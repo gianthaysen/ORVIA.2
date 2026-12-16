@@ -572,6 +572,11 @@
     if (!hit) return m;
     var out = {};
     Object.keys(m).forEach(function (k) { if (SERVER_ONLY_METRIC_KEYS.indexOf(k) < 0) out[k] = m[k]; });
+    /* v8-467: Aus dem Rohblock bleiben nur die fuenf Zeiten je Herzfrequenzzone (Sekunden) —
+       sie sind die Grundlage der Trainingslast ohne RPE (activity-config hrIntensity). */
+    var f = m.ext && m.ext.fields, z = [];
+    if (f) for (i = 1; i <= 5; i++) { var s = f['hrTimeInZone_' + i]; if (typeof s === 'number' && isFinite(s) && s >= 0) z.push(Math.round(s)); }
+    if (z.length === 5) out.hrZoneS = z;
     return out;
   }
   function mergeServerActivities(rows) {

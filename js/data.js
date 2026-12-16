@@ -267,7 +267,7 @@ function exportCSV(){
     const e=DB[k];const m=e.morning||{};const ev2=e.eve||{};const s=e.sessions||{};const r=e.routines||{};
     const L=s.Laufen||{},R=s.Rad||{},SW=s.Schwimmen||{},G=s.Gym||{},MO=s['Mobilität']||{};
     rows.push([k,m.sleepMin!=null?(m.sleepMin/60).toFixed(2):'',m.sleepQ??'',m.rhr??'',m.bb??'',m.hrv??'',m.hrvMs??'',m.stress??'',m.weight??'',
-      m.knee??'',m.feel??'',m.legs??'',m.ankle??'',m.doms??'',e.morning?readinessFor(k).score:'',
+      m.knee??'',m.feel??'',m.legs??'',m.ankle??'',m.doms??'',readinessFor(k).score,
       L.dist??'',L.dur??'',L.hr??'',L.elev??'',L.hrmin??'',L.hrmax??'',R.dist??'',R.dur??'',
       SW.dist??'',SW.dur??'',SW.long??'',G.dur??'',MO.dur??'',
       ev2.prot??'',ev2.hydL??'',ev2.energy??'',ev2.mood??'',ev2.knee??'',r.ssReps??'',String(ev2.note||'').replace(/[;\n]/g,',')]);

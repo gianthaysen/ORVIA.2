@@ -487,6 +487,46 @@
     if (r.minutes != null && minutes != null && minutes >= r.minutes) return true;
     return false;
   }
+  /* ═══ v8-467 · INTENSITAET AUS DER HERZFREQUENZ ═══════════════════════
+     BEFUND: Ohne RPE zaehlte jede Einheit Dauer × 5 — 45 min locker gleich viel
+     wie 45 min Intervalle, obwohl Garmin die Zeit je Zone liefert.
+     REGEL: RPE des Nutzers > Zeit in den fuenf Zonen > mittlere Herzfrequenz
+     gegen HFmax > Pauschale. Skala wie RPE: Zone z zaehlt 2z−1 (Z1=1, Z2=3, Z3=5,
+     Z4=7, Z5=9; zeitgewichtet wie bei Edwards, auf die RPE-Skala gelegt). Zeit
+     unterhalb von Z1 zaehlt 1. Die mittlere Herzfrequenz nutzt dieselbe Gerade
+     (20·HF/HFmax − 10): sonst stuenden aeltere Einheiten ohne Zonen mit 5 neben
+     neuen lockeren mit 3, und die Grundlast waere kuenstlich hoch.
+     Nur Ausdauer- und Spielsport. Im Kraftraum sagt der Puls wenig ueber die Last.
+     Es entsteht KEIN RPE-Wert; die Last bleibt als geschaetzt ausgewiesen.
+     Produktregel, revidierbar — keine Messgroesse. */
+  var HR_LOAD_SPORTS = { running: 1, cycling: 1, swimming: 1, triathlon: 1, rowing: 1, hiking: 1, walking: 1, football: 1, handball: 1, basketball: 1, tennis: 1, padel: 1, volleyball: 1, hyrox: 1 };
+  var HR_MIN_COVERAGE = 0.5, HR_HARD_SECONDS = 600;
+  function _zonesOf(a) {
+    var m = (a && a.metrics) || {}, z = m.hrZoneS, f = m.ext && m.ext.fields;
+    if (!Array.isArray(z) && f) z = [1, 2, 3, 4, 5].map(function (i) { return f['hrTimeInZone_' + i]; });
+    if (!Array.isArray(z) || z.length !== 5) return null;
+    return z.every(function (s) { return typeof s === 'number' && isFinite(s) && s >= 0; }) ? z : null;
+  }
+  function _profileHrMax() {
+    try {
+      var P = (typeof PROFILE !== 'undefined') ? PROFILE : null, r = (P && O.sourceContract && O.sourceContract.hfMax) ? O.sourceContract.hfMax(P) : null;
+      return (r && r.value > 100) ? r.value : null;
+    } catch (e) { return null; }
+  }
+  /* PURE · {intensity 1–9, basis, hardSeconds|null} oder null (keine brauchbare Herzfrequenz). */
+  function hrIntensity(a, sportId, hrMax) {
+    if (!a || !HR_LOAD_SPORTS[sportId]) return null;
+    var dur = a.durationSeconds, z = _zonesOf(a), r1 = function (x) { return Math.round(Math.max(1, Math.min(9, x)) * 10) / 10; };
+    if (z && dur > 0) {
+      var sum = 0, pts = 0;
+      z.forEach(function (s, i) { sum += s; pts += s * (2 * i + 1); });
+      /* Dauer kann manuell gekuerzt sein: nie durch weniger als die Zonenzeit teilen. */
+      if (sum >= dur * HR_MIN_COVERAGE) return { intensity: r1((pts + Math.max(0, dur - sum)) / Math.max(dur, sum)), basis: 'hr_zones', hardSeconds: z[3] + z[4] };
+    }
+    var avg = a.summary && a.summary.avgHr;
+    if (avg > 40 && hrMax > 100 && avg <= hrMax) return { intensity: r1(20 * avg / hrMax - 10), basis: 'hr_average', hardSeconds: null };
+    return null;
+  }
   function _defaultIntensity(sportId) { return sportId === 'mobility' ? LOAD_INTENSITY_MOBILITY : LOAD_INTENSITY_DEFAULT; }
   function _distKmOf(sportId, distKm, distM) {
     if (distKm != null) return distKm;
@@ -516,7 +556,7 @@
     sessions = (sessions && typeof sessions === 'object') ? sessions : {};
     var canonRefs = {};
     activities.forEach(function (a) { if (a) activityKeys(a).forEach(function (k) { canonRefs[k] = true; }); });
-    var excluded = [];
+    var excluded = [], _hrM = _profileHrMax();
     // Kanonische Beiträge vorbereiten (P2: Liste ist über activityKeys eindeutig).
     var canonUnits = activities.filter(Boolean).map(function (a) {
       var sp = normSport(a.sportId);
@@ -527,6 +567,7 @@
         minutes: min, durationUnit: 'min',
         rpe: rpe, rpeSource: rpe != null ? 'measured' : null,
         distKm: _distKmOf(sp, a.summary && a.summary.distanceKm, a.summary && a.summary.distanceM),
+        hr: rpe == null ? hrIntensity(a, sp, _hrM) : null,
         _a: a
       };
     });
@@ -591,6 +632,12 @@
           out.load = Math.round(u.minutes * u.rpe);
           out.loadUnit = 'srpe_au';                                                  // echt gemessene sRPE-Last
           out.confidence = u.ambiguity ? 'low' : 'high';
+        } else if (u.hr) {
+          out.loadBasis = u.hr.basis;                                                // v8-467: aus gemessener Herzfrequenz, rpe bleibt null
+          out.load = Math.round(u.minutes * u.hr.intensity);
+          out.loadUnit = 'est_load_au';
+          out.hrIntensity = u.hr.intensity;
+          out.confidence = u.hr.basis === 'hr_zones' && !u.ambiguity ? 'medium' : 'low';
         } else {
           out.loadBasis = 'duration_default_intensity';                              // dokumentierte Annahme, KEIN erfundenes RPE
           out.load = Math.round(u.minutes * _defaultIntensity(u.sportId));
@@ -603,7 +650,7 @@
         out.confidence = 'unknown';
       }
       // Batch 2c: getrennte Härte-Signale statt globaler Distanzregel.
-      out.intensityHard = u.rpe != null && u.rpe >= 7;
+      out.intensityHard = u.rpe != null ? u.rpe >= 7 : !!(u.hr && (u.hr.hardSeconds >= HR_HARD_SECONDS || u.hr.intensity >= 7));   // v8-467: ab 10 min in Z4+Z5
       var _dM = u.distM != null ? u.distM : (u.distKm != null ? u.distKm * 1000 : null);
       out.longSession = _longSession(u.sportId, u.minutes, u.distKm != null ? u.distKm : null, _dM);
       out.hardDay = out.intensityHard || (out.longSession && out.mechanicalImpact);
@@ -612,13 +659,14 @@
       return out;
     }
     var units = canonUnits.map(finalize).concat(legacyCounted.map(finalize));
-    var load = 0, est = 0, unknown = 0, ambiguous = 0, measuredLoad = 0, estimatedLoad = 0;
+    var load = 0, est = 0, unknown = 0, ambiguous = 0, measuredLoad = 0, estimatedLoad = 0, hrLoad = 0;
     units.forEach(function (u) {
       if (u.load != null) {
         load += u.load;
         if (u.loadBasis === 'srpe_measured') measuredLoad += u.load; else estimatedLoad += u.load;
+        if (u.hrIntensity != null) hrLoad += u.load;                                  // Teilmenge von estimatedLoad
       } else unknown++;
-      if (u.loadBasis === 'duration_default_intensity') est++;
+      if (u.loadBasis === 'duration_default_intensity' || u.hrIntensity != null) est++;
       if (u.ambiguity) ambiguous++;
     });
     /* Batch 2d: die GEMISCHTE Aggregation ist keine gemessene sRPE-Größe.
@@ -628,7 +676,7 @@
       load: load, loadUnit: 'orvia_load_au', units: units, excluded: excluded,
       unknownUnits: unknown, ambiguousUnits: ambiguous,
       measuredLoad: measuredLoad, measuredLoadUnit: 'srpe_au',
-      estimatedLoad: estimatedLoad, estimatedLoadUnit: 'est_load_au',
+      estimatedLoad: estimatedLoad, estimatedLoadUnit: 'est_load_au', hrLoad: hrLoad,
       methodShare: load > 0 ? { measured: Math.round(measuredLoad / load * 100) / 100, estimated: Math.round(estimatedLoad / load * 100) / 100 } : { measured: null, estimated: null },
       estimatedShare: units.length ? Math.round(est / units.length * 100) / 100 : 0
     };
@@ -803,7 +851,7 @@
     var acts = activities.filter(function (a) { return a && !isTomb(a); });
     var actsByDay = {};
     acts.forEach(function (a) { var k = dayOfActLocal(a, tz); if (!k) return; (actsByDay[k] || (actsByDay[k] = [])).push(a); });
-    var out = [], loads = [], measuredLoads = [], knownMask = [];
+    var out = [], loads = [], measuredLoads = [], assessedLoads = [], knownMask = [], acuteFlatDays = 0;
     var totalLoad = 0, measuredSum = 0, estimatedSum = 0, activeDays = 0, knownDays = 0, unknownDays = 0;
     var valid = true, invalidReason = null;
     for (var i = days - 1; i >= 0; i--) {
@@ -825,7 +873,10 @@
       var authoritativeLoad = knownForSafety ? measured : null;
       if (!isFinite(dayLoad) || dayLoad < 0) { valid = false; invalidReason = invalidReason || ('nicht endliche/negative Last am ' + day + ' (' + dayLoad + ')'); }
       out.push({ day: day, load: dayLoad, authoritativeLoad: authoritativeLoad, knownForSafety: knownForSafety, measuredLoad: measured, estimatedLoad: estimated, unknownUnits: unknownUnits, active: active, known: known, basis: basis });
-      loads.push(dayLoad); measuredLoads.push(measured); knownMask.push(known);
+      /* v8-467: bewertbar = RPE oder Herzfrequenz. Nur die Pauschale bleibt aussen vor. */
+      var hrL = r.hrLoad || 0;
+      if (i < 7 && estimated - hrL > 0) acuteFlatDays++;
+      loads.push(dayLoad); measuredLoads.push(measured); assessedLoads.push(measured + hrL); knownMask.push(known);
       if (isFinite(dayLoad) && dayLoad >= 0) totalLoad += dayLoad;
       measuredSum += measured; estimatedSum += estimated;
       if (active) activeDays++;
@@ -857,12 +908,12 @@
     else if (knownWeeks < weeksAvail || unknownDays > 0 || estimatedShare > 0.25) confidence = 'reduziert';  // Regel 10/11
     else confidence = 'hoch';
     return {
-      timezone: tz, endDay: endDay, days: out, loads: loads, measuredLoads: measuredLoads, knownMask: knownMask,
+      timezone: tz, endDay: endDay, days: out, loads: loads, measuredLoads: measuredLoads, assessedLoads: assessedLoads, knownMask: knownMask,
       acuteAssessable: acuteAssessable, acuteWindowDays: acuteN,
       completeness: {
         totalDays: days, activeDays: activeDays, knownDays: knownDays, unknownDays: unknownDays,
         measuredLoad: Math.round(measuredSum), estimatedLoad: Math.round(estimatedSum), totalLoad: Math.round(totalLoad),
-        estimatedShare: estimatedShare, knownWeeks: knownWeeks, totalWeeks: weeksAvail
+        estimatedShare: estimatedShare, knownWeeks: knownWeeks, totalWeeks: weeksAvail, acuteFlatDays: acuteFlatDays
       },
       confidence: confidence, valid: valid, invalidReason: invalidReason
     };
@@ -874,7 +925,7 @@
     normalizeServerActivity: normalizeServerActivity, mergeAllActivities: mergeAllActivities, attachRecordings: attachRecordings, activityKeys: activityKeys,
     stripForeignFields: stripForeignFields, sportLabel: sportLabel, sportIcon: sportIcon, userSportTiles: userSportTiles, activeSportTilesFromProfile: activeSportTilesFromProfile,
     legacySessionToActivity: legacySessionToActivity, legacySessionKey: legacySessionKey, mergeActivities: mergeActivities, summaryLine: summaryLine,
-    dayOfAct: dayOfAct, dayOfActLocal: dayOfActLocal, dailyLoadUnits: dailyLoadUnits, dailyLoadSeries: dailyLoadSeries, weeklyActivityTotals: weeklyActivityTotals, groupActivitySessions: groupActivitySessions,
+    dayOfAct: dayOfAct, dayOfActLocal: dayOfActLocal, hrIntensity: hrIntensity, dailyLoadUnits: dailyLoadUnits, dailyLoadSeries: dailyLoadSeries, weeklyActivityTotals: weeklyActivityTotals, groupActivitySessions: groupActivitySessions,
     LONG_SESSION_RULES: LONG_SESSION_RULES
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

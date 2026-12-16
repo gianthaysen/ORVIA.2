@@ -718,6 +718,13 @@ function readiness(m,ctx){
     var _rsd=(ctx.rhrSd!=null&&isFinite(ctx.rhrSd)&&ctx.rhrSd>0)?clampC(ctx.rhrSd,1.5,5):3;
     add('Ruhepuls',100-clampC(Math.max(rhrDev,0)/_rsd,0,5)*20,15);
   }
+  /* v8-466: Atemfrequenz im Schlaf — nur ERHOEHT zaehlt (frueher Infekt-/Ueberlastungs-
+     hinweis), gegen die eigene Norm und Streuung (auf 0,5–1,5/min begrenzt). Kleines
+     Gewicht: Handgelenkmessung, ein Zusatzhinweis. Ohne >=14 eigene Naechte kein Beitrag. */
+  if(ctx.respToday!=null&&ctx.respBase!=null){
+    var _rs=clampC(ctx.respSd>0?ctx.respSd:1,0.5,1.5);
+    add('Atemfrequenz',100-clampC((ctx.respToday-ctx.respBase)/_rs,0,5)*20,6);
+  }
   /* v8-317 · MUSKELKATER IST REGIONAL, NICHT GLOBAL (Gians Befund).
      „Wenn ich gestern Beine trainiert habe und heute Oberkörper dran ist und
      Muskelkater 7 habe, darf der Score das nicht so ändern, dass ich keinen
@@ -1785,7 +1792,10 @@ function buildTrainingDecision(input){
   /* v9: verständlich formuliert und nach Ursache getrennt — der alte Text
      („nur geschätzt/unbekannt") nannte beide Faelle gleichzeitig und sagte
      nicht, was zu tun ist. */
-  if(_loadOnlyEstimated)reasons.unshift('Trainingslast der letzten 7 Tage teils geschätzt (RPE fehlt) — Zahl belastbar, harte Steigerung trotzdem vorsichtig');
+  /* v8-467: aus der Herzfrequenz berechnet ist kein Mangel, den der Nutzer beheben
+     muss — als Hinweis hinten, nicht als erster Grund. */
+  if(_loadOnlyEstimated&&_mi.acuteFlatDays===0)reasons.push('Trainingslast der letzten 7 Tage teils aus der Herzfrequenz berechnet');
+  else if(_loadOnlyEstimated)reasons.unshift('Trainingslast der letzten 7 Tage teils geschätzt (RPE fehlt) — Zahl belastbar, harte Steigerung trotzdem vorsichtig');
   else if(_loadNotAssessable)reasons.unshift('Trainingslast der letzten 7 Tage lückenhaft — konservativ bewertet, bis die Einheiten vollständig sind');
   if(matchConflict)reasons.unshift('Fester Termin in '+matchConflict.days+' Tag(en)');
   if(safety.redFlags.length)reasons=safety.redFlags.concat(reasons);

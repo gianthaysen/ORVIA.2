@@ -1036,6 +1036,16 @@ function chipTap(id,val,multi){const box=document.getElementById(id);const btn=[
 function chipGet(id){const box=document.getElementById(id);if(!box)return[];return[...box.children].filter(c=>c.classList.contains('on')).map(c=>c.dataset.v);}
 
 /* ============ KONTEXT-BUILDER (Baselines, Fenster) ============ */
+/* v8-466: wirksamer Morgen eines Tages — Uhrdaten als Grundlage, Check-in obendrauf
+   (js/watch-day.js). Liefert {morning,issues,carry} oder null. Fehlt das Modul,
+   gilt wie frueher allein der Check-in. Reine Ableitung: es wird nichts gespeichert. */
+function dayBasis(k){
+  try{var W=window.ORVIA&&ORVIA.watchDay;if(W)return W.effectiveFor(DB,k);}catch(_){ }
+  var e=DB[k];return (e&&e.morning)?{morning:e.morning,issues:e.issues||{},carry:null}:null;
+}
+function dayMorning(k){var b=dayBasis(k);return b?b.morning:null;}
+function dayWatch(k){try{var W=window.ORVIA&&ORVIA.watchDay;return (W&&W.day(k))||{};}catch(_){return {};}}
+function dayScorable(m){return !!(m&&(m.knee!=null||(m._watch&&m._watch.length)));}
 function recoveryCtx(dateStr){
   const ln7=[],ln28=[],rhr28=[],sleep7=[],sleep28=[],bb28=[];let lowStreak=0,streakDone=false;
   /* v8-320: Krankheitsverlauf. `ill` ist heute ein Ja/Nein — an dem Tag, an dem
@@ -1043,10 +1053,11 @@ function recoveryCtx(dateStr){
      ist der Wiedereinstieg nach einem Infekt graduell. Hier wird im BEREITS
      laufenden Durchlauf ermittelt: wie viele Tage ist die letzte Krankheit her
      (0 = heute noch krank) und wie lange hat sie am Stueck gedauert. */
-  const illDays=[];
+  const illDays=[],resp28=[];
   for(let i=1;i<=28;i++){
     const d=new Date(dateStr+'T12:00');d.setDate(d.getDate()-i);
-    const e=DB[todayStr(d)];const m=e&&e.morning;if(!m)continue;
+    const _k=todayStr(d),e=DB[_k];const m=dayMorning(_k);if(!m)continue;
+    const _rw=dayWatch(_k);if(_rw.sleep_duration_min!=null&&typeof _rw.respiration_avg==='number')resp28.push(_rw.respiration_avg);
     if(m.hrvMs){const ln=Math.log(m.hrvMs);ln28.push(ln);if(i<=7)ln7.push(ln);}
     if(m.rhr!=null)rhr28.push(m.rhr);
     if(i<=7&&m.sleepMin!=null)sleep7.push(m.sleepMin);
@@ -1054,7 +1065,7 @@ function recoveryCtx(dateStr){
        laufenden 28-Tage-Durchlauf, also ohne zusaetzliche Kosten. */
     if(m.sleepMin!=null&&m.sleepMin>120&&m.sleepMin<900)sleep28.push(m.sleepMin);
     if(m.bb!=null&&m.bb>=0&&m.bb<=100)bb28.push(m.bb);
-    if(m.ill)illDays.push(i);          /* i = Tage vor dateStr */
+    if(e&&e.morning&&e.morning.ill)illDays.push(i);          /* i = Tage vor dateStr */
     /* v8-317: SCHWELLE statt Gleichheit. Vorher `s===25` — das war der eine
        Wert, den der alte HRV-Zweig für 'Low'/'Unbalanced' vergab. Mit den
        korrigierten Garmin-Kategorien (Low 38, Poor 22, Unbalanced 62) hätte
@@ -1074,7 +1085,7 @@ function recoveryCtx(dateStr){
      nur den Knieschmerz, und Huefte/Ruecken/Schulter bewegten den Rohwert nie. */
   let painToday=null;
   try{
-    const _e=DB[dateStr]||null,_m=(_e&&_e.morning)||null;
+    const _e=dayBasis(dateStr),_m=(_e&&_e.morning)||null;
     if(_m){
       painToday=(_m.knee!=null?_m.knee:null);
       if(_e.issues)Object.keys(_e.issues).forEach(function(k){const vv=_e.issues[k];
@@ -1083,7 +1094,7 @@ function recoveryCtx(dateStr){
   }catch(_){painToday=null;}
   let domsHitsToday=null;
   try{
-    const _mToday=(DB[dateStr]&&DB[dateStr].morning)||null;
+    const _mToday=dayMorning(dateStr);
     if(_mToday&&_mToday.domsRegion&&typeof Calc.evaluateDomsImpact==='function'){
       const _u=(typeof todayPrimaryUnit==='function')?todayPrimaryUnit():null;
       const _tt=(typeof Calc.classifyTrainingType==='function')?Calc.classifyTrainingType(_u):null;
@@ -1099,7 +1110,13 @@ function recoveryCtx(dateStr){
      er. Reihenfolge: gemessen > eigener Median > fest (480, in calc.js).
      Fehlt der Metrik-Cache oder ist er zu schmal, liefern die Helfer null und
      alles bleibt beim v8-318-Verhalten — keine erfundenen Werte. */
+  /* v8-466: zuerst der Uhrwert GENAU dieses Tages. Der Rueckgriff auf den
+     Tagescache gilt nur fuer heute — vorher bekam jeder VERGANGENE Tag den
+     heutigen Schlaf-Score und Stress untergeschoben. */
+  const _wd=dayWatch(dateStr);
   function _metricVal(id){
+    if(typeof _wd[id]==='number')return _wd[id];
+    if(dateStr!==todayStr())return null;
     try{var r=(typeof gmMetric==='function')?gmMetric(id):null;
       return (r&&typeof r.value==='number'&&isFinite(r.value))?r.value:null;}catch(_){return null;}
   }
@@ -1133,14 +1150,20 @@ function recoveryCtx(dateStr){
       return {today:today,base:Calc.median(shares),n:shares.length};
     }catch(_){return {today:null,base:null,n:0};}
   }
-  const _ph=_phaseShare();
+  function _phaseShareWatch(){
+    const sh=function(w){const t=w.sleep_duration_min,a=w.sleep_deep_min,b=w.sleep_rem_min;
+      if(!(t>0)||a==null||b==null)return null;const x=(a+b)/t;return (x>0&&x<1)?x:null;};
+    const all=[];for(let i=0;i<=28;i++){const d=new Date(dateStr+'T12:00');d.setDate(d.getDate()-i);const x=sh(dayWatch(todayStr(d)));if(x!=null)all.push(x);}
+    return all.length>=14?{today:sh(_wd),base:Calc.median(all),n:all.length}:null;
+  }
+  const _ph=_phaseShareWatch()||(dateStr===todayStr()?_phaseShare():{today:null,base:null,n:0});
   /* Krankheitsverlauf zusammenfassen: juengster Krankheitstag und die Laenge
      der ZUSAMMENHAENGENDEN Phase, die dort endet. Eine Erkaeltung vor drei
      Wochen soll den heutigen Tag nicht mehr bremsen — deshalb zaehlt nur die
      letzte, direkt zurueckliegende Phase. */
   let illSinceEnd=null,illDuration=0;
   try{
-    const illToday=!!((DB[dateStr]&&DB[dateStr].morning)||{}).ill;
+    const illToday=!!(dayMorning(dateStr)||{}).ill;
     if(illToday){
       illSinceEnd=0;illDuration=1;
       for(let k=1;k<=28;k++){if(illDays.indexOf(k)>=0)illDuration++;else break;}
@@ -1156,6 +1179,10 @@ function recoveryCtx(dateStr){
     /* v9: gemessener Tages-Stress (Garmin 0–100) statt der Low/Med/High-Kategorie.
        Die Metrik liegt seit GM7.4 in der Registry, wurde im Score aber nie gelesen. */
     stressAvg:_metricVal('stress_avg'),
+    /* v8-466: Atemfrequenz im Schlaf gegen die eigenen 28 Naechte (>=14). Nur mit
+       gemessener Nacht: ohne sie liefert Garmin den Wach-Wert, der hoeher liegt. */
+    respToday:(_wd.sleep_duration_min!=null&&typeof _wd.respiration_avg==='number')?_wd.respiration_avg:null,
+    respBase:resp28.length>=14?Calc.median(resp28):null,respSd:resp28.length>=14?Calc.sd(resp28):null,
     phaseShareToday:_ph.today,phaseShareBase:_ph.base,phaseN:_ph.n,
     illSinceEnd:illSinceEnd,illDuration:illDuration,
     rhrBase:rhr28.length>=7?Calc.median(rhr28):null,rhrN:rhr28.length,
@@ -1187,8 +1214,8 @@ function recoveryCtx(dateStr){
     bbBase:bb28.length>=14?Calc.median(bb28):null,
     bbN:bb28.length};
 }
-function readinessFor(k){const e=DB[k];if(!e||!e.morning||e.morning.knee==null)return{score:''};return Calc.readiness(e.morning,recoveryCtx(k));}
-function readinessOf(k){const e=DB[k];return(e&&e.morning&&e.morning.knee!=null)?Calc.readiness(e.morning,recoveryCtx(k)).score:null;}
+function readinessFor(k){const m=dayMorning(k);if(!dayScorable(m))return{score:''};return Calc.readiness(m,recoveryCtx(k));}
+function readinessOf(k){const m=dayMorning(k);return dayScorable(m)?Calc.readiness(m,recoveryCtx(k)).score:null;}
 // Zentraler Lauf-Filter (Calc.isValidRunForAnalytics) — schließt fehlerhafte/zu schnelle/markierte Läufe
 // aus ALLEN laufbezogenen Auswertungen aus (Bestzeiten, Prognosen, Effizienz, Wochen-km, Pace).
 function _validRun(r){return (typeof Calc!=='undefined'&&Calc.isValidRunForAnalytics)?Calc.isValidRunForAnalytics(r):!!r;}
@@ -1307,7 +1334,7 @@ function allLoads(){
     var _ser=_cfg.dailyLoadSeries(_st.listActivities(),DB,{days:n,endDay:todayStr(),timezone:_tz,isTombstoned:_ts});
     if(_ser){
       const labels=_ser.days.map(d=>new Date(d.day+'T12:00').toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit'}));
-      return{loads:_ser.loads,measuredLoads:_ser.measuredLoads,labels:labels,confidence:_ser.confidence,completeness:_ser.completeness,valid:_ser.valid,known:_ser.knownMask,acuteAssessable:_ser.acuteAssessable,provenance:'canonical'};
+      return{loads:_ser.loads,measuredLoads:_ser.measuredLoads,assessedLoads:_ser.assessedLoads,labels:labels,confidence:_ser.confidence,completeness:_ser.completeness,valid:_ser.valid,known:_ser.knownMask,acuteAssessable:_ser.acuteAssessable,provenance:'canonical'};
     }
   }
   // Fallback (kanonischer Vertrag nicht verfügbar): blob-only, AUSGEWIESEN reduziert.
@@ -1499,9 +1526,9 @@ function executionScore(){
   try{
     const today=todayStr();let chk=0,tr=0;
     for(let i=0;i<7;i++){const dt=new Date(today+'T12:00');dt.setDate(dt.getDate()-i);const k=todayStr(dt);
-      const e=DB[k];if(!e)continue;
-      if(e.morning)chk++;
-      if(e.sessions&&Object.keys(e.sessions).filter(x=>x!=='_ts').length)tr++;}
+      const e=DB[k];
+      if(dayMorning(k))chk++; /* v8-466: ein Tag mit Uhrdaten zaehlt wie ein Check-in */
+      if(e&&e.sessions&&Object.keys(e.sessions).filter(x=>x!=='_ts').length)tr++;}
     return Math.round(Calc.clampC((chk/7)*65+(tr>=3?35:tr*12),0,100));
   }catch(e){return null;}
 }
@@ -1627,10 +1654,13 @@ function adaptToday(){
 }
 /* ---- Empfehlungssicherheit (Datenqualität) ---- */
 function dataConfidence(){
-  var days=Object.keys(DB).filter(isDay);var n=days.length;
-  var ci=days.filter(function(k){return DB[k].morning;}).length;
-  var acts=days.filter(function(k){var s=DB[k].sessions;return s&&Object.keys(s).some(function(t){return t!=='_ts';});}).length;
-  var hrv=days.some(function(k){return DB[k].morning&&DB[k].morning.hrvMs;});
+  var days=Object.keys(DB).filter(isDay);
+  /* v8-466: Tage, die nur die Uhr kennt, sind ebenfalls Datentage. */
+  try{var _wds=(window.ORVIA&&ORVIA.watchDay)?ORVIA.watchDay.days():{};Object.keys(_wds).forEach(function(k){if(!DB[k]&&dayMorning(k))days.push(k);});}catch(_){ }
+  var n=days.length;
+  var ci=days.filter(function(k){return !!dayMorning(k);}).length;
+  var acts=days.filter(function(k){var s=DB[k]&&DB[k].sessions;return s&&Object.keys(s).some(function(t){return t!=='_ts';});}).length;
+  var hrv=days.some(function(k){var m=dayMorning(k);return m&&m.hrvMs;});
   var sc=0;if(n>=28)sc+=2;else if(n>=10)sc+=1;if(ci>=14)sc+=2;else if(ci>=5)sc+=1;if(acts>=8)sc+=1;if(hrv)sc+=1;
   var lvl=sc>=5?{l:'hoch',c:'g'}:sc>=3?{l:'mittel',c:'y'}:{l:'niedrig',c:'r'};
   var msg=lvl.l==='hoch'?'' + _uiT('ui.genug_daten_fuer_verlaessliche_empfehlungen') + '':lvl.l==='mittel'?'' + _uiT('ui.solide_basis_mehr_check_ins') + '':'' + _uiT('ui.orvia_braucht_mehr_check_ins') + '';
@@ -1804,10 +1834,12 @@ function getDecision(){
      (= „keine Entscheidung verfügbar", Verhalten wie vor P3) — steuert nichts. */
   if(_decisionBuilding)return null;
   if(typeof pauseFor==='function'&&pauseFor(todayStr()))return null;
-  var e=DB[todayStr()];if(!e||!e.morning)return null; // erst nach Check-in
+  /* v8-466: Grundlage ist die Uhr; der Check-in kommt dazu. Ohne beides kein Score. */
+  var _basis=dayBasis(todayStr());if(!_basis)return null;
+  var e=DB[todayStr()]||{};
   _decisionBuilding=true;
   try{
-  var m=e.morning;
+  var m=_basis.morning,_iss=_basis.issues;
   var _gdc=_gdP.now();var ctx=(typeof recoveryCtx==='function')?recoveryCtx(cur):{};_gdP.mark('getDecision: recoveryCtx (28d loop)',_gdc);
   var r=Calc.readiness(m,ctx);
   // Mess-Komponenten aus UI-Quellen (keine Caps/keine Entscheidung):
@@ -1822,8 +1854,8 @@ function getDecision(){
   var _gdg=_gdP.now();var progress=null;try{var g=buildGoal();progress=g.state==='ontrack'?88:g.state==='border'?62:g.state==='risk'?38:null;}catch(_){}_gdP.mark('getDecision: buildGoal (incl. allLoads 90-365d loop; 5s TTL-cached)',_gdg);
   // Schmerz-Region (painRegion) getrennt; DOMS-Region separat (domsRegion, falls erfasst)
   var pain=(m.knee!=null?m.knee:0),painRegion=(m.knee!=null&&m.knee>0)?'Knie':'';
-  if(e.issues){Object.keys(e.issues).forEach(function(k){var vv=e.issues[k];if(typeof vv==='number'&&vv>pain){pain=vv;painRegion=(typeof ISSUE_LABELS!=='undefined'&&ISSUE_LABELS[k])||k;}});}
-  var _gdl=_gdP.now();var load3=null,load7=null,_loadConf=null,_loadMiss=null,_acuteAssess=null;try{var _al=allLoads();var ld=_al.measuredLoads||_al.loads;_loadConf=_al.confidence||null;_loadMiss=_al.completeness||null;_acuteAssess=(_al.acuteAssessable===true);if(_al.valid===false){_loadConf='not_assessable';_acuteAssess=false;}if(ld&&ld.length>=7){load3=Calc.avg(ld.slice(-3));load7=Calc.avg(ld.slice(-7));}}catch(_){}_gdP.mark('getDecision: allLoads (2nd, uncached call — duplicate of buildGoal pass above)',_gdl);
+  if(_iss){Object.keys(_iss).forEach(function(k){var vv=_iss[k];if(typeof vv==='number'&&vv>pain){pain=vv;painRegion=(typeof ISSUE_LABELS!=='undefined'&&ISSUE_LABELS[k])||k;}});}
+  var _gdl=_gdP.now();var load3=null,load7=null,_loadConf=null,_loadMiss=null,_acuteAssess=null;try{var _al=allLoads();var ld=_al.assessedLoads||_al.measuredLoads||_al.loads; /* v8-467: RPE + Herzfrequenz */_loadConf=_al.confidence||null;_loadMiss=_al.completeness||null;_acuteAssess=(_al.acuteAssessable===true);if(_al.valid===false){_loadConf='not_assessable';_acuteAssess=false;}if(ld&&ld.length>=7){load3=Calc.avg(ld.slice(-3));load7=Calc.avg(ld.slice(-7));}}catch(_){}_gdP.mark('getDecision: allLoads (2nd, uncached call — duplicate of buildGoal pass above)',_gdl);
   var ti=(new Date(todayStr()+'T12:00').getDay()+6)%7;
   var _gdf=_gdP.now();var conf=(typeof dataConfidence==='function')?dataConfidence():null;_gdP.mark('getDecision: dataConfidence (3x full-history Object.keys(DB) scan)',_gdf);
   var dec=Calc.buildTrainingDecision({
@@ -1852,10 +1884,15 @@ function getDecision(){
       dec=Calc.escalateWithExtras(dec,{live:e.live||null,pre:e.pre||null,post:e.post||null});
   }catch(_){}
   dec._m=m;dec._r=r;dec._ctx=ctx;
+  dec.basis={watchOnly:!!m._watchOnly,watch:(m._watch||[]).slice(),carry:_basis.carry};
+  if(m._watchOnly)dec.readinessReasons=(_basis.carry?[watchCarryText(_basis.carry)]:[]).concat(dec.readinessReasons||[],_basis.carry?[]:[_uiT('ui.beschwerden_heute_nicht_angegeben')]);
   _decisionCache=dec;_decisionDay=cur;
   _gdP.mark('getDecision: TOTAL (uncached rebuild)',_gd0);
   return dec;
   }finally{_decisionBuilding=false;}
+}
+function watchCarryText(c){
+  return _uiT(c.days===1?'ui.meldung_von_gestern_gilt':'ui.meldung_von_vorgestern_gilt');
 }
 function currentDecision(){return getDecision();}
 var STATE_LABELS={GREEN:'GRÜN',YELLOW:'GELB',ORANGE:'ORANGE',RED:'ROT'};
@@ -2022,6 +2059,8 @@ function gatherMorning(){
     var el=document.getElementById(f.el);
     var a=A[f.key];
     if(a&&!man[f.key]&&!el){out[f.key]=a.value;autoSrc[f.key]=a.source||'garmin';return;}
+    /* v8-466: bewusste Korrektur eines Uhrwerts merken — nur sie schlaegt die Uhr. */
+    if(a&&man[f.key]&&el)autoSrc[f.key]='override';
     switch(f.kind){
       case 'sleep':
       case 'range':{
@@ -2093,8 +2132,8 @@ function saveMorning(){if(!canEditCur())return;entry(cur).morning=gatherMorning(
 
 /* ============ READINESS + AMPEL ============ */
 function renderReadiness(){const e=entry(cur);const out=document.getElementById('readyOut');
-  if(!e.morning){out.innerHTML='';return;}
-  const r=Calc.readiness(e.morning,recoveryCtx(cur));const C=2*Math.PI*52;const off=C*(1-r.score/100);
+  const _m=dayMorning(cur);if(!_m){out.innerHTML='';return;}
+  const r=Calc.readiness(_m,recoveryCtx(cur));const C=2*Math.PI*52;const off=C*(1-r.score/100);
   const txt=r.band==='g'?'Bereit':r.band==='y'?'Moderat':'' + _uiT('ui.erholung_noetig') + '';
   out.innerHTML=`<div class="card readycard">
     <svg class="ring" viewBox="0 0 120 120">
@@ -2116,9 +2155,9 @@ function warningsFor(m,ctx){
 }
 function prevMorning(date){let d=new Date(date+'T12:00');for(let i=1;i<=14;i++){d.setDate(d.getDate()-1);const k=todayStr(d);if(DB[k]&&DB[k].morning)return DB[k].morning;}return null;}
 function renderAmpel(){const e=entry(cur);const out=document.getElementById('ampelOut');
-  if(!e.morning){out.innerHTML='';return;}
-  const ctx=recoveryCtx(cur);const r=Calc.readiness(e.morning,ctx);const a=Calc.ampel(e.morning,r,ctx);
-  const w=warningsFor(e.morning,ctx);
+  const _m=dayMorning(cur);if(!_m){out.innerHTML='';return;}
+  const ctx=recoveryCtx(cur);const r=Calc.readiness(_m,ctx);const a=Calc.ampel(_m,r,ctx);
+  const w=warningsFor(_m,ctx);
   // P3: renderAmpel läuft nur für VERGANGENE Tage (renderDecision leert ampelOut für heute).
   // Die Legacy-Ampel ist eine historische Einordnung — klar kennzeichnen, damit sie nie
   // mit der finalen Tagesentscheidung (buildTrainingDecision) konkurriert.
@@ -2735,8 +2774,8 @@ function renderMuscleVolume(){
 }
 
 function gymInjuryHint(){
-  var e=DB[todayStr()];var m=e&&e.morning;var knee=(m&&m.knee!=null)?m.knee:0;
-  var iss=(e&&e.issues)||{};var back=iss.back||0,shoulder=iss.shoulder||0;
+  var _b=dayBasis(todayStr());var m=_b&&_b.morning;var knee=(m&&m.knee!=null)?m.knee:0;
+  var iss=(_b&&_b.issues)||{};var back=iss.back||0,shoulder=iss.shoulder||0;
   var pIss=(typeof PROFILE!=='undefined'&&PROFILE&&PROFILE.issues)||[];
   var tips=[];
   if(knee>=2)tips.push('' + _uiT('ui.knie') + ''+knee+'' + _uiT('ui.10_meide_tiefe_kniebeugen_step') + '');
@@ -3055,8 +3094,8 @@ function renderBanners(){const out=document.getElementById('banners');let html='
   }
   if(saveFailed)html+=`<div class="banner err">${ic('save')}<span><b>Speichern fehlgeschlagen</b> (Speicher voll oder privater Modus). Jetzt Backup ziehen!</span><button onclick="exportData()">Backup</button></div>`;
   const e=DB[todayStr()];const hr=new Date().getHours();
-  if(cur===todayStr()&&hr>=9&&hr<21&&(!e||!e.morning))
-    html+=`<div class="banner info">${ic('sun')}<span>Morgen-Check-in fehlt noch — 2 Minuten, dann gibt's deine Ampel.</span></div>`;
+  if(cur===todayStr()&&hr>=9&&hr<21&&!dayBasis(todayStr()))
+    html+=`<div class="banner info">${ic('sun')}<span>Noch keine Uhrdaten von heute. Uhr synchronisieren oder Check-in ausfüllen, dann steht dein Score.</span></div>`;
   const lb=DB._lastBackup;const nDays=Object.keys(DB).filter(isDay).length;
   /* v8-463 (F17): „nur im Browser" stimmt nur ohne Konto. Mit Konto zaehlt der Cloud-Stand:
      abgeglichen ⇒ kein Hinweis; Abgleich scheitert ⇒ genau das sagen. */
@@ -3285,7 +3324,7 @@ function recommendedRunVolume(){
     var _seed=(Calc&&typeof Calc.runSeedHistory==='function')?Calc.runSeedHistory(prof):{hist:[]};
     if(_seed.hist.length)hist=_seed.hist;
   }
-  var m=((typeof DB!=='undefined'&&DB[todayStr()])||{}).morning||{};
+  var m=dayMorning(todayStr())||{};
   var rd={knee:(m.knee!=null?m.knee:0)};
   try{var rs=[];for(var i=0;i<7;i++){var s=(typeof readinessOf==='function')?readinessOf(dkey(-i)):null;if(s!=null)rs.push(s);}rd.avgReady=Calc.avg(rs);}catch(e){}
   return Calc.calculateRecommendedWeeklyRunVolume(prof,hist,rd);
@@ -3491,7 +3530,7 @@ function planQualityChecks(){
   var dRace=g.raceDate?daysTo(g.raceDate):null;
   if(g.type==='marathon'&&lvl==='anfaenger'&&dRace!=null&&dRace<84)warns.push(['' + _uiT('ui.marathon_ziel_sehr_ambitioniert') + '','' + _uiT('ui.als_anfaenger_braucht_ein_marathon') + '']);
   if(gcat(g.type)==='half_marathon'&&lvl==='anfaenger'&&dRace!=null&&dRace<42)warns.push(['' + _uiT('ui.hm_ziel_knapp_fuer_anfaenger') + '','' + _uiT('ui.unter_6_wochen_ist_riskant') + '']);
-  var e=DB[todayStr()];var knee=(e&&e.morning&&e.morning.knee!=null)?e.morning.knee:0;
+  var _dm=dayMorning(todayStr());var knee=(_dm&&_dm.knee!=null)?_dm.knee:0;
   var u=(typeof todayPrimaryUnit==='function')?todayPrimaryUnit():null;
   if(knee>=4&&u&&isHardUnit(u))warns.push(['' + _uiT('ui.knie') + ''+knee+'' + _uiT('ui.10_und_harte_einheit_geplant') + '','' + _uiT('ui.heute_ersetzen_easy_bike_siehe') + '']);
   var rating=warns.length===0?{l:'gut',c:'g'}:warns.length<=2?{l:'moderat',c:'y'}:{l:'riskant',c:'r'};
@@ -4366,7 +4405,7 @@ function unitStruct(item,kind){
   s.pace=(item.t==='Laufen')?unitPace(kind):null;s.hf=unitHF(kind);return s;
 }
 function unitGuidance(item,kind){
-  var e=DB[todayStr()];var m=e&&e.morning;
+  var m=dayMorning(todayStr());
   if(!m)return '' + _uiT('ui.mach_zuerst_den_morgen_check') + '';
   // R1.3: heutige Einheiten-Freigabe aus der zentralen Entscheidung (getDecision),
   // nicht mehr aus einer eigenen Ampel-Rechnung. Fallback konservativ 'y'.
@@ -5357,7 +5396,7 @@ function renderSegAusdauer(){
   renderFormFitnessV5();
   renderGoalCard('goalDetail2');
   // Nächster Lauf
-  const e=DB[todayStr()];const m=e&&e.morning;
+  const m=dayMorning(todayStr());
   let nrTxt='' + _uiT('ui.morgen_check_in_noetig_fuer') + '';
   // R1.3: Empfehlung aus der zentralen Tagesentscheidung (SSoT), keine eigene Ampel.
   if(m){const d0=(typeof getDecision==='function')?getDecision():null;
@@ -5460,7 +5499,7 @@ function renderHist(){
   if(!keys.length){document.getElementById('histList').innerHTML='<p class="muted">' + _uiT('ui.keine_passenden_eintraege') + '</p>';return;}
   const shown=keys.slice(0,histLimit);
   document.getElementById('histList').innerHTML=shown.map(k=>{const e=DB[k];const m=e.morning;
-    const s=m?readinessFor(k):null;const dot=s&&s.color?s.color:'#2a3342';
+    const s=readinessFor(k);const dot=s&&s.color?s.color:'#2a3342';
     const dd=new Date(k+'T12:00').toLocaleDateString('de-DE',{weekday:'short',day:'2-digit',month:'2-digit'});
     let bits=[];if(s&&s.score!=='')bits.push(s.score+'%');if(m)bits.push('' + _uiT('ui.knie') + ''+m.knee);
     const st=Object.keys(e.sessions||{}).filter(x=>x!=='_ts');if(st.length)bits.push(st.map(x=>(TYPES[x]||{ic:''}).ic).join(''));
@@ -5484,7 +5523,7 @@ function buildAIReview(){
   const tage=[];
   for(let i=6;i>=0;i--){const k=dkey(-i);const e=DB[k];if(!e)continue;
     const m=e.morning||{},ev2=e.eve||{},s=e.sessions||{};
-    tage.push({datum:k,readiness:e.morning?readinessFor(k).score:null,knieMorgen:m.knee??null,knieAbend:ev2.knee??null,
+    tage.push({datum:k,readiness:readinessOf(k),knieMorgen:m.knee??null,knieAbend:ev2.knee??null,
       schlafH:m.sleepMin?+(m.sleepMin/60).toFixed(1):null,schlafQ:m.sleepQ??null,hrvMs:m.hrvMs??null,hrvStatus:m.hrv||null,
       rhr:m.rhr??null,bodyBattery:m.bb??null,gewicht:m.weight??null,doms:m.doms??null,protein:ev2.prot??null,energie:ev2.energy??null,notiz:ev2.note||null,
       einheiten:Object.keys(s).filter(t=>t!=='_ts').map(t=>{const x=s[t];return{typ:t,art:x.sub||null,km:x.dist??null,min:x.dur??null,hf:x.hr??null,rpe:x.rpe??null,kniePost:x.knee??null};})});}
@@ -6260,7 +6299,7 @@ function gmMetricTrendStats(id,current){
 function gmPastReadiness(dateKey){
   try{var st=window.ORVIA&&ORVIA.readinessStore;var h=st&&st.getScoreFor?st.getScoreFor(dateKey):null;
     if(h&&h.score!=null)return h.score;}catch(_){ }
-  try{var e=DB[dateKey];if(e&&e.morning)return Calc.readiness(e.morning,recoveryCtx(dateKey)).score;}catch(_){ }
+  try{return readinessOf(dateKey);}catch(_){ }
   return null;
 }
 function gmReadinessDeltas(todayScore){
@@ -6292,7 +6331,7 @@ function gmReadinessDeltas(todayScore){
 /* v9: Namen an die Engine angeglichen (Schlaf-Score (Gerät) / Schlafgefühl /
    Muskelkater). Die Altnamen bleiben als Schlüssel stehen, damit historische
    Komponentenzeilen aus der Datenbank weiterhin ihre Farbe bekommen. */
-var GM_BRK_COLOR={'Knie':'crit','Schmerz':'crit','HRV':'ready','Befinden':'cyan','Schlaf-Konto':'sleep','Schlafdauer':'sleep',
+var GM_BRK_COLOR={'Atemfrequenz':'ready','Knie':'crit','Schmerz':'crit','HRV':'ready','Befinden':'cyan','Schlaf-Konto':'sleep','Schlafdauer':'sleep',
   'Schlaf-Score (Gerät)':'sleep','Schlafgefühl':'sleep','Schlafphasen':'sleep','Schlafqualität':'sleep','Schlafqualität (gemessen)':'sleep',
   'Stress':'activity','Ruhepuls':'ready','Muskelkater':'crit','DOMS':'crit','Body Battery':'activity'};
 function gmReadinessBreakdown(os){
@@ -6633,6 +6672,7 @@ function gmDashVM(){
   try{var pz=(typeof pauseFor==='function')?pauseFor(todayStr()):null;if(pz)warnings.push(['moon','' + _uiT('ui.pause_aktiv') + '',(pz.reason||'Pause')+'' + _uiT('ui.der_plan_pausiert_bis') + ''+(pz.to||'' + _uiT('ui.auf_weiteres') + '')+'.']);}catch(_){ }
   var hrv=gmMetric('hrv_ms'),rhr=gmMetric('resting_hr'),sl=gmMetric('sleep_duration_min'),str=gmMetric('stress_avg');
   var _vm={
+    basis:(os&&os.decision&&os.decision.basis)||null,
     hasScore:!!os,score:os?os.score:null,status:os?os.status.l:'' + _uiT('ui.check_in_ausstehend') + '',statusColor:stC,pillWord:pillWord,
     simpleStatus:os?os.status.l:'' + _uiT('ui.check_in_ausstehend') + '',lead:lead,simpleLead:lead,
     why:why.slice(0,3).join(' '),whyList:why,ciDone:ciDone,
@@ -6909,7 +6949,7 @@ function renderCheckinCompact(){try{
      Rendern immer exakt die kanonische Auswahl; ein Tap ohne gespeicherten Wert
      markiert nur optisch (GM-Verhalten window.setMood, GM-Zeile 699) und fuehrt
      danach in das echte Formular, in dem der Wert tatsaechlich erfasst wird. */
-  if(lvl==='a'&&!d.ciDone){
+  if(lvl==='a'&&!d.ciDone&&!(d.hasScore&&d.basis&&d.basis.watchOnly)){
     box.className='card';
     var GO='event.stopPropagation();gmSetMood(this);gotoCheckinForm()';
     var MOODS=[['😃','Top','top'],['🙂','' + _uiT('ui.geht_so') + '','ok'],['😴','Müde','tired']];
@@ -6920,7 +6960,12 @@ function renderCheckinCompact(){try{
     box.dataset.state='open';
     return;
   }
-  if(!d.ciDone){
+  if(!d.ciDone&&d.hasScore&&d.basis&&d.basis.watchOnly){
+    /* v8-466: Score steht aus der Uhr — der Check-in ist eine Ergaenzung, keine Pflicht. */
+    box.innerHTML='<div class="checkin"><div class="ci-ic" style="background:var(--ready-t);color:var(--ready)">'+icon('pulse')+'</div>'+
+      '<div class="ci-b"><div class="ci-t">' + _uiT('ui.score_aus_deiner_uhr') + '</div><div class="ci-s">'+gmEsc(d.basis.carry?watchCarryText(d.basis.carry):_uiT('ui.schmerzen_krankheit_befinden_ergaenzen'))+'</div></div>'+
+      '<span class="ci-pill ci-open">' + _uiT('ui.ergaenzen') + '</span></div>';
+  }else if(!d.ciDone){
     box.innerHTML='<div class="checkin"><div class="ci-ic" style="background:var(--attention-t);color:var(--attention)">'+icon('pen')+'</div>'+
       '<div class="ci-b"><div class="ci-t">' + _uiT('ui.morgen_check_in') + '</div><div class="ci-s">'+(lvl==='a'?'' + _uiT('ui.kurz_ausfuellen_dann_steht_deine') + '':'' + _uiT('ui.noch_nicht_ausgefuellt_verbessert_die') + '')+'</div></div>'+
       '<span class="ci-pill ci-open">' + _uiT('ui.offen') + '</span></div>';
