@@ -1334,7 +1334,7 @@ function allLoads(){
     var _ser=_cfg.dailyLoadSeries(_st.listActivities(),DB,{days:n,endDay:todayStr(),timezone:_tz,isTombstoned:_ts});
     if(_ser){
       const labels=_ser.days.map(d=>new Date(d.day+'T12:00').toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit'}));
-      return{loads:_ser.loads,measuredLoads:_ser.measuredLoads,labels:labels,confidence:_ser.confidence,completeness:_ser.completeness,valid:_ser.valid,known:_ser.knownMask,acuteAssessable:_ser.acuteAssessable,provenance:'canonical'};
+      return{loads:_ser.loads,measuredLoads:_ser.measuredLoads,assessedLoads:_ser.assessedLoads,labels:labels,confidence:_ser.confidence,completeness:_ser.completeness,valid:_ser.valid,known:_ser.knownMask,acuteAssessable:_ser.acuteAssessable,provenance:'canonical'};
     }
   }
   // Fallback (kanonischer Vertrag nicht verfügbar): blob-only, AUSGEWIESEN reduziert.
@@ -1855,7 +1855,7 @@ function getDecision(){
   // Schmerz-Region (painRegion) getrennt; DOMS-Region separat (domsRegion, falls erfasst)
   var pain=(m.knee!=null?m.knee:0),painRegion=(m.knee!=null&&m.knee>0)?'Knie':'';
   if(_iss){Object.keys(_iss).forEach(function(k){var vv=_iss[k];if(typeof vv==='number'&&vv>pain){pain=vv;painRegion=(typeof ISSUE_LABELS!=='undefined'&&ISSUE_LABELS[k])||k;}});}
-  var _gdl=_gdP.now();var load3=null,load7=null,_loadConf=null,_loadMiss=null,_acuteAssess=null;try{var _al=allLoads();var ld=_al.measuredLoads||_al.loads;_loadConf=_al.confidence||null;_loadMiss=_al.completeness||null;_acuteAssess=(_al.acuteAssessable===true);if(_al.valid===false){_loadConf='not_assessable';_acuteAssess=false;}if(ld&&ld.length>=7){load3=Calc.avg(ld.slice(-3));load7=Calc.avg(ld.slice(-7));}}catch(_){}_gdP.mark('getDecision: allLoads (2nd, uncached call — duplicate of buildGoal pass above)',_gdl);
+  var _gdl=_gdP.now();var load3=null,load7=null,_loadConf=null,_loadMiss=null,_acuteAssess=null;try{var _al=allLoads();var ld=_al.assessedLoads||_al.measuredLoads||_al.loads; /* v8-467: RPE + Herzfrequenz */_loadConf=_al.confidence||null;_loadMiss=_al.completeness||null;_acuteAssess=(_al.acuteAssessable===true);if(_al.valid===false){_loadConf='not_assessable';_acuteAssess=false;}if(ld&&ld.length>=7){load3=Calc.avg(ld.slice(-3));load7=Calc.avg(ld.slice(-7));}}catch(_){}_gdP.mark('getDecision: allLoads (2nd, uncached call — duplicate of buildGoal pass above)',_gdl);
   var ti=(new Date(todayStr()+'T12:00').getDay()+6)%7;
   var _gdf=_gdP.now();var conf=(typeof dataConfidence==='function')?dataConfidence():null;_gdP.mark('getDecision: dataConfidence (3x full-history Object.keys(DB) scan)',_gdf);
   var dec=Calc.buildTrainingDecision({

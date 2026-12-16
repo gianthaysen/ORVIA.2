@@ -1792,7 +1792,10 @@ function buildTrainingDecision(input){
   /* v9: verständlich formuliert und nach Ursache getrennt — der alte Text
      („nur geschätzt/unbekannt") nannte beide Faelle gleichzeitig und sagte
      nicht, was zu tun ist. */
-  if(_loadOnlyEstimated)reasons.unshift('Trainingslast der letzten 7 Tage teils geschätzt (RPE fehlt) — Zahl belastbar, harte Steigerung trotzdem vorsichtig');
+  /* v8-467: aus der Herzfrequenz berechnet ist kein Mangel, den der Nutzer beheben
+     muss — als Hinweis hinten, nicht als erster Grund. */
+  if(_loadOnlyEstimated&&_mi.acuteFlatDays===0)reasons.push('Trainingslast der letzten 7 Tage teils aus der Herzfrequenz berechnet');
+  else if(_loadOnlyEstimated)reasons.unshift('Trainingslast der letzten 7 Tage teils geschätzt (RPE fehlt) — Zahl belastbar, harte Steigerung trotzdem vorsichtig');
   else if(_loadNotAssessable)reasons.unshift('Trainingslast der letzten 7 Tage lückenhaft — konservativ bewertet, bis die Einheiten vollständig sind');
   if(matchConflict)reasons.unshift('Fester Termin in '+matchConflict.days+' Tag(en)');
   if(safety.redFlags.length)reasons=safety.redFlags.concat(reasons);
