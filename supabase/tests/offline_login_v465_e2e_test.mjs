@@ -6,8 +6,9 @@ import http from 'node:http';
 import { readFileSync, existsSync } from 'node:fs';
 import { join, normalize, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium } from 'playwright';
-import { launchOrSkip } from './_pw-chrome.mjs';
+import { createRequire } from 'node:module';
+let chromium; try { ({ chromium } = createRequire(import.meta.url)('playwright')); } catch (e) { console.log('⏭️  ÜBERSPRUNGEN — Playwright fehlt; Anmeldung ohne Netz NICHT geprueft'); process.exit(2); }
+const { launchOrSkip } = await import('./_pw-chrome.mjs');
 const APP = process.argv[2] || [fileURLToPath(new URL('../../', import.meta.url)), fileURLToPath(new URL('../../app/', import.meta.url))].find(p => existsSync(join(p, 'js/ui.js')) && existsSync(join(p, 'index.html')));
 let pass = 0, fail = 0;
 const ok = (n, c, i) => { console.log((c ? '✅' : '❌') + ' ' + n + (i != null ? '  — ' + i : '')); c ? pass++ : fail++; };
