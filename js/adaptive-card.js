@@ -186,6 +186,13 @@ var _adcT = function (k, p) { try { var I = window.ORVIA && window.ORVIA.i18n; i
     return { kind: r.direction, pill: blocked ? 'att' : 'ready', pillText: blocked ? _adcT('adc.stmt_pill_vorschlag') : _adcT('adc.stmt_pill_empfehlung'), text: t };
   }
 
+  /* v8-468: Im Plan nur zeigen, wenn fuer den Nutzer etwas zu tun waere. Veraltet, ohne
+     Richtung oder hold fuellte eine halbe Bildschirmseite ohne Folge. */
+  function relevant(view) {
+    var d = view && view.available === true && !view.stale && view.recommendation && view.recommendation.direction;
+    return d === 'increase' || d === 'reduce';
+  }
+
   function render(view) {
     var v = view || null;
     /* FAIL-SOFT: keine Erklaerung ⇒ LEER. Eine halb gefuellte Karte suggeriert
@@ -292,7 +299,7 @@ var _adcT = function (k, p) { try { var I = window.ORVIA && window.ORVIA.i18n; i
     return h.join('');
   }
 
-  var api = { VERSION: VERSION, buildView: buildView, render: render, statement: statement, esc: _esc,
+  var api = { VERSION: VERSION, buildView: buildView, render: render, relevant: relevant, statement: statement, esc: _esc,
     FEAS_TEXT: FEAS_TEXT, BLOCK_TEXT: BLOCK_TEXT };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   O.adaptiveCard = api;

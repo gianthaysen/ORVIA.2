@@ -1204,7 +1204,7 @@ function dayStateEngine(inp){
   var poorSleep=(sleepH<6||sleepQ<=4), lowEnergy=(feel<=4);
   var lowMot=(i.motivation!=null&&i.motivation<=3);
   // Belastungssprung 3T vs. 7T-Schnitt (falls geliefert)
-  var loadSpike=(i.load3!=null&&i.load7!=null&&i.load7>0&&(i.load3/i.load7)>1.4);
+  var loadSpike=_spikeRatio(i)>1.4;
   /* v8-317 · MUSKELKATER IST REGIONAL (Gians Befund, zweite Haelfte).
      Der Score unterschied nach der ersten Korrektur bereits, der ZUSTAND nicht:
      Beinmuskelkater 7/10 setzte auch an einem Oberkoerpertag ORANGE — und
@@ -1485,16 +1485,42 @@ function evaluateRecoveryState(n){
   else if(lim.length===1)sev='mild';
   return {score0_100:sc,limiters:lim,severity:sev,extreme:extreme};
 }
+/* ═══ v8-468 · LASTSPRUNG GEGEN DIE EIGENEN VIER WOCHEN ═══════════════════
+   BEFUND (Gian, 16.12.): „133 % ueber dem 7-Tage-Schnitt". Das ist exakt 7/3 − 1, das
+   rechnerische Maximum von 3 gegen 7 Tage — es entsteht IMMER, wenn die vier Tage davor
+   ohne gewertete Last sind. Die drei Tage stecken ausserdem im Vergleichswert selbst.
+   NEU: Bezug ist der hoehere Wert aus 28-Tage-Schnitt und der staerksten 3-Tage-Phase der
+   vier Wochen davor (dort +10 %). Ohne acht Lasttage in den 25 Tagen davor oder mit
+   unbekannter Last in den letzten sieben Tagen gibt es KEINE Aussage statt eines Alarms.
+   loads und known: gleich lang, letzter Eintrag = heute. */
+function loadWindow(loads,known){
+  var a=loads||[],n=a.length,out={load3:null,load7:null,loadRef:null};
+  if(n<7)return out;
+  var mean=function(from,len){var s=0;for(var k=from;k<from+len;k++)s+=(a[k]||0);return s/len;};
+  out.load3=mean(n-3,3);out.load7=mean(n-7,7);
+  if(n<31)return out;
+  for(var i=n-7;i<n;i++)if(known&&known[i]===false)return out;
+  var active=0;for(var j=n-28;j<n-3;j++)if(a[j]>0)active++;
+  if(active<8)return out;
+  var peak=0;for(var q=n-31;q<=n-6;q++)peak=Math.max(peak,mean(q,3));
+  out.loadRef=Math.max(mean(n-28,28),peak*1.1/1.4);
+  return out;
+}
+/* loadRef vorhanden (auch null) ⇒ neue Regel; fehlt das Feld ganz ⇒ Altaufrufer mit 3/7. */
+function _spikeRatio(L){
+  var ref=(L&&L.loadRef!==undefined)?L.loadRef:(L?L.load7:null);
+  return (L&&L.load3!=null&&ref!=null&&ref>0)?L.load3/ref:0;
+}
 function evaluateLoadAndInterference(n,tt){
   var L=n.loads||{};
   var has=(L.load3!=null&&L.load7!=null&&L.load7>0);
-  var ratio=has?L.load3/L.load7:null;
-  var spike=has&&ratio>1.4;
+  var ratio=_spikeRatio(L);
+  var spike=ratio>1.4;
   var interference=!!(tt&&tt.legLoad&&(n.doms||0)>=4);
   var notes=[];if(spike)notes.push('Belastungssprung');if(interference)notes.push('Bein-Interferenz');
   return {loadSpike:spike,interference:interference,notes:notes,
     load3:has?Math.round(L.load3):null,load7:has?Math.round(L.load7):null,
-    spikePct:spike?Math.round((ratio-1)*100):null};
+    spikePct:spike?Math.round((ratio-1)*100):null,spikeBasis:L.loadRef!==undefined?'four_weeks':'seven_days'};
 }
 /* ---- Score-Caps zentral (UI rechnet KEINE Caps) ---- */
 /* ═══ v8-320 · WIEDEREINSTIEG NACH KRANKHEIT ══════════════════════════
@@ -1616,7 +1642,9 @@ function buildTriggerHighlights(ev){
   if(C.matchConflict)out.push({title:'Plan-Konflikt',detail:'Harte Einheit wird verschoben.'});
   if(P.blocksHardForToday)out.push({title:'Beinbelastung erhöht',detail:'Kein Intervall oder Leg Day.'});
   if((R.severity==='high'||R.severity==='moderate'))out.push({title:'Schlaf limitiert Intensität',detail:'Heute keine maximale Einheit.'});
-  if(L.loadSpike)out.push({title:'Lastsprung',detail:(L.spikePct!=null)
+  if(L.loadSpike)out.push({title:'Lastsprung',detail:L.spikeBasis==='four_weeks'
+    ?'Die letzten 3 Tage waren deutlich härter als sonst in den letzten 4 Wochen.'
+    :(L.spikePct!=null)
     ?'Deine Belastung der letzten 3 Tage liegt '+L.spikePct+'% über deinem 7-Tage-Durchschnitt (Grenze +40%). Deshalb wird die heutige Einheit reduziert.'
     :'Umfang kontrollieren — akute Last über dem 7-Tage-Schnitt.'});
   return out.slice(0,2);
@@ -1654,7 +1682,7 @@ function combineScore(c){
 function detectDeficits(o){
   o=o||{};var out=[];
   var L=o.loads||{};
-  if(L.load3!=null&&L.load7!=null&&L.load7>0&&L.load3/L.load7>1.4)out.push({key:'load_spike_problem',label:'Belastungssprung',note:'Akute Last deutlich über dem Schnitt — Verletzungsrisiko.'});
+  if(_spikeRatio(L)>1.4)out.push({key:'load_spike_problem',label:'Belastungssprung',note:'Akute Last deutlich über dem Schnitt — Verletzungsrisiko.'});
   if(o.hardDaysInRow>=2)out.push({key:'planning_conflict',label:'Planungskonflikt',note:'Mehrere harte Tage direkt hintereinander.'});
   if(o.lowHrv&&o.poorSleep&&(L.load7||0)>0)out.push({key:'recovery_deficit',label:'Regenerationsdefizit',note:'Hohe Last + niedrige HRV + schlechter Schlaf.'});
   if(o.easyShare!=null&&o.easyShare<0.7)out.push({key:'intensity_distribution_problem',label:'Intensitätsverteilung',note:'Zu wenig wirklich lockeres Volumen (80/20 verfehlt).'});
@@ -1683,7 +1711,7 @@ function buildTrainingDecision(input){
   var load=evaluateLoadAndInterference(n,tt);
   var stateInput={pain:n.pain,region:n.painRegion,illness:n.illness,illSinceEnd:n.illSinceEnd,illDuration:n.illDuration,doms:n.doms,domsHits:(pdm&&pdm.doms)?pdm.doms.hits:undefined,
     /* v9: Schmerz-Regionaltreffer aus derselben Quelle wie der Muskelkater. */
-    painHits:(pdm&&pdm.pain)?pdm.pain.hits:undefined,sleepH:n.sleepH,sleepQ:n.sleepQ,feel:n.feel,motivation:n.motivation,stress:n.stress,hrv:n.hrv,readiness:n.readiness,load3:L.load3,load7:L.load7,load14:L.load14};
+    painHits:(pdm&&pdm.pain)?pdm.pain.hits:undefined,sleepH:n.sleepH,sleepQ:n.sleepQ,feel:n.feel,motivation:n.motivation,stress:n.stress,hrv:n.hrv,readiness:n.readiness,load3:L.load3,load7:L.load7,loadRef:L.loadRef,load14:L.load14};
   var ds=dayStateEngine(stateInput);
   // State-Hierarchie: Safety-RED > Schmerz≥8 RED > Krankheit (mind. ORANGE, nicht zwingend RED) > dayState
   var state;
@@ -1714,7 +1742,10 @@ function buildTrainingDecision(input){
      WIDERRUFBAR: Wer maximal konservativ bleiben will, setzt
      `_loadOnlyEstimated` fest auf false — dann gilt exakt das alte Verhalten. */
   var _mi=L.missingness||{};
-  var _loadOnlyEstimated=(_loadNotAssessable&&_mi.unknownDays===0&&(_mi.estimatedLoad||0)>0);
+  /* v8-468: Es zaehlen die Luecken der letzten SIEBEN Tage. unknownDays zaehlt die ganze Reihe
+     (90+ Tage): eine alte Einheit ohne Dauer sperrte Gruen dauerhaft. */
+  var _unk=_mi.acuteUnknownDays!=null?_mi.acuteUnknownDays:_mi.unknownDays;
+  var _loadOnlyEstimated=(_loadNotAssessable&&_unk===0&&(_mi.estimatedLoad||0)>0);
   if(_loadNotAssessable&&!_loadOnlyEstimated&&state==='GREEN')state='YELLOW';
   // Session-Anpassung
   var sess=adaptSessionPlan(Object.assign({},planned||{},{kind:tt.type}),{state:state,flags:ds.flags},{region:n.painRegion,doms:n.doms});
@@ -1796,7 +1827,7 @@ function buildTrainingDecision(input){
      muss — als Hinweis hinten, nicht als erster Grund. */
   if(_loadOnlyEstimated&&_mi.acuteFlatDays===0)reasons.push('Trainingslast der letzten 7 Tage teils aus der Herzfrequenz berechnet');
   else if(_loadOnlyEstimated)reasons.unshift('Trainingslast der letzten 7 Tage teils geschätzt (RPE fehlt) — Zahl belastbar, harte Steigerung trotzdem vorsichtig');
-  else if(_loadNotAssessable)reasons.unshift('Trainingslast der letzten 7 Tage lückenhaft — konservativ bewertet, bis die Einheiten vollständig sind');
+  else if(_loadNotAssessable)reasons.unshift('Trainingslast der letzten 7 Tage lückenhaft');
   if(matchConflict)reasons.unshift('Fester Termin in '+matchConflict.days+' Tag(en)');
   if(safety.redFlags.length)reasons=safety.redFlags.concat(reasons);
   var DECISION={GREEN:'Trainieren',YELLOW:'Reduzieren',ORANGE:'Ersetzen',RED:'Pausieren'};
@@ -1920,7 +1951,7 @@ function paceZones(distanceKm,targetMin){
     ['Zielpace',tgt,tgt],
     ['Recovery',pM+70,pM+108],
     ['Easy',pM+46,pM+78],
-    ['Long Run',pM+36,pM+68],
+    ['Long Run',pM+46,pM+78], /* v8-468: nie schneller als der lockere Lauf */
     ['Marathon',pM-6,pM+10],
     ['Halbmarathon',pHM-6,pHM+8],
     ['Tempo / Schwelle',p10,pHM],
@@ -1976,7 +2007,7 @@ function nutritionTargets(p){
   return {kcal:kcal,protein:protein,carbs:carbs,fat:fat,base:base,burn:burn,maint:maint,ea:ea,bmr:b,hard:hard,goal:goal,dayType:p.dayType,
     carbsGuide:carbsGuide,carbsBelowGuide:carbs<carbsGuide};
 }
-const Calc={HM_KM,RACE_DATE,avg,median,sd,clampC,fmtPace,fmtTime,fmtDuration,paceZones,bmr,nutritionTargets,ewma,sessionLoad,acwr,
+const Calc={loadWindow,HM_KM,RACE_DATE,avg,median,sd,clampC,fmtPace,fmtTime,fmtDuration,paceZones,bmr,nutritionTargets,ewma,sessionLoad,acwr,
   loadModel,loadSeries,loadConfidenceContract,weekKmTarget,setRunWeekProvider,goalWeekKmNeed,effectiveKmTarget,runnaWeek,planStatus,resolvePlanActual,activityDuplicate,racePhases,buildIntervals,swimPace100,aggregateMuscleVolume,muscleVolumeStatus,muscleWeeklyEquivalent,muscleTargetRange,activityPlausibility,moveActivity,isValidRunForAnalytics,applyActivityPatchPreview,racePhase,trendDir,readiness,ampel,hrvScoreOf,riegel,riegelHM,goalEngine,
   easyShare,easyShareDetail,weeklyJump,lrTarget,hrSpread,easyTooHard,efSeries,nextRunRec,heavyLegs,sleepDebt,weightHint,
   recentRunStats,calculateRecommendedWeeklyRunVolume,runLevelOf,RUN_LEVEL_ALIASES,runSeedHistory,

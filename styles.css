@@ -5891,3 +5891,8 @@ html[data-swipe-dir="prev"] [id^="tab-"]:not(.hide){animation:tabInPrev .34s cub
    Punkt neutral statt grün (Grün heißt „synchronisiert"). */
 .ic-flip{display:inline-flex;transform:scaleX(-1)}
 .sync[data-state="local"] .pulse{background:var(--muted,#7f8a99);box-shadow:none;animation:none}
+
+/* v8-468: Plus-Knopf weicht beim Runterscrollen aus */
+#navPlus.fab{transition:transform .22s ease,opacity .22s ease}
+#navPlus.fab.fab-away{transform:translateY(40px) scale(.8);opacity:0;pointer-events:none}
+@media (prefers-reduced-motion:reduce){#navPlus.fab{transition:none}}

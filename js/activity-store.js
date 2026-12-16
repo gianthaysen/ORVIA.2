@@ -186,7 +186,7 @@
      Belastung und Snapshot bleiben bestehen. expectedOccurrenceId schuetzt
      davor, aus einer veralteten Ansicht eine inzwischen andere Zuordnung zu
      entfernen. */
-  function unlinkActivityFromPlan(id, expectedOccurrenceId) {
+  function unlinkActivityFromPlan(id, expectedOccurrenceId, opts) {
     if (!id) return { ok: false, code: 'missing_activity_id' };
     var all = readAll(), idx = findIndexByRef(all, id);
     if (idx < 0) return { ok: false, code: 'activity_not_found' };
@@ -201,8 +201,8 @@
       schemaVersion: 1,
       fromOccurrenceId: current,
       toOccurrenceId: null,
-      reason: 'user_unlinked',
-      method: 'manual_correction',
+      reason: (opts && opts.reason) || 'user_unlinked',
+      method: (opts && opts.method) || 'manual_correction',
       correctedAt: now()
     };
     var corrected = Object.assign({}, a, {

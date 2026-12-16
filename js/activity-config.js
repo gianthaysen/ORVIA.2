@@ -851,7 +851,7 @@
     var acts = activities.filter(function (a) { return a && !isTomb(a); });
     var actsByDay = {};
     acts.forEach(function (a) { var k = dayOfActLocal(a, tz); if (!k) return; (actsByDay[k] || (actsByDay[k] = [])).push(a); });
-    var out = [], loads = [], measuredLoads = [], assessedLoads = [], knownMask = [], acuteFlatDays = 0;
+    var out = [], loads = [], measuredLoads = [], assessedLoads = [], knownMask = [], acuteFlatDays = 0, acuteUnknownDays = 0;
     var totalLoad = 0, measuredSum = 0, estimatedSum = 0, activeDays = 0, knownDays = 0, unknownDays = 0;
     var valid = true, invalidReason = null;
     for (var i = days - 1; i >= 0; i--) {
@@ -880,7 +880,7 @@
       if (isFinite(dayLoad) && dayLoad >= 0) totalLoad += dayLoad;
       measuredSum += measured; estimatedSum += estimated;
       if (active) activeDays++;
-      if (active && unknownUnits > 0) unknownDays++;
+      if (active && unknownUnits > 0) { unknownDays++; if (i < 7) acuteUnknownDays++; }
       if (active && unknownUnits === 0) knownDays++;
     }
     // Jüngste Historie: letzte bis zu 4 Wochen. Bekannte Woche = ≥1 Tag mit bekannter Last (>0).
@@ -913,7 +913,7 @@
       completeness: {
         totalDays: days, activeDays: activeDays, knownDays: knownDays, unknownDays: unknownDays,
         measuredLoad: Math.round(measuredSum), estimatedLoad: Math.round(estimatedSum), totalLoad: Math.round(totalLoad),
-        estimatedShare: estimatedShare, knownWeeks: knownWeeks, totalWeeks: weeksAvail, acuteFlatDays: acuteFlatDays
+        estimatedShare: estimatedShare, knownWeeks: knownWeeks, totalWeeks: weeksAvail, acuteFlatDays: acuteFlatDays, acuteUnknownDays: acuteUnknownDays
       },
       confidence: confidence, valid: valid, invalidReason: invalidReason
     };
