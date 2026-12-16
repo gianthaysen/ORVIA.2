@@ -18,6 +18,9 @@
                long-run-progression; jede andere Einheit hoechstens 75 % des Long Runs.
                Die Summe der Einheiten IST das Wochenziel: passen mehr Kilometer nicht in die
                geplanten Einheiten, sinkt das Ziel, nicht die Vorsicht.
+     Mindestmass (v8-468, Gians Befund 16.12.: vier Laeufe zu je 2 km, auch der Long Run):
+               3 km je Lauf, 4 km der Long Run — dafuer steigt eine zu kleine Woche auf hoechstens
+               FLOOR_MAX (plus Rundung auf halbe Kilometer). Nicht im Taper. Absolute Zugabe: wenige Minuten je Einheit.
 
    PEAK, START, STEP, TAPER und die Anteile sind PRODUKTREGELN in verbreiteter Groessenordnung,
    keine Messgroessen und keine individuelle medizinische Empfehlung.
@@ -27,7 +30,7 @@
 (function (root) {
   root.ORVIA = root.ORVIA || {};
   var O = root.ORVIA;
-  var VERSION = 'run-week-model@1';
+  var VERSION = 'run-week-model@2';
   var LEVELS = ['beginner', 'intermediate', 'advanced', 'competitive'];
   var PEAK = {
     5:       { beginner: 25, intermediate: 35, advanced: 45, competitive: 60 },
@@ -38,7 +41,7 @@
   var START = { beginner: 8, intermediate: 12, advanced: 12, competitive: 12 };
   var STEP = { beginner: 0.06, intermediate: 0.08, advanced: 0.08, competitive: 0.10 };
   var TAPER = { short: { 3: 1, 2: 0.8, 1: 0.5 }, long: { 3: 0.85, 2: 0.65, 1: 0.4 } };
-  var DELOAD = 0.75, MIN_RUN = 3, SECOND_MAX = 0.75;
+  var DELOAD = 0.75, MIN_RUN = 3, MIN_LONG = 4, FLOOR_MAX = 13, SECOND_MAX = 0.75;
   var WEIGHT = { interval: 1.4, tempo: 1.4 };
 
   function _num(x) { return typeof x === 'number' && isFinite(x) ? x : null; }
@@ -92,8 +95,13 @@
     if (!(W > 0) || !runs.length) return out;
     var longs = runs.filter(function (r) { return r.kind === 'long'; }), long = longs[0] || null;
     var rest = runs.filter(function (r) { return r !== long; });
+    if (input.floor) {
+      var need = rest.length * MIN_RUN + (long ? MIN_LONG : 0);
+      if (W < need) { W = Math.max(W, Math.min(need, FLOOR_MAX)); out.floored = W > input.weekKm; }
+    }
     var minRun = Math.min(MIN_RUN, Math.floor(W / runs.length * 2) / 2);   /* kleine Wochen: lieber kurze Laeufe als mehr als das Ziel */
     var cap = _num(input.longKm) > 0 ? input.longKm : W, L = 0;
+    if (out.floored) cap = Math.max(cap, MIN_LONG);
     if (long) {
       L = rest.length ? Math.min(cap, W * (runs.length >= 4 ? 0.45 : 0.5), W - minRun * rest.length) : Math.min(cap, W);
       L = Math.max(_half(L), minRun);

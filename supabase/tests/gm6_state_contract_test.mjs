@@ -282,7 +282,9 @@ for (const st of Object.keys(TOGM)) {
   const scen = TOGM[st]; if (!scen) continue;
   for (const lvl of ['a', 'f', 'p']) {
     await setState(st, lvl);
-    const p = await prodSeq(), g = gmSeq('430', lvl, scen);
+    /* v8-468 (Gian, 16.12.: „viel zu viel Text"): der einzige Ausloeser steht im Kopf und wird nicht
+       als zweite Warnkarte wiederholt — bewusste Abweichung vom Golden Master. */
+    const p = await prodSeq(), g = gmSeq('430', lvl, scen).filter(c => c !== 'card.warn');
     ok(`${st}/${lvl}: Sequenz identisch zum GM-Zustand „${scen}"`,
        JSON.stringify(p) === JSON.stringify(g),
        JSON.stringify(p) === JSON.stringify(g) ? '' : 'GM ' + JSON.stringify(g) + '\n            PROD ' + JSON.stringify(p));

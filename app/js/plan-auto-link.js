@@ -14,10 +14,16 @@
    (Mo–So), die noch keine Aktivitaet tragen. Gewaehlt wird die naechste am
    Tag (Abstand 0 zuerst), bei Gleichstand die FRUEHERE (nachgeholt schlaegt
    vorgezogen). Keine Sportart ('other') ⇒ keine Zuordnung.
+   v8-468 (Gians Befund 16.12.: 3,9 km in 8:34/km galten als „Intervalle erledigt"):
+   beim Laufen muss die Art passen. Ein nachweislich lockerer Lauf erfuellt weder
+   Intervalle noch Tempo, ein deutlich zu kurzer keinen Long Run (fits). Er geht an den
+   naechsten passenden Lauf der Woche, sonst bleibt er ohne Zuordnung. Ohne Nachweis
+   (keine Herzfrequenz, keine Pace-Zone) gilt die alte Regel. Fruehere AUTOMATISCHE
+   Fehlzuordnungen werden korrigiert, Zuordnungen des Nutzers nie.
    ============================================================ */
 (function (root) {
   var O = root.ORVIA = root.ORVIA || {};
-  var VERSION = 'plan-auto-link@5';
+  var VERSION = 'plan-auto-link@6';
   var WEEKS_BACK = 8;
 
   function _iso(d) { return (typeof root.todayStr === 'function') ? root.todayStr(d) : new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); }
@@ -28,6 +34,26 @@
   }
   function dayIdx(iso) { return Math.round(new Date(iso + 'T12:00').getTime() / 864e5); }
 
+  /* Nachweisbare Intensitaet eines Laufs: 'easy' | 'hard' | null (unbekannt). */
+  function effortOf(a, hrMax, easyLoSec) {
+    var C = O.activityConfig, h = (C && C.hrIntensity && a) ? C.hrIntensity(a, 'running', hrMax) : null;
+    if (h) {
+      if (h.hardSeconds != null ? (h.hardSeconds >= 600 || h.intensity >= 6) : h.intensity >= 7) return 'hard';
+      if (h.hardSeconds != null ? (h.hardSeconds < 240 && h.intensity < 5) : h.intensity < 5) return 'easy';
+      return null;
+    }
+    var s = (a && a.summary) || {}, km = s.distanceKm > 0 ? s.distanceKm : (s.distanceM > 0 ? s.distanceM / 1000 : null);
+    /* Nur Pace: erst ab der langsamen Haelfte des lockeren Bereichs „locker" — Intervalle haben Trabpausen. */
+    return (km && a.durationSeconds > 0 && easyLoSec > 0 && a.durationSeconds / km >= easyLoSec + 16) ? 'easy' : null;
+  }
+  /* false = passt nachweislich nicht. act.effort, act.km; unit.kind, unit.km */
+  function fits(act, unit) {
+    if (!act || !unit || act.sportId !== 'running' || !unit.kind) return true;
+    if ((unit.kind === 'interval' || unit.kind === 'tempo') && act.effort === 'easy') return false;
+    if (unit.kind === 'long' && act.km > 0 && unit.km > 0 && act.km < unit.km * 0.6) return false;
+    return true;
+  }
+
   /* decide({ activities:[{id, sportId, localDate}], units:[{occurrenceId, sportId, localDate}] })
      → [{ activityId, occurrenceId, reason }] */
   function decide(input) {
@@ -37,7 +63,7 @@
     var taken = {}; var out = [];
     acts.forEach(function (a) {
       var wk = weekOf(a.localDate); var ad = dayIdx(a.localDate);
-      var cands = units.filter(function (u) { return !taken[u.occurrenceId] && u.sportId === a.sportId && wk.indexOf(u.localDate) >= 0; });
+      var cands = units.filter(function (u) { return !taken[u.occurrenceId] && u.sportId === a.sportId && wk.indexOf(u.localDate) >= 0 && fits(a, u); });
       if (!cands.length) return;
       cands.sort(function (x, y) {
         var dx = Math.abs(dayIdx(x.localDate) - ad), dy = Math.abs(dayIdx(y.localDate) - ad);
@@ -80,7 +106,9 @@
          wandern bei Planaenderung/Verfuegbarkeits-Umbau) — zaehlt nirgends und blockierte
          bisher die automatische Zuordnung („schon verknuepft"). Sie wird wie unverknuepft
          behandelt und protokolliert neu zugeordnet (fromOccurrenceId bleibt erhalten). */
-      var acts = [], linked = [];
+      var acts = [], linked = [], hrMax = null, easyLo = null;
+      try { var _hm = O.sourceContract && O.sourceContract.hfMax ? O.sourceContract.hfMax(root.PROFILE || (typeof PROFILE !== 'undefined' ? PROFILE : null)) : null; hrMax = _hm ? _hm.value : null; } catch (e) {}
+      try { var _g = root.goalOf ? root.goalOf() : null, _z = (_g && _g.targetMin && root.Calc && root.Calc.paceZones) ? root.Calc.paceZones(_g.distanceKm, _g.targetMin) : null; var _e = _z && _z.filter(function (x) { return x.k === 'Easy'; })[0]; easyLo = _e ? _e.lo : null; } catch (e) {}
       (store.listActivities() || []).forEach(function (a) {
         if (!a || (store.isTombstoned && store.isTombstoned(a))) return;
         var c = a.metrics && a.metrics.planLinkCorrection;
@@ -88,6 +116,10 @@
         var ld = (cfg && cfg.dayOfActLocal) ? cfg.dayOfActLocal(a, tz) : String(a.startedAt || '').slice(0, 10);
         if (!ld || ld < minDate || ld > today) return;
         var rec = { id: a.id || a.clientRecordId, sportId: norm(a.sportId), localDate: ld, startedAt: a.startedAt || '' };
+        if (rec.sportId === 'running') {
+          rec.effort = effortOf(a, hrMax, easyLo); rec.km = (a.summary && a.summary.distanceKm > 0) ? a.summary.distanceKm : null;
+          rec.auto = !!(c && c.method === 'auto');
+        }
         var cur = store.planLinkOf(a);
         if (cur) linked.push({ act: rec, occ: cur }); else acts.push(rec);
       });
@@ -102,11 +134,16 @@
       var pend = res.planPendingDates || {}; var pendWeek = function (d) { return weekOf(d).some(function (x) { return pend[x]; }); };
       var deferred = 0;
       acts = acts.filter(function (a) { if (pendWeek(a.localDate)) { deferred++; return false; } return true; });
-      var dangling = 0;
-      linked.forEach(function (l) { if (pendWeek(l.act.localDate)) { deferred++; return; } if (!known[l.occ]) { l.act.dangling = true; acts.push(l.act); dangling++; } });
+      var dangling = 0, info = res.unitInfo || {};
+      var unitOf = function (occ) { return info[occ] || {}; };
+      linked.forEach(function (l) { if (pendWeek(l.act.localDate)) { deferred++; return; } if (!known[l.occ]) { l.act.dangling = true; acts.push(l.act); dangling++; }
+        else if (l.act.auto && !fits(l.act, unitOf(l.occ))) { l.act.mismatch = l.occ; acts.push(l.act); } });
       if (!acts.length) return { ok: true, applied: 0, decisions: [], dangling: 0, deferred: deferred };
-      var units = (res.results || []).filter(function (r) { return r && r.plannedSessionId && r.state !== 'completed' && r.planned; })
-        .map(function (r) { return { occurrenceId: r.plannedSessionId, sportId: r.planned.sportId, localDate: r.planned.localDate }; });
+      /* Fehlzuordnung zuerst loesen: ihre Einheit ist damit wieder frei. */
+      var freed = {};
+      acts.forEach(function (a) { if (a.mismatch && store.unlinkActivityFromPlan) { var u = store.unlinkActivityFromPlan(a.id, a.mismatch, { reason: 'auto_mismatch', method: 'auto' }); if (u && u.ok) freed[a.mismatch] = 1; } });
+      var units = (res.results || []).filter(function (r) { return r && r.plannedSessionId && (r.state !== 'completed' || freed[r.plannedSessionId]) && r.planned; })
+        .map(function (r) { var i = unitOf(r.plannedSessionId); return { occurrenceId: r.plannedSessionId, sportId: r.planned.sportId, localDate: r.planned.localDate, kind: i.kind || null, km: i.km || null }; });
       var decisions = decide({ activities: acts, units: units });
       var byId = {}; acts.forEach(function (a) { byId[a.id] = a; });
       decisions.forEach(function (d) { if (byId[d.activityId] && byId[d.activityId].dangling) d.reason = d.reason + '_relinked'; });
@@ -120,6 +157,7 @@
           if (r && r.ok && r.code === 'linked') applied++;
         });
       }
+      applied += Object.keys(freed).length;
       if (applied && !o.silent) {
         try { if (O.activitySync && O.activitySync.flushPendingActivities) O.activitySync.flushPendingActivities(); } catch (e) {}
         try { if (root.dispatchEvent && typeof CustomEvent === 'function') root.dispatchEvent(new CustomEvent('orvia:activity-updated', { detail: { autoLinked: applied } })); } catch (e) {}
@@ -177,5 +215,5 @@
     return out;
   }
 
-  O.planAutoLink = { VERSION: VERSION, decide: decide, run: run, weekOf: weekOf, debug: debug };
+  O.planAutoLink = { VERSION: VERSION, effortOf: effortOf, fits: fits, decide: decide, run: run, weekOf: weekOf, debug: debug };
 })(typeof window !== 'undefined' ? window : globalThis);

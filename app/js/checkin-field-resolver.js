@@ -28,8 +28,10 @@
   /* Garmin-HRV-Statustexte → Chip-Werte der UI. Unbekannte Texte ⇒ null (ask). */
   var HRV_STATUS_MAP = {
     good: 'Good', balanced: 'Balanced', low: 'Low',
-    unbalanced: 'Low', poor: 'Low'
+    unbalanced: 'Unbalanced', poor: 'Poor'   /* v8-468: wurde beides als „Low" angezeigt und gespeichert */
   };
+
+  var HRV_LABEL = { Good: 'Ausgeglichen', Balanced: 'Ausgeglichen', Unbalanced: 'Unausgeglichen', Low: 'Niedrig', Poor: 'Sehr niedrig' };
 
   function ageDays(metricDate, today) {
     if (!metricDate || !today) return Infinity;
@@ -64,7 +66,7 @@
   /* Kompakte Anzeige für die "Automatisch von Garmin"-Zeile. */
   function displayText(field, value) {
     if (field.autoUnit === 'sleep') return fmtSleep(value);
-    if (field.autoUnit === 'text') return String(value);
+    if (field.autoUnit === 'text') return HRV_LABEL[value] || String(value);
     return value + (field.autoUnit ? ' ' + field.autoUnit : '');
   }
 

@@ -59,7 +59,7 @@ sec('C · Pace-Zonen-HTML');
   ok('C1 Sektion mit Slot, 5 Zeilen, Quelle „aus Wettkampf"', /data-gm-slot="plan-pace-zones"/.test(h) && (h.match(/class="pz-row"/g) || []).length === 5 && /aus Wettkampf/.test(h));
   ok('C2 Alter der Referenz sichtbar', /vor 3 Tagen/.test(h));
   const e = F.gmPaceZonesSection({ running: { ok: false, reason: 'no_reference' } });
-  ok('C3 Leerzustand: keine Zeilen, Grund genannt, Sektion bleibt (Struktur schrumpft nie)', /data-gm-slot="plan-pace-zones"/.test(e) && !/pz-row/.test(e) && /keine belastbare Referenz/i.test(e) && /Wunsch, keine Messung/.test(e));
+  ok('C3 Leerzustand: keine Zeilen, Grund genannt, Sektion bleibt (Struktur schrumpft nie)', /data-gm-slot="plan-pace-zones"/.test(e) && !/pz-row/.test(e) && /keine belastbare Referenz/i.test(e) && /Wettkampf, einen Test/.test(e));
   ok('C4 kein roher i18n-Key im Markup', !/ui\.[a-z_]+/.test(h.replace(/data-gm-slot="[^"]*"/g, '')) && !/ui\.[a-z_]+/.test(e.replace(/data-gm-slot="[^"]*"/g, '')));
   const src = ui.slice(ui.indexOf('function renderGMPlan(){'), ui.indexOf('function gmPlannedStartSelection('));
   ok('C5 Plan-Tab rechnet KEINE Zonen aus der Zielzeit (Calc.paceZones nicht im Renderer)', !/Calc\.paceZones/.test(src) && /gmPaceZonesSection\(_perfBySport\)/.test(src));

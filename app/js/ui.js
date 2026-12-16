@@ -1391,7 +1391,7 @@ function planActualResolveForDates(dates){
   var activitiesLoaded=!!(store&&store.listActivities);
   var planLoaded=(typeof activeWeekPlan==='function');
   // Occurrences: je Datum den (wiederkehrenden) Wochenplan-Slot; plan-eigene ID 'po:<date>:<templateId>'.
-  var planned=[];
+  var planned=[],unitInfo={};
   var pendingDates={};
   if(planLoaded){
     var _wkCache={};
@@ -1405,6 +1405,7 @@ function planActualResolveForDates(dates){
       items.forEach(function(it){
         if(!it||!it.t)return;
         var occ=it.id?('po:'+day+':'+it.id):null;
+        if(occ&&it.t==='Laufen'){try{unitInfo[occ]={kind:unitKind(it),km:off>=0?runUnitKm(it,off):null};}catch(_){ }} /* v8-468: Art und Strecke fuer die Zuordnung */
         planned.push({occurrenceId:occ, sportId:_planActualNorm(it.t), localDate:day, plannedDurationMin:null, plannedDistanceKm:null});
       });
     });
@@ -1449,7 +1450,7 @@ function planActualResolveForDates(dates){
   }
   var byOcc={};
   (res.results||[]).forEach(function(r){ if(r.plannedSessionId!=null) byOcc[r.plannedSessionId]=r; });
-  res.byOcc=byOcc;
+  res.byOcc=byOcc;res.unitInfo=unitInfo;
   res.planPendingDates=pendingDates;   /* v8-424: Wochen, deren Plan noch laedt */
   return res;
 }
@@ -1855,7 +1856,7 @@ function getDecision(){
   // Schmerz-Region (painRegion) getrennt; DOMS-Region separat (domsRegion, falls erfasst)
   var pain=(m.knee!=null?m.knee:0),painRegion=(m.knee!=null&&m.knee>0)?'Knie':'';
   if(_iss){Object.keys(_iss).forEach(function(k){var vv=_iss[k];if(typeof vv==='number'&&vv>pain){pain=vv;painRegion=(typeof ISSUE_LABELS!=='undefined'&&ISSUE_LABELS[k])||k;}});}
-  var _gdl=_gdP.now();var load3=null,load7=null,_loadConf=null,_loadMiss=null,_acuteAssess=null;try{var _al=allLoads();var ld=_al.assessedLoads||_al.measuredLoads||_al.loads; /* v8-467: RPE + Herzfrequenz */_loadConf=_al.confidence||null;_loadMiss=_al.completeness||null;_acuteAssess=(_al.acuteAssessable===true);if(_al.valid===false){_loadConf='not_assessable';_acuteAssess=false;}if(ld&&ld.length>=7){load3=Calc.avg(ld.slice(-3));load7=Calc.avg(ld.slice(-7));}}catch(_){}_gdP.mark('getDecision: allLoads (2nd, uncached call — duplicate of buildGoal pass above)',_gdl);
+  var _gdl=_gdP.now();var load3=null,load7=null,loadRef=null,_loadConf=null,_loadMiss=null,_acuteAssess=null;try{var _al=allLoads();var ld=_al.loads; /* v8-468: beide Seiten des Vergleichs aus DERSELBEN Reihe; Luecken prueft loadWindow */_loadConf=_al.confidence||null;_loadMiss=_al.completeness||null;_acuteAssess=(_al.acuteAssessable===true);if(_al.valid===false){_loadConf='not_assessable';_acuteAssess=false;}var _lw=Calc.loadWindow(ld,_al.known);load3=_lw.load3;load7=_lw.load7;loadRef=_lw.loadRef;}catch(_){}_gdP.mark('getDecision: allLoads (2nd, uncached call — duplicate of buildGoal pass above)',_gdl);
   var ti=(new Date(todayStr()+'T12:00').getDay()+6)%7;
   var _gdf=_gdP.now();var conf=(typeof dataConfidence==='function')?dataConfidence():null;_gdP.mark('getDecision: dataConfidence (3x full-history Object.keys(DB) scan)',_gdf);
   var dec=Calc.buildTrainingDecision({
@@ -1871,7 +1872,7 @@ function getDecision(){
       shortnessOfBreath:(m.redFlags&&m.redFlags.shortnessOfBreath)||m.shortnessOfBreath,dizziness:(m.redFlags&&m.redFlags.dizziness)||m.dizziness,
       neurologicalSymptoms:(m.redFlags&&m.redFlags.neurologicalSymptoms)||m.neurologicalSymptoms,accidentPain:(m.redFlags&&m.redFlags.accidentPain)||m.accidentPain},
     components:{recovery:r.score,riskRaw:riskRaw,loadFit:loadFit,execution:execution,progress:progress},
-    loads:{load3:load3,load7:load7,confidence:_loadConf,missingness:_loadMiss,acuteAssessable:_acuteAssess},
+    loads:{load3:load3,load7:load7,loadRef:loadRef,confidence:_loadConf,missingness:_loadMiss,acuteAssessable:_acuteAssess},
     plannedToday:(typeof todayPrimaryUnit==='function')?todayPrimaryUnit():null,
     weekPlan:(typeof activeWeekPlan==='function')?activeWeekPlan():null,
     todayIndex:ti,fixedEvents:(typeof fixedEventsThisWeek==='function')?fixedEventsThisWeek():[],
@@ -3388,7 +3389,7 @@ function runWeek(ahead){
     if(!(lk>0))lk=longest>0?longest*1.1:null;
     var was=_absenceBusy,plan;_absenceBusy=true;try{plan=activeWeekPlan();}finally{_absenceBusy=was;}
     var runs=[];(plan||[]).forEach(function(day){(day||[]).forEach(function(it){if(it&&it.t==='Laufen'&&it.id)runs.push({id:it.id,kind:unitKind(it)});});});
-    return (_runWeekMemo[n]=Object.assign({},vol,M.allocate({weekKm:vol.km,longKm:lk,runs:runs})));
+    return (_runWeekMemo[n]=Object.assign({},vol,M.allocate({weekKm:vol.km,longKm:lk,runs:runs,floor:vol.phase!=='taper'})));
   }catch(e){console.warn('[ORVIA] Laufwoche nicht berechenbar',e);return null;}
   finally{_runWeekBusy=false;}
 }
@@ -5768,7 +5769,9 @@ function showTab(name){
         if(raf){cancelAnimationFrame(raf);raf=0;}});
     }
     bindSpecular(wrap,wrap.querySelector('.tabglass')||wrap);
-    try{var fab=document.getElementById('navPlus');if(fab)bindSpecular(fab,fab);}catch(_){ }
+    try{var fab=document.getElementById('navPlus');if(fab)bindSpecular(fab,fab);
+      /* v8-468: verdeckte Inhalte. Beim Runterscrollen weg, beim Hochscrollen wieder da. */
+      if(fab){var _ly=0;window.addEventListener('scroll',function(){var y=Math.max(0,window.scrollY||0);if(Math.abs(y-_ly)<12)return;fab.classList.toggle('fab-away',y>_ly&&y>140);_ly=y;},{passive:true});fab.addEventListener('focus',function(){fab.classList.remove('fab-away');});}}catch(_){ }
   })();
 })();
 function openProfile(){
@@ -6342,7 +6345,7 @@ function gmReadinessBreakdown(os){
       out=comps.map(function(c){
         /* GM7.6: norm (0-100) und raw additiv (Index 4/5) fuer die GM-Faktorkarten des
            Score-Sheets — dieselben Engine-Werte, keine Neuberechnung. */
-        return [c.name,c.contribution!=null?Math.round(c.contribution):null,GM_BRK_COLOR[c.name]||'neutral',c.reason||(c.raw!=null?String(c.raw):'—'),(c.norm!=null?Math.round(c.norm):null),(c.raw!=null?c.raw:null)];
+        return [c.name,c.contribution!=null?Math.round(c.contribution):null,GM_BRK_COLOR[c.name]||'neutral',c.reason||(c.raw!=null?(c.name==='Schlafdauer'?fmtDe(Math.round(c.raw/6)/10)+' h':fmtDe(c.raw)):'—'),(c.norm!=null?Math.round(c.norm):null),(c.raw!=null?c.raw:null)];
       });}
   }catch(_){ }
   if(out&&out.length)return out;
@@ -6586,19 +6589,19 @@ function gmLoadEnvelopes(){
        Tageslast-Serie und dem heutigen Check-in. */
     try{
       var L=(typeof allLoads==='function')?allLoads():null;
-      var l3=null,l7=null;
+      var l3=null,l7=null,lRef=null;
       if(L&&L.loads&&L.loads.length>=7){
         var arr=L.loads;var n=arr.length;
         var sum=function(kk){var s2=0,c=0;for(var i=1;i<=kk;i++){var v=arr[n-i];if(v!=null){s2+=v;c++;}}return c===kk?s2/kk:null;};
-        l3=sum(3);l7=sum(7);
+        l3=sum(3);l7=sum(7);lRef=Calc.loadWindow(arr,L.known).loadRef;
       }
       var m0=null;try{var e0=DB[todayStr()];m0=e0&&e0.morning;}catch(_){ }
       var tt0=null;try{tt0=(typeof todayPrimaryUnit==='function')?todayPrimaryUnit():null;}catch(_){ }
       var eli=(Calc&&Calc.evaluateLoadAndInterference)?Calc.evaluateLoadAndInterference(
-        {loads:{load3:l3,load7:l7},doms:(m0&&m0.doms!=null)?m0.doms:0},
+        {loads:{load3:l3,load7:l7,loadRef:lRef},doms:(m0&&m0.doms!=null)?m0.doms:0},
         {legLoad:!!(tt0&&/gym|kraft|leg|interval|tempo|long/i.test((tt0.t||'')+' '+(tt0.l||'')))}):null;
       var interfTxt=null;
-      if(eli){interfTxt=eli.notes&&eli.notes.length?eli.notes.join(' + ')+(eli.spikePct!=null?' (+'+eli.spikePct+' % ' + _uiT('ui.ueber') + ' 7-' + _uiT('ui.tage__') + '-Schnitt)':''):'' + _uiT('ui.keine_auffaelligkeit_lastsprung_bein_interferenz') + '';}
+      if(eli){interfTxt=eli.notes&&eli.notes.length?eli.notes.join(' + ')+(eli.spikePct!=null?' (+'+eli.spikePct+' % ' + _uiT('ui.ueber') + ' dem Üblichen)':''):'' + _uiT('ui.keine_auffaelligkeit_lastsprung_bein_interferenz') + '';}
       out.interf=E.create({metricId:'load_interference',
         value:interfTxt,unit:null,period:roll7,
         coverage:{eligible:2,available:(l3!=null&&l7!=null?1:0)+(m0?1:0)},
@@ -6634,6 +6637,13 @@ function gmLoadExtras(){
   return res;
 }
 function gmDashVM(){
+  /* v8-468: ein kurzer Grund im Kopf; die vollstaendige Liste steht im Score-Blatt. */
+  var gmShortWhy=function(os,why){
+    if(!os)return why[0]||'';
+    var t=os.decision&&os.decision.triggers;if(t&&t.length)return t[0].title+': '+t[0].detail;
+    var r=(why||[]).filter(function(x){return !/^Readiness |aus der Herzfrequenz berechnet/.test(x);});
+    return r.length?r.slice(0,2).join(' · '):_uiT('ui.stabile_werte_nichts_auffaelliges');
+  };
   var os=null;try{os=(typeof orviaScore==='function')?orviaScore():null;}catch(_){ }
   var e=(typeof DB!=='undefined'&&DB)?DB[todayStr()]:null;var m=e&&e.morning;
   var ciDone=!!(m&&Object.keys(m).length);
@@ -6668,14 +6678,15 @@ function gmDashVM(){
     if(m.bb!=null)ciVals.push(['Body Battery',fmtDe(m.bb)]);
     if(m.knee!=null)ciVals.push(['Knie',fmtDe(m.knee)+'/10']);}
   var pain=(m&&m.knee!=null&&m.knee>=1)?{region:'Knie',level:fmtDe(m.knee)+'/10 gemeldet',note:'' + _uiT('ui.aus_deinem_morgen_check_in') + ''}:null;
-  var warnings=[];try{if(os&&os.decision&&os.decision.triggers)warnings=os.decision.triggers.map(function(t){return ['alert',t.title,t.detail];});}catch(_){ }
+  /* v8-468: der erste Ausloeser steht schon im Kopf — hier nur weitere. */
+  var warnings=[];try{if(os&&os.decision&&os.decision.triggers)warnings=os.decision.triggers.slice(1).map(function(t){return ['alert',t.title,t.detail];});}catch(_){ }
   try{var pz=(typeof pauseFor==='function')?pauseFor(todayStr()):null;if(pz)warnings.push(['moon','' + _uiT('ui.pause_aktiv') + '',(pz.reason||'Pause')+'' + _uiT('ui.der_plan_pausiert_bis') + ''+(pz.to||'' + _uiT('ui.auf_weiteres') + '')+'.']);}catch(_){ }
   var hrv=gmMetric('hrv_ms'),rhr=gmMetric('resting_hr'),sl=gmMetric('sleep_duration_min'),str=gmMetric('stress_avg');
   var _vm={
     basis:(os&&os.decision&&os.decision.basis)||null,
     hasScore:!!os,score:os?os.score:null,status:os?os.status.l:'' + _uiT('ui.check_in_ausstehend') + '',statusColor:stC,pillWord:pillWord,
     simpleStatus:os?os.status.l:'' + _uiT('ui.check_in_ausstehend') + '',lead:lead,simpleLead:lead,
-    why:why.slice(0,3).join(' '),whyList:why,ciDone:ciDone,
+    why:gmShortWhy(os,why),whyList:why,ciDone:ciDone,
     deltas:gmReadinessDeltas(os?((os.r&&os.r.score!=null)?os.r.score:os.score):null),
     reco:{cls:stC==='neutral'?'attention':stC,ic:stC==='ready'?'bolt':stC==='crit'?'shield':'gauge',
       t:rec?rec.label:(os?lead:'' + _uiT('ui.check_in_ausfuellen') + ''),d:rec?(rec.detail||''):'' + _uiT('ui.danach_steht_deine_konkrete_empfehlung') + ''},
@@ -6799,7 +6810,11 @@ function gmHero(d){
     '<div class="ring-c"><div class="big">'+(d.hasScore?gmEsc(String(d.score)):'—')+'</div><div class="u">'+(lvl==='a'?'' + _uiT('ui.dein_score') + '':'ORVIA-SCORE')+' '+icon('chev','xs')+'</div>'+
     '<div class="statuspill sp-'+d.statusColor+'" style="background:'+(TINT[d.statusColor]||'var(--surface)')+';color:'+(SC[d.statusColor]||'var(--muted)')+'">'+icon(d.statusColor==='ready'?'bolt':d.statusColor==='crit'?'shield':'gauge','xs')+' '+gmEsc(d.pillWord||(lvl==='a'?d.simpleStatus:d.status))+'</div></div></div>';
   var reco;
-  if(lvl==='p'){
+  if(lvl!=='a'&&d.hasScore){
+    /* v8-468: Empfehlung, „Zuletzt geaendert" und tote Anpassen-Chips wiederholten die
+       Tagesentscheidung direkt darunter. Sie steht jetzt genau dort, einmal. */
+    reco='';
+  }else if(lvl==='p'){
     reco='<div class="reco flow '+d.reco.cls+'"><div class="rc-ic">'+icon(d.reco.ic)+'</div><div><div class="rt">'+gmEsc(d.reco.t)+'</div><div class="prescription">'+d.pro+'</div></div></div>'+
       '<div class="adjust"><div class="adjust-h">' + _uiT('ui.empfehlung_anpassen') + '</div><div class="adjust-row">'+
       ['gauge|' + _uiT('ui.intensitaet') + '','calendar|Dauer','chart|Volumen','run|Sportart','target|' + _uiT('ui.prioritaet') + ''].map(function(x){var p=x.split('|');
@@ -6876,9 +6891,11 @@ function gmDecisionCard(d){
   var safety=(d.safety&&d.safety.triggered&&d.safety.advice)?'<div class="adp-caution">'+gmEsc(d.safety.advice)+'</div>':'';
   var reason='';try{reason=(d.readinessReasons&&d.readinessReasons[0])||'';}catch(_){ }
   var rec='<div class="adp-block"><span class="adp-lab">' + _uiT('ui.adp_heute') + '</span><div class="adp-val"><b>'+gmEsc(d.recommendedSession.label)+'</b>'+
-    ((d.recommendedSession.detail||reason)?'<span>'+gmEsc([d.recommendedSession.detail||'',reason].filter(Boolean).join(' — '))+'</span>':'')+'</div></div>';
+    ((d.recommendedSession.detail||reason)?'<span>'+gmEsc(d.recommendedSession.detail||reason)+'</span>':'')+'</div></div>';
   var avoid='';
-  if(d.avoidedSession&&d.avoidedSession.label){
+  if(d.avoidedSession&&d.avoidedSession.label&&d.recommendedSession.label.indexOf('statt '+d.avoidedSession.label)>=0){
+    avoid=''; /* v8-468: „Easy Z2 statt Tempo" sagt es schon */
+  }else if(d.avoidedSession&&d.avoidedSession.label){
     avoid='<div class="adp-block"><span class="adp-lab">' + _uiT('ui.vermeiden') + '</span><div class="adp-val"><b class="adp-muted">'+gmEsc(d.avoidedSession.label)+'</b>'+(d.avoidedSession.detail?'<span>'+gmEsc(d.avoidedSession.detail)+'</span>':'')+'</div></div>';
   }else if(lvl!=='a'){
     var nk=gmNextKeyUnit();
@@ -6907,12 +6924,10 @@ function gmDecisionCard(d){
     body='<div class="adp-done adp-done-hint">'+icon('info','sm')+' '+gmEsc(_uiT('ui.adp_done_hint',{time:gmAdpTime(ch.at)}))+' <span class="lk" role="button" tabindex="0" onclick="gmAdpReopen()">' + _uiT('ui.adp_change') + '</span></div>';
   }else if(hasChange){
     body='<div class="adp-btns"><button class="pri" onclick="gmAdpChoose(\'accepted\')">' + _uiT('ui.adp_change_accept') + '</button>'+
-      '<button onclick="gmAdpChoose(\'original\')">' + _uiT('ui.adp_hint_only') + '</button></div>'+
-      '<div class="interf adp-interf">'+icon('info','xs')+' <div>' + _uiT('ui.adp_protocol_change') + '</div></div>';
+      '<button onclick="gmAdpChoose(\'original\')">' + _uiT('ui.adp_hint_only') + '</button></div>';
   }else{
     body='<div class="adp-btns"><button class="pri" onclick="gmAdpChoose(\'planned\')">' + _uiT('ui.adp_wie_geplant') + '</button>'+
-      '<button onclick="adaptFeelDifferent()">' + _uiT('ui.ich_fuehle_mich_anders_check') + '</button></div>'+
-      '<div class="interf adp-interf">'+icon('info','xs')+' <div>' + _uiT('ui.adp_protocol_keep') + '</div></div>';
+      '<button onclick="adaptFeelDifferent()">' + _uiT('ui.ich_fuehle_mich_anders_check') + '</button></div>';
   }
   return '<div class="card adx-decision adp-'+st.toLowerCase()+'" id="gmAdp">'+head+safety+rec+avoid+week+body+'</div>';
 }
@@ -7031,6 +7046,8 @@ function gmModLoadPro(d){var L=d.load;
 function gmModReadinessPro(d){
   var maxAbs=1;d.breakdown.forEach(function(b){if(b[1]!=null&&Math.abs(b[1])>maxAbs)maxAbs=Math.abs(b[1]);});
   var rows=d.breakdown.map(function(b){var v=b[1];var pos=v!=null&&v>=0;var w=v==null?0:Math.abs(v)/maxAbs*100;
+    /* v8-468: „Schmerz 0" stand in Rot. Die Warnfarbe haengt am Wert, nicht am Namen. */
+    if(b[2]==='crit'&&b[4]!=null&&b[4]>=70)b=[b[0],b[1],'ready',b[3],b[4],b[5]];
     var col=b[2]==='neutral'||v==null?'var(--neutral)':(pos?SC[b[2]]:'var(--crit)');
     return '<div class="brow"><div class="bl"><span class="fdot" style="background:'+(SC[b[2]]||'var(--neutral)')+'"></span>'+gmEsc(b[0])+'</div><div class="bbar"><i style="'+(pos||v==null?'left:50%':'right:50%')+';width:'+(w/2)+'%;background:'+col+'"></i></div><div class="bv" style="color:'+(v==null?'var(--muted)':col)+'">'+(v==null?'—':(v>=0?(v===0?'0':'+'+v):v))+'</div><div class="bsd">'+gmEsc(b[3]||'—')+'</div></div>';}).join('');
   return '<div class="card tap" role="button" tabindex="0" onclick="openScore()" onkeydown="if(event.key===\'Enter\')openScore()"><div class="ctitle"><div class="l">'+icon('target')+' ' + _uiT('ui.readiness_') + '&amp; ' + _uiT('ui.konfidenz__') + '</div><span class="more">'+(d.conf.levelLabel?gmEsc(d.conf.levelLabel)+' ':'')+icon('chev','xs')+'</span></div>'+
@@ -8335,7 +8352,7 @@ function gmGoalForecastCard(lvl,perfBySport,pqEval){
     var why=v.reason==='no_goal_distance'
       ?'' + _uiT('ui.ohne_zieldistanz_gibt_es_nichts') + ''
       :v.missing.length
-        ?('' + _uiT('ui.es_fehlt') + ''+v.missing.map(function(m){return gmEsc(GM_MISSING_TEXT[m]||m);}).join(', ')+'.')
+        ?('' + _uiT('ui.es_fehlt') + ''+v.missing.map(function(m){return gmEsc(GM_MISSING_TEXT[m]||(/ /.test(m)?'ein Leistungstest':m));}).filter(function(x,i,a){return a.indexOf(x)===i;}).join(', ')+'.')
         :'' + _uiT('ui.es_fehlt_ein_belastbarer_leistungswert') + '';
     var cta=(v.reason==='no_performance')
       ?' <span class="edit" role="button" tabindex="0" onclick="gmOpenBestTimesEntry()" onkeydown="if(event.key===\'Enter\')gmOpenBestTimesEntry()">Leistung erfassen</span>':'';
@@ -8483,7 +8500,7 @@ function gmAdaptiveSection(){
   try{
     var AC=(window.ORVIA&&ORVIA.adaptiveCard)||null;
     if(AC&&typeof AC.render==='function'&&window.ORVIA&&ORVIA.getAdaptiveExplanation)
-      body=AC.render(ORVIA.getAdaptiveExplanation())||'';
+      body=AC.relevant(ORVIA.getAdaptiveExplanation())?(AC.render(ORVIA.getAdaptiveExplanation())||''):'';
   }catch(_){body='';}
   if(!body)return '';
   return '<div class="sectlabel" data-gm-slot="plan-adaptive">' + _uiT('ui.adaptive_einschaetzung') + '</div>'+
@@ -8606,7 +8623,7 @@ function renderGMPlan(){
   h+='<div class="card"><div class="ctitle"><div class="l">' + _uiT('ui.variante') + ''+pSel+' · '+gmEsc(pMeta.name)+'</div><span class="more" onclick="gmOpenVariantSheet()">Wechseln '+icon('chev','xs')+'</span></div>'+
     '<p class="prescription" style="margin-bottom:10px">'+gmEsc(pMeta.desc)+'</p>'+
     '<div class="week-progress">'+pCell(pd?pd.count:null,'EINHEITEN')+pCell(pd?pd.days:null,'TRAININGSTAGE')+pCell(pd?pd.core:null,'KERNREIZE')+pCell(pd?pd.rest:null,'RUHETAGE')+'</div>'+
-    '<div class="mini-note" style="margin:10px 0 0">'+icon('info','xs')+'<div><b>' + _uiT('ui.auswirkung') + '</b> '+((pd&&pd.count!=null&&pvm)?(pSel==='A'?'' + _uiT('ui.alle') + ''+pvm.total+'' + _uiT('ui.geplanten_einheiten_aktiv') + '':pd.count+' von '+pvm.total+'' + _uiT('ui.einheiten_aktiv') + ''+(pd.core||0)+'' + _uiT('ui.kernreize_bleiben_entfallende_sind_unten') + ''):GM_NA+'' + _uiT('ui.ohne_variantenmodell_keine_aussage') + '')+((pvm&&pvm.note)?' '+gmEsc(pvm.note):'')+(function(){try{var la=ORVIA._lastAbsencePlan;if(la&&la.injury&&la.injury.replaced>0)return ' <b>'+gmEsc(_uiT('ui.davon_ersetzt_beschwerde',{n:la.injury.replaced,label:la.injury.label,stage:(la.injury.stage||0)+1}))+'</b>';}catch(_){ }return '';})()+'</div></div></div>';
+    ((pSel==='A'&&!(pvm&&pvm.note)&&!(function(){try{return ORVIA._lastAbsencePlan.injury.replaced>0;}catch(_){return false;}})())?'':'<div class="mini-note" style="margin:10px 0 0">'+icon('info','xs')+'<div><b>' + _uiT('ui.auswirkung') + '</b> '+((pd&&pd.count!=null&&pvm)?(pSel==='A'?'' + _uiT('ui.alle') + ''+pvm.total+'' + _uiT('ui.geplanten_einheiten_aktiv') + '':pd.count+' von '+pvm.total+'' + _uiT('ui.einheiten_aktiv') + ''+(pd.core||0)+'' + _uiT('ui.kernreize_bleiben_entfallende_sind_unten') + ''):GM_NA+'' + _uiT('ui.ohne_variantenmodell_keine_aussage') + '')+((pvm&&pvm.note)?' '+gmEsc(pvm.note):'')+(function(){try{var la=ORVIA._lastAbsencePlan;if(la&&la.injury&&la.injury.replaced>0)return ' <b>'+gmEsc(_uiT('ui.davon_ersetzt_beschwerde',{n:la.injury.replaced,label:la.injury.label,stage:(la.injury.stage||0)+1}))+'</b>';}catch(_){ }return '';})()+'</div></div>')+'</div>';
   /* 5–6. Woche (kanonische Wochenliste, E4-Datenpfad in GM-session-cards) */
   /* Kopfzeile der Wochenliste mit Blaetterung. Der Zeitraum wird ausgeschrieben,
      damit beim Blaettern nie unklar ist, welche Woche man sieht.
@@ -8717,7 +8734,7 @@ function renderGMPlan(){
       var occ=(it&&it.id)?('po:'+k+':'+it.id):null;
       var _res=(occ&&byOcc[occ])||null;
       var done=!!(_res&&_res.state==='completed');
-      var ic2=it.t==='Gym'?'dumbbell':it.t==='Rad'?'activity':it.t==='Schwimmen'?'activity':'run';
+      var ic2=it.t==='Gym'?'dumbbell':it.t==='Rad'?'bike':it.t==='Schwimmen'?'swim':'run';
       /* GM7: Sportart + Umfang (it.d, vorhandenes Feld) + Prioritaet (unitPriority, vorhandene Quelle) */
       /* GM7.2: rohe Lauf-Codes (lr/iv/ez/tempo/recovery) sind Engine-Kürzel, kein Umfang —
          nicht als Untertitel zeigen. Echter Umfang (14 km) käme aus dem session.*-Vertrag (blockiert). */
@@ -8792,7 +8809,7 @@ function renderGMPlan(){
               :'' + _uiT('ui.rueckmeldung_offen') + '';
             cards+='<div class="mini-note" style="margin:-4px 0 8px 44px">'+icon('check','xs')+
               '<div><b>' + _uiT('ui.absolviert') + '</b> '+gmEsc(_bits.join(' · '))+
-              (_res.confidence&&_res.confidence!=='high'?' <span style="color:var(--muted)">(Zuordnung '+gmEsc(_res.confidence)+')</span>':'')+
+              (_res.confidence&&_res.confidence!=='high'&&_res.confidence!=='hoch'?' <span style="color:var(--muted)">(Zuordnung unsicher)</span>':'')+
               '<br><span class="edit" role="button" tabindex="0" onclick="gmOpenDebriefAt('+di+','+ii+',\''+gmEsc(k)+'\')">'+gmEsc(_dbTxt)+'</span>'+
               '</div></div>';
           }
@@ -8804,7 +8821,7 @@ function renderGMPlan(){
   /* S3a (v14): Kernreiz-Notiz — nur mit echter Einstufung und nur mit echten Tagen. */
   if(_keyDays.length){
     var _kd=[];_keyDays.forEach(function(d){if(_kd.indexOf(d)<0)_kd.push(d);});
-    h+='<div class="mini-note" style="margin:-6px 18px 16px">'+icon('info','xs')+'<div><b>' + _uiT('ui.kernreize') + '</b> '+gmEsc(_uiT('ui.kernreize_note',{days:_kd.join('/')}))+'</div></div>';
+    h+='<div class="mini-note" style="margin:-6px 18px 16px">'+icon('info','xs')+'<div>'+gmEsc(_uiT('ui.kernreize_note'))+'</div></div>';
   }
   /* S3b (v14): EIN Statement der adaptiven Einschaetzung vor der Planqualitaet —
      erst das Urteil, dann die Diagnose. Nur ab Stufe Fortgeschritten (wie zuvor). */
@@ -8816,7 +8833,7 @@ function renderGMPlan(){
   var pqNote;
   if(!pq){pqNote=GM_NA+'.';}
   else if(gmLevel()==='a'){pqNote='<b>Planqualität: '+gmEsc(pq.rating.l)+'.</b> '+(pq.warns.length?pq.warns.length+'' + _uiT('ui.hinweis') + ''+(pq.warns.length>1?'e':'')+'' + _uiT('ui.im_sheet') + '':'' + _uiT('ui.keine_auffaelligkeiten') + '');}
-  else{pqNote='<b>Planqualität: '+gmEsc(pq.rating.l)+'.</b> '+(pq.warns.length?gmEsc(pq.warns[0][0])+(pq.warns.length>1?' (+'+(pq.warns.length-1)+' weitere)':'')+'' + _uiT('ui.details_im_planqualitaets_sheet') + '':'' + _uiT('ui.keine_auffaelligkeiten_in_den_planpruefungen') + '')+(gmLevel()==='p'?'' + _uiT('ui.subscores_erscheinen_mit_der_externen') + '':'');}
+  else{pqNote='<b>Planqualität: '+gmEsc(pq.rating.l)+'.</b> '+(pq.warns.length?gmEsc(pq.warns[0][0])+(pq.warns.length>1?' (+'+(pq.warns.length-1)+' weitere)':'')+'' + _uiT('ui.details_im_planqualitaets_sheet') + '':'' + _uiT('ui.keine_auffaelligkeiten_in_den_planpruefungen') + '');}
   h+='<div class="sectlabel" data-gm-slot="plan-quality">' + _uiT('ui.planqualitaet') + '<span class="edit" onclick="openPlanQualitySheet()">' + _uiT('ui.details_') + '</span></div>';
   h+='<div class="card" role="button" tabindex="0" onclick="openPlanQualitySheet()" onkeydown="if(event.key===\'Enter\')openPlanQualitySheet()"><div class="pq-grid">'+pqCells+'</div>'+
     '<div class="mini-note" style="margin-top:10px">'+icon('info','xs')+'<div>'+pqNote+'</div></div></div>';
@@ -8877,7 +8894,7 @@ function renderGMPlan(){
         }).join('')+
         '<div class="ph-row '+((_dtsOk&&_dts<0)?'done':'todo')+'"><span class="ph-mk">'+((_dtsOk&&_dts<0)?'✓':'')+'</span><span class="ph-n">' + _uiT('ui.ziel__') + '· '+gmEsc(_gShort)+'</span><span class="ph-w">'+(_dtsOk?(_dts<0?'vorbei':'in '+Math.max(0,Math.ceil(_dts/7))+'' + _uiT('ui.wo') + ''):'—')+'</span></div>'+
         '</div>'+
-        '<div class="mini-note" style="margin-top:10px">'+icon('info','xs')+'<div>' + _uiT('ui.phasen_aus_dem_kanonischen_phasenmodell') + '</div></div></div>';
+        '</div>';
     }
     /* S3a (v14): Pace-Zonen — ausschliesslich aus dem kanonischen Leistungsbild
        (performance-resolver -> performance-zones), das dieser Render oben schon
@@ -8890,7 +8907,7 @@ function renderGMPlan(){
     var vals=cols.map(function(c){
       var act=null,plan=null;
       if(c[1]>=0){try{act=weekRunKm(c[1]);}catch(_){ }}
-      if(c[1]===0){try{var cal=Calc.weekKmTarget(dRace,0);if(cal>0){var l3=[weekRunKm(1),weekRunKm(2),weekRunKm(3)];if(l3.every(function(v){return v!=null;}))plan=Calc.effectiveKmTarget(cal,l3);else plan=cal;}}catch(_){ }}
+      if(c[1]===0){try{var _rwk=runWeek(0),cal=Calc.weekKmTarget(dRace,0);if(cal>0){var l3=[weekRunKm(1),weekRunKm(2),weekRunKm(3)];if(_rwk&&_rwk.weekKm>0)plan=_rwk.weekKm; /* v8-468: dasselbe Ziel wie die Karten oben */else if(l3.every(function(v){return v!=null;}))plan=Calc.effectiveKmTarget(cal,l3);else plan=cal;}}catch(_){ }}
       if(c[1]<0){try{var p2=Calc.weekKmTarget(dRace,-c[1]);if(p2>0)plan=p2;}catch(_){ }}
       return {lbl:c[0],act:act,plan:plan};
     });
@@ -8903,11 +8920,10 @@ function renderGMPlan(){
     h+='<div class="sectlabel" data-gm-slot="plan-week-km">' + _uiT('ui.wochenkilometer_lauf') + '<span class="edit">' + _uiT('ui.zielkorridor') + '</span></div>';
     h+='<div class="card"><div class="vol-row">'+volCols+'</div>'+
       '<div class="dist-leg" style="margin-top:6px"><span><i style="background:rgba(255,255,255,.4)"></i>' + _uiT('ui.geplant_ziel') + '</span><span><i style="background:var(--ready)"></i>' + _uiT('ui.absolviert_ist') + '</span></div>'+
-      '<div class="mini-note" style="margin-top:8px">'+icon('info','xs')+'<div>' + _uiT('ui.ist_aus_der_kanonischen_wochenaggregation') + '</div></div></div>';
+      '</div>';
   }
   /* 10–12. Tagesziele + Abschluss */
-  h+='<div class="sectlabel" data-gm-slot="plan-daily-goals">' + _uiT('ui.tagesziele') + '<span class="edit" onclick="gmOpenDailyGoalsSheet()">'+icon('pen','xs')+' Bearbeiten</span></div>';
-  h+=gmDailyGoalsBlock();
+  /* v8-468: Tagesziele-Block entfernt — vier leere Kacheln ohne Datenquelle (bisher „— / —"). */
   h+='<div class="tabspacer"></div>';
   host.innerHTML=h;
 }

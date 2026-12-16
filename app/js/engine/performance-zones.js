@@ -51,7 +51,7 @@
 (function (root) {
   root.ORVIA = root.ORVIA || {};
   var O = root.ORVIA;
-  var VERSION = 'performance-zones@3';
+  var VERSION = 'performance-zones@4';
 
   /* Herkunftsvertrag (0b). In Node liegt er nicht auf globalThis, deshalb der
      require-Zweig — ohne ihn wuerde das Modul still auf eigene Schwellen
@@ -269,7 +269,7 @@
     var Z = [
       ['recovery', 'Recovery', pM + 70, pM + 108],
       ['easy', 'Easy / Z2', pM + 46, pM + 78],
-      ['long', 'Long Run', pM + 36, pM + 68],
+      ['long', 'Long Run', pM + 46, pM + 78],   /* v8-468: nie schneller als der lockere Lauf */
       ['marathon', 'Marathon', pM - 6, pM + 10],
       ['half', 'Halbmarathon', pHM - 6, pHM + 8],
       ['threshold', 'Tempo / Schwelle', p10, pHM],

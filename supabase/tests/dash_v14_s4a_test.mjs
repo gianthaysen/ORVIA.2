@@ -43,10 +43,10 @@ sec('A · Karte');
 {
   const h = g.gmDecisionCard(keep);
   ok('A1 Kopf: Tagesentscheidung + Zustand GRÜN · Trainieren', /Tagesentscheidung/.test(h) && /adp-state-green/.test(h) && /GRÜN · Trainieren/.test(h));
-  ok('A2 Heute: empfohlene Einheit + Detail + Grund', /<b>Tempolauf 4×8 min<\/b>/.test(h) && /@ 4:37 \/km — Readiness 82/.test(h));
+  ok('A2 Heute: empfohlene Einheit + Detail, Grund steht im Kopf (v8-468)', /<b>Tempolauf 4×8 min<\/b>/.test(h) && /@ 4:37 \/km</.test(h) && !/Readiness 82/.test(h));
   ok('A3 Vermeiden (KEEP): Standardtext + naechster Kernreiz Do', /Zusätzliche härtere Reize/.test(h) && /Kernreiz: Do · Tempolauf 4×8/.test(h));
   ok('A4 KEEP: „Wie geplant" + Check-in-Weg, KEIN Tauschen-Knopf', /gmAdpChoose\('planned'\)/.test(h) && /adaptFeelDifferent\(\)/.test(h) && !/Tauschen/.test(h) && !/gmAdpChoose\('accepted'\)/.test(h));
-  ok('A5 Protokoll-Hinweis (KEEP)', /Entscheidungs-Log/.test(h));
+  ok('A5 kein Protokoll-Hinweis mehr (v8-468)', !/Entscheidungs-Log/.test(h));
   const h2 = g.gmDecisionCard(change);
   ok('A6 Aenderung: Uebernehmen + Nur als Hinweis + Vermeiden = vermiedene Einheit', /gmAdpChoose\('accepted'\)/.test(h2) && /gmAdpChoose\('original'\)/.test(h2) && /adp-muted">Tempolauf 4×8 min/.test(h2) && /adp-state-orange/.test(h2));
   ok('A7 Sicherheitshinweis sichtbar', /adp-caution">Knie 4\/10/.test(h2));

@@ -31,7 +31,6 @@
   ],
   "requiredSlots": {
     "plan": [
-      "plan-daily-goals",
       "plan-goal-forecast",
       "plan-phases",
       "plan-quality",

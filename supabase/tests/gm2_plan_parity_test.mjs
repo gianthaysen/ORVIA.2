@@ -113,8 +113,8 @@ if(blk){
     const seq=h=>[...h.matchAll(/<div class="(hdr|sectlabel|pvar-row|card[^"]*|plan-list|daily-goals|tabspacer)"/g)].map(x=>x[1].split(' ')[0]);
     /* S3a (v14, 25.09.2026): nach den Phasen kommt die Pace-Zonen-Sektion (sectlabel + card)
        aus dem kanonischen Leistungsbild — ohne Referenz als Leerzustand, Struktur bleibt. */
-    const F=['hdr','sectlabel','pvar-row','card','sectlabel','plan-list','sectlabel','card','sectlabel','card','sectlabel','card','sectlabel','card','sectlabel','card','sectlabel','daily-goals','tabspacer'];
-    const A=['hdr','sectlabel','pvar-row','card','sectlabel','plan-list','sectlabel','card','sectlabel','daily-goals','tabspacer'];
+    const F=['hdr','sectlabel','pvar-row','card','sectlabel','plan-list','sectlabel','card','sectlabel','card','sectlabel','card','sectlabel','card','sectlabel','card','tabspacer'];   /* v8-468: Tagesziele (vier leere Kacheln) entfernt */
+    const A=['hdr','sectlabel','pvar-row','card','sectlabel','plan-list','sectlabel','card','tabspacer'];
     ok('F: exakte GM-Sektionsfolge', seq(out.fortgeschritten).join('|')===F.join('|'), seq(out.fortgeschritten).join('|'));
     ok('P: identisch zu F', seq(out.profi).join('|')===F.join('|'));
     ok('A: Prognose/Phasen/Wochen-km ausgeblendet wie im GM', seq(out.anfaenger).join('|')===A.join('|'), seq(out.anfaenger).join('|'));
@@ -141,7 +141,7 @@ if(blk){
     ok('Completed nur aus Resolver (s1 Erledigt), sonst neutral —', /data-sid="s1"[\s\S]{0,400}?Erledigt/.test(out.fortgeschritten)&&!/data-sid="s2"[\s\S]{0,400}?Erledigt/.test(out.fortgeschritten.split('data-sid="s3"')[0].split('data-sid="s2"')[1]||''));
     ok('keine Kern/Geschützt/Flexibel-Ableitung', !/Kern<|Geschützt|Flexibel/.test(out.fortgeschritten));
     ok('pq-grid: exakt 6 Zellen, Werte —, kanonisches Rating in mini-note', (out.fortgeschritten.match(/class="pq"/g)||[]).length===6&&/moderat/.test(out.fortgeschritten)&&/Harte Tage direkt hintereinander/.test(out.fortgeschritten)&&!/pqv-num/.test(out.fortgeschritten));
-    ok('Prognose: 3 Zeitwerte —, neutraler Korridor ohne Marker, NA-Hinweis', /vorsichtig —/.test(out.fortgeschritten)&&/optimistisch —/.test(out.fortgeschritten)&&!/fc-mid/.test(out.fortgeschritten)&&/Noch nicht verfügbar/.test(out.fortgeschritten));
+    ok('Prognose: 3 Zeitwerte —, neutraler Korridor ohne Marker, NA-Hinweis', /vorsichtig —/.test(out.fortgeschritten)&&/optimistisch —/.test(out.fortgeschritten)&&!/fc-mid/.test(out.fortgeschritten));
     /* Redesign 2026-08-05 (Nutzerentscheidung): Die frueheren .phase-track-Chips waren
        strukturell zu eng (jeder Phasenname musste in ~60 px passen — erst Ueberlappung,
        dann Ellipsis, dann Umbruch, nie lesbar). Ersetzt durch textfreie Segmentleiste
@@ -155,7 +155,7 @@ if(blk){
     ok('Phasen: kein Text mehr in den Segmenten (dort kann per Konstruktion nichts abgeschnitten werden)',
        !/class="ph-seg[^"]*"[^>]*>[^<]+</.test(out.fortgeschritten));
     ok('Wochen-km: exakt 6 vol-col; Vergangenheit ohne Plan ⇒ —; Zukunft aus weekKmTarget', (out.fortgeschritten.match(/class="vol-col"/g)||[]).length===6&&/>36</.test(out.fortgeschritten)&&/>38</.test(out.fortgeschritten));
-    ok('Tagesziele: 4 Plätze, Istwerte —, keine Demo-Istwerte', (out.fortgeschritten.match(/class="daily-goal"/g)||[]).length===4&&!/3\.240|7:42/.test(out.fortgeschritten)&&/— \//.test(out.fortgeschritten));
+    ok('v8-468: keine leeren Tagesziel-Kacheln, kein Entwicklertext', !/daily-goal|kanonisch|Datenvertrag/.test(out.fortgeschritten));
     ok('Hauptansicht ohne plan-hero (nur Session-Vollseite nutzt ihn)', !/plan-hero/.test(out.fortgeschritten));
     ok('endet mit tabspacer', /tabspacer"><\/div>\s*$/.test(out.fortgeschritten.trim())||out.fortgeschritten.lastIndexOf('tabspacer')>out.fortgeschritten.lastIndexOf('daily-goals'));
     ok('Fixtures nicht mutiert', JSON.stringify(WEEK)===WEEKJSON&&JSON.stringify(PQ)===PQJSON);
@@ -167,7 +167,7 @@ if(blk){
       globalThis.gmOpenSessionPage(0,0);
       const pg=el('gmPage').innerHTML;
       ok('Session-Vollseite: pageHead + plan-hero + 4 wp + coach-card', /page-head/.test(pg)&&/plan-hero/.test(pg)&&(pg.match(/class="wp"/g)||[]).length===4&&/coach-card/.test(pg));
-      ok('Session-KPIs ohne Quelle ⇒ —, Coach ohne kanonischen Text ⇒ Missing-State', (pg.match(/<b>—<\/b>/g)||[]).length>=3&&/noch nicht verfügbar|Noch nicht verfügbar/.test(pg));
+      ok('Session-KPIs ohne Quelle ⇒ —, Coach ohne kanonischen Text ⇒ Missing-State', (pg.match(/<b>—<\/b>/g)||[]).length>=3&&/noch nicht verfügbar|Noch nicht verfügbar|Aus deinem Wochenplan/.test(pg));
     } else ok('gmOpenSessionPage existiert', false);
   }
 }

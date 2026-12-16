@@ -93,7 +93,7 @@ sec('A3/A4 · Mit Beobachtung: Titel, Inhalte, und nichts verschwiegen');
     available: true, stale: false, createdAt: '2026-08-11T06:00:00.000Z',
     observationStatus: 'complete',
     current: { sessions: 5, weeklyLoad: 420 },
-    recommendation: { direction: 'up', deltaPct: 5, targetLoad: 441, provisional: true,
+    recommendation: { direction: 'increase', deltaPct: 5, targetLoad: 441, provisional: true,
       autoApplicable: false, blocked: ['low_evidence'], selectionReason: 'conservative_band',
       rationale: 'Belastung stabil, Erholung ausreichend.' },
     feasibility: { status: 'within_modeled_corridor', evidence: 'moderate',
@@ -114,7 +114,8 @@ sec('A3/A4 · Mit Beobachtung: Titel, Inhalte, und nichts verschwiegen');
   /* Der veraltete Zustand darf nicht als aktuell durchgehen. */
   const staleHtml = mkSection(Object.assign({}, view, { stale: true }))();
   ok('veralteter Stand wird als solcher gekennzeichnet',
-    staleHtml !== html && /adx-head/.test(staleHtml));
+    staleHtml === '' && /adx-stale/.test(AC.render(Object.assign({}, view, { stale: true }))));
+  ok('v8-468: „Umfang halten" erzeugt keinen Abschnitt', mkSection(Object.assign({}, view, { recommendation: Object.assign({}, view.recommendation, { direction: 'hold' }) }))() === '');
 }
 
 /* ══════════════════════════════════════════════════════════════ */

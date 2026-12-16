@@ -16,8 +16,8 @@
     "contentHash": "dc0898f4"
   },
   "zones": {
-    "version": "performance-zones@3",
-    "contentHash": "cf58514b"
+    "version": "performance-zones@4",
+    "contentHash": "cd9ae1f8"
   },
   "flags": {
     "version": "feature-flags@6",
