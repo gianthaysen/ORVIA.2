@@ -60,8 +60,8 @@ const h = await base({ plan: PL, runs: weeks(15).concat([[D(2), 5, 170, '07:00',
 const PT = PL.map(d => d.slice()); PT[2] = [{ id: 'w1', t: 'Laufen', l: 'Tempo', d: 'tempo' }]; const h2 = await base({ plan: PT, link: true, runs: weeks(15).concat([[D(2), 5, 170, '07:00', z(5, 14)]]) }); ok('H2 zugeordnet: zaehlt einmal, Samstag gesperrt', h2.by.s1.kind === 'easy' && !h2.by.w1, JSON.stringify(h2.by));
 /* 4 · Beschwerden */
 const old = await base({ runs: weeks(15), db: [['2026-10-01', { morning: { knee: 4 } }], ['2026-10-03', { morning: { knee: 5 } }]] }); ok('B1 Sperre faellt nicht durch Zeitablauf', old.g.lock && old.g.lock.region === 'knee' && Object.values(old.by).every(x => x.kind === 'easy'), JSON.stringify(old.g.lock));
-const one = await base({ runs: weeks(15), db: [['2026-10-01', { morning: { knee: 4 } }], ['2026-10-03', { morning: { knee: 5 } }], ['2026-12-10', { morning: { knee: 0 } }]] }); ok('B2 eine gute Rueckmeldung reicht nicht', !!one.g.lock);
-const two = await base({ runs: weeks(15), db: [['2026-10-01', { morning: { knee: 4 } }], ['2026-10-03', { morning: { knee: 5 } }], ['2026-12-10', { morning: { knee: 0 } }], ['2026-12-11', { morning: { knee: 1 } }]] }); ok('B3 zwei gute Rueckmeldungen heben sie auf', !two.g.lock);
+const one = await base({ runs: weeks(15), db: [['2026-10-01', { morning: { knee: 4 } }], ['2026-10-03', { morning: { knee: 5 } }], ['2026-12-10', { morning: { knee: 0 }, painAsk: { knee: 1 } }]] }); ok('B2 eine gute Rueckmeldung reicht nicht', !!one.g.lock);
+const two = await base({ runs: weeks(15), db: [['2026-10-01', { morning: { knee: 4 } }], ['2026-10-03', { morning: { knee: 5 } }], ['2026-12-10', { morning: { knee: 0 }, painAsk: { knee: 1 } }], ['2026-12-11', { morning: { knee: 1 } }]] }); ok('B3 zwei gute Rueckmeldungen heben sie auf', !two.g.lock);
 /* 5 · Regeneration nach Uhrzeit */
 await open('2026-12-15');
 const big = [1, 2, 3, 4].flatMap(w => [0, 1, 3, 5].map(d => [D(-7 * w + d), 7, 128, '07:00', z(7, w === 2 && d === 5 ? 12 : 0)]));

@@ -546,14 +546,21 @@
   function runIntensity(r, ctx) {
     var x = r || {}, c = ctx || {}, min = x.durSec > 0 ? x.durSec / 60 : 0; if (!min) return null;
     var out = { min: min, knownMin: 0, hardMin: 0, basis: 'none', quality: 'none', est: null };
-    var lim = c.lthr > 100 ? c.lthr * EASY_LTHR : (c.hrMax > 100 ? c.hrMax * EASY_HRMAX : null);
-    var put = function (k, h, b, q) { out.knownMin = Math.min(min, k); out.hardMin = Math.min(out.knownMin, h); out.basis = b; out.quality = q; return out; };
+    /* v8-472: eine Schwelle ausserhalb 75–98 % der HFmax ist ein Messfehler, keine Eigenschaft. */
+    var lt = c.lthr > 100 && (!(c.hrMax > 100) || (c.lthr >= c.hrMax * 0.75 && c.lthr <= c.hrMax * 0.98)), top = c.hrMax > 100 ? c.hrMax * 1.06 : 225;
+    var lim = lt ? c.lthr * EASY_LTHR : (c.hrMax > 100 ? c.hrMax * EASY_HRMAX : null);
+    var put = function (k, h, b, q) {
+      out.knownMin = Math.min(min, k); out.hardMin = Math.min(out.knownMin, h); out.basis = b; out.quality = q;
+      /* Puls sagt locker, der Laeufer 8/10 oder mehr: Widerspruch. Der Lauf gilt als hart, sein Lockeranteil als unbekannt. */
+      if (x.rpe >= 8 && b.indexOf('hr_') === 0 && out.hardMin < 10) { out.conflict = true; out.quality = 'conflict'; out.knownMin = 0; out.hardMin = 0; }
+      return out;
+    };
     if (x.avgHr > 40 && lim) { var p = (x.avgHr / lim - 0.9) / 0.2; out.est = Math.round(Math.max(0, Math.min(1, p)) * 100) / 100; }
     if (x.dist && lim) {
-      var n = 0, h = 0; Object.keys(x.dist).forEach(function (b) { var v = +b + 1, s = +x.dist[b] || 0; n += s; if (v > lim) h += s; });
-      if (n >= x.durSec * HR_MIN_COVERAGE) return put(n / 60, h / 60, c.lthr > 100 ? 'hr_stream_lthr' : 'hr_stream_hrmax', c.lthr > 100 ? 'high' : 'medium');
+      var n = 0, h = 0; Object.keys(x.dist).forEach(function (b) { var v = +b + 1, s = +x.dist[b] || 0; if (v > top) return; n += s; if (v > lim) h += s; });
+      if (n >= x.durSec * HR_MIN_COVERAGE) return put(n / 60, h / 60, lt ? 'hr_stream_lthr' : 'hr_stream_hrmax', lt ? 'high' : 'medium');
     }
-    if (x.zones) { var sum = x.zones.reduce(function (a, b) { return a + b; }, 0); if (sum >= x.durSec * HR_MIN_COVERAGE) return put(sum / 60, (x.zones[3] + x.zones[4]) / 60, 'hr_zones', 'medium'); }
+    if (x.zones) { var sum = x.zones.reduce(function (a, b) { return a + b; }, 0); if (sum >= x.durSec * HR_MIN_COVERAGE) { var f = sum > x.durSec * 1.05 ? x.durSec / sum : 1; return put(sum * f / 60, (x.zones[3] + x.zones[4]) * f / 60, 'hr_zones', 'medium'); } }   /* doppelt gelieferte Zonen auf die Dauer zurueckrechnen */
     if (x.rpe > 0 && x.rpe <= 3) return put(min, 0, 'rpe', 'medium');
     if (x.rpe >= 8 || (x.rpe >= 6 && x.hardPlanned)) return put(min, min * 0.4, x.hardPlanned ? 'structure' : 'rpe', 'medium');
     if (out.est != null) { out.basis = 'hr_average'; out.quality = 'low'; }

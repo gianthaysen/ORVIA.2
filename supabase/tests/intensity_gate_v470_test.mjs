@@ -47,4 +47,9 @@ ok('J1 ueber 10 %: nur nach Pruefung', lr().ok && lr().capKm === 11 && lr({}, { 
 ok('J2 kleine Strecke: hoechstens +1 km', lr({ longest30: 4 }).capKm === 5 && lr({ longest30: 4 }).over10 === true);
 ok('K1 kaputte Eingaben werfen nicht und geben nichts frei', G.decide({ today: T }).maxHard === 0 && G.decide({ today: T, weeksKm: [null], runs: [null], done: [null], pain: [null, {}] }).maxHard === 0);
 const inp = { pain: knee([-3, 1]), done: easyRuns }; const before = JSON.stringify(inp); dec(inp); ok('K2 Eingaben bleiben unveraendert, Ergebnis wiederholbar', JSON.stringify(inp) === before && JSON.stringify(dec(inp)) === JSON.stringify(dec(inp)));
+/* v8-472 · Einstufung je Lauf */
+R(A + 'js/activity-normalize.js'); R(A + 'js/activity-config.js'); const RI = globalThis.ORVIA.activityConfig.runIntensity, zn = h => [0, 2400 - h * 60, 0, h * 60, 0], x = (r, c) => RI(Object.assign({ durSec: 2400 }, r), Object.assign({ hrMax: 194 }, c));
+ok('W1 Puls locker, Anstrengung 8: Widerspruch, Lockeranteil unbekannt', x({ zones: zn(0), rpe: 8 }).conflict === true && x({ zones: zn(0), rpe: 8 }).knownMin === 0); ok('W2 Puls locker, Anstrengung 4: locker gemessen', x({ zones: zn(0), rpe: 4 }).knownMin === 40 && !x({ zones: zn(0), rpe: 4 }).conflict);
+ok('W3 Puls hart, Anstrengung 2: bleibt hart', x({ zones: zn(20), rpe: 2 }).hardMin === 20); ok('W4 Durchschnittspuls allein misst nie', [100, 155, 156, 190].every(h => x({ avgHr: h }).knownMin === 0)); ok('W5 unplausible Schwelle faellt auf HFmax zurueck', x({ dist: { 134: 2400 } }, { lthr: 110 }).basis === 'hr_stream_hrmax' && x({ dist: { 134: 2400 } }, { lthr: 175 }).basis === 'hr_stream_lthr');
+ok('W6 ohne alles: unbekannt, nicht locker', x({}).knownMin === 0 && x({}).quality === 'none' && RI({}, {}) === null);
 console.log('\nErgebnis: ' + pass + ' bestanden, ' + fail + ' fehlgeschlagen'); process.exit(fail ? 1 : 0);

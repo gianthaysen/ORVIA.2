@@ -24,8 +24,8 @@
    ============================================================ */
 (function (root) {
   root.ORVIA = root.ORVIA || {};
-  var O = root.ORVIA, VERSION = 'intensity-gate@2';
-  var LOWER = { knee: 1, hip: 1, shin: 1, ankle: 1, foot: 1 };
+  var O = root.ORVIA, VERSION = 'intensity-gate@3';
+  var LOWER = { knee: 1, hip: 1, shin: 1, ankle: 1, foot: 1, thigh: 1, lower_leg: 1 };   /* v8-472: Oberschenkel (ITBS) und Unterschenkel fehlten */
   var KM_NONE = 10, KM_ONE = 20, EASY_MIN = 0.8, CLEAR_DAYS = 7, CLEAR_CHECKS = 2;
   var HARD = { interval: 1, tempo: 1 };
 
@@ -66,7 +66,7 @@
       }
       if (ds.some(function (d) { return (v(d) >= 3 && t - d <= 3) || (v(d) >= 5 && t - d <= 7); })) out.recent = out.recent || { region: r };
     });
-    (input.constraints || []).forEach(function (c) { if (c && LOWER[c.region]) { out.anyIn28 = true; if (!out.lock) out.lock = { region: c.region, kind: 'active' }; } });
+    (input.constraints || []).forEach(function (c) { if (c && (LOWER[c.region] || c.force)) { out.anyIn28 = true; if (!out.lock) out.lock = { region: c.region, label: c.label || null, kind: 'active' }; } });
     return out;
   }
 
@@ -77,9 +77,12 @@
     var told = {}; (input.reactions || []).forEach(function (r) { if (r && _n(r.v) != null) told[day(r.date)] = r.v; });   /* date = Tag der Meldung */
     (input.done || []).forEach(function (r) {
       if (!r || !r.date) return; var d = day(r.date); if (d >= t || t - d > 14) return;
-      var next = pain[d + 1] || null, worst = null, rise = 0;
-      if (next) Object.keys(next).forEach(function (k) { worst = Math.max(worst || 0, next[k]); rise = Math.max(rise, next[k] - ((pain[d] && pain[d][k]) || 0)); });
-      if (told[d + 1] != null) worst = Math.max(worst || 0, told[d + 1]);
+      var worst = null, rise = 0;
+      [d + 1, d + 2].forEach(function (q) {   /* v8-472: bis 48 h — Reizungen melden sich oft erst am zweiten Tag */
+        if (q > t) return; var next = pain[q];
+        if (next) Object.keys(next).forEach(function (k) { worst = Math.max(worst || 0, next[k]); rise = Math.max(rise, next[k] - ((pain[d] && pain[d][k]) || 0)); });
+        if (told[q] != null) worst = Math.max(worst || 0, told[q]);
+      });
       var bad = worst != null && (worst >= 3 || rise >= 2);
       res.byRun[r.date] = worst == null ? null : bad ? 'bad' : 'ok';
       if (bad && t - d <= 8) res.bad = r.date;
@@ -138,15 +141,18 @@
     if (C.lock) out.why = 'pain_lock';
     else if (C.recent) out.why = 'pain_recent';
     else if (R.bad) out.why = 'reaction';
+    else if (i.illness && i.illness.active) out.why = 'illness';
+    else if (i.loadSpike) out.why = 'load';   /* Lastsprung ueber ALLE Sportarten (Calc.loadWindow, Schwelle der Tagesentscheidung) */
     else if (cap < KM_NONE) out.why = 'below_10';
     else if (!stable) out.why = 'not_stable';
     else {
       out.maxHard = 1;
       if (cap >= KM_ONE) { out.second = _second(i, { weeks: weeks, C: C, R: R, E: E, done: done, reentry: reentry, t: t }); if (!out.second.length) out.maxHard = 2; }
     }
-    var others = (i.others || []).filter(function (o) { return o && o.date; }).map(function (o) { return { d: day(o.date), type: o.type, done: !!o.done, endH: o.endH }; });
+    var others = (i.others || []).filter(function (o) { return o && o.date; }).map(function (o) { return { d: day(o.date), type: o.type, done: !!o.done, endH: o.endH, maybe: !!o.maybe }; });
+    var illUntil = i.illness && i.illness.until ? day(i.illness.until) : null;
     var wk = open.length ? (function () { var d = day(open[0].date), m = d - ((d + 3) % 7); return [m, m + 6]; })() : [t, t];   /* 1970-01-01 war Donnerstag */
-    var seen = {}, total = others.filter(function (o) { var k = o.d + o.type; if (o.d < wk[0] || o.d > wk[1] || seen[k]) return false; return (seen[k] = true); }).length;   /* geplant UND absolviert = eine */
+    var seen = {}, total = others.filter(function (o) { var k = o.d + o.type; if (o.maybe || o.d < wk[0] || o.d > wk[1] || seen[k]) return false; return (seen[k] = true); }).length;   /* geplant UND absolviert = eine */
     /* v8-471: Stunden statt Kalendertage. Fehlt die Uhrzeit, gilt fuer Absolviertes der spaeteste Zeitpunkt (Mitternacht). */
     var endOf = function (o, d) { return _n(o.endH) != null ? d * 24 + o.endH : (d + 1) * 24; }, hard0 = _n(i.startHour) != null ? i.startHour : 6, startOf = function (d) { return d * 24 + hard0; };
     var hardDone = done.filter(function (r) { return r.hard || r.race || r.maybe; }).map(function (r) { return { d: day(r.date), race: !!r.race, sure: !!(r.hard || r.race), end: endOf(r, day(r.date)) }; });
@@ -172,6 +178,8 @@
     var kind1 = chooseKind({ cautious: cautious, anyPain: C.anyIn28, raceKm: i.raceKm, weeksToRace: i.weeksToRace });
     var give = function (r, moved) {
       if (left <= 0) return note || 'max';
+      if (r.fixed) return 'illness';                                            /* von Krankheit/Verletzung gelockert: nie wieder verschaerfen */
+      if (illUntil != null && day(r.date) <= illUntil) return 'illness';
       var f = fits(day(r.date)); if (f) return f;
       var k = taken.length ? (taken[0].kind === 'tempo' && !cautious && !C.anyIn28 ? 'interval' : 'tempo') : kind1;
       var hm = (r.hardMin && r.hardMin[k]) || 0;
@@ -209,7 +217,7 @@
      ABSOLVIERTEM (auch Ungeplantem). unitsOf = activity-config.dailyLoadUnits (ein Abgleich fuer Uhr und Handeintrag). */
   function collect(input) {
     var i = input || {}, t = day(i.today), db = i.db || {}, acts = i.byDay || {}, iso = function (d) { return new Date(d * 864e5 + 432e5).toISOString().slice(0, 10); };
-    var ti = (t + 3) % 7, H = { done: [], others: [], pain: [], reactions: [], constraints: [], weeksKm: [], runDays: [], longest30: 0, paceMin: null };
+    var ti = (t + 3) % 7, H = { done: [], others: [], pain: [], reactions: [], constraints: [], weeksKm: [], weeksN: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], nowKm: 0, runDays: [], longest30: 0, paceMin: null };
     var starts = [], hourOf = i.hourOf || function () { return null; };
     /* Ende in Stunden ab 0 Uhr des Starttags (ueber Mitternacht > 24), null ohne Uhrzeit. */
     var clock = function (u) { var h = u && u.startedAt ? hourOf(u.startedAt) : null; return h == null ? null : { start: h, end: h + (u.durationSeconds > 0 ? u.durationSeconds / 3600 : (u.minutes || 60) / 60) }; };
@@ -221,22 +229,37 @@
       us.forEach(function (u) {
         if (u.sportId === 'running') {
           if (!(u.distKm > 0) && !(u.minutes > 0)) return;
-          km += u.distKm || 0;
+          /* v8-472: zaehlt nicht fuer Grenzen — derselbe Lauf aus zweiter Quelle und Unmoegliches (schneller als 2:30/km: meist eine Radfahrt). */
+          if (u.kind === 'legacy_session' && u.ambiguity === 'possible_duplicate') return;
+          if (u.distKm >= 1 && u.minutes > 0 && u.minutes / u.distKm < 2.5) { H.implausible = (H.implausible || 0) + 1; return; }
+          km += u.distKm > 0 ? u.distKm : 0;
           if (n > 30) return;
           var q = u.runIntensity || {}, c = clock(u); if (c) starts.push(c.start);
           H.done.push({ date: d, km: u.distKm || 0, minutes: u.minutes || 0, knownMin: q.knownMin || 0, hardMin: q.hardMin || 0, basis: q.basis || null, race: race, endH: c ? c.end : null,
-            hard: race || (q.knownMin > 0 && q.hardMin >= 10), maybe: !race && !(q.knownMin > 0) && ((q.est != null && q.est >= 0.5) || u.rpe >= 7) });
+            /* ab 10 harten Minuten — oder ab 5, wenn sie mindestens ein Viertel des Laufs sind: ein kurzer Tempolauf (3 km)
+               hat nur rund 7 harte Minuten und fiel sonst aus der Wochenzaehlung (v8-472) */
+            hard: race || (q.knownMin > 0 && (q.hardMin >= 10 || (q.hardMin >= 5 && q.hardMin >= q.knownMin * 0.25))) || u.rpe >= 8, conflict: !!q.conflict, maybe: !race && (u.rpe >= 7 || (!(q.knownMin > 0) && q.est != null && q.est >= 0.5)) });
           if (u.distKm > H.longest30) H.longest30 = u.distKm;
           if (u.distKm > 0 && u.minutes > 0) { pk += u.distKm; pm += u.minutes; }
         } else if (n <= 9 && (u.sportId === 'cycling' || u.sportId === 'swimming') && u.intensityHard) { var co = clock(u); H.others.push({ date: d, type: u.sportId === 'cycling' ? 'bike' : 'swim', done: true, endH: co ? co.end : null }); }
       });
       if (km > 0) H.runDays.push(d);
+      if (n <= ti) H.nowKm += km;
+      if (km > 0 && n > ti) { var wn = Math.floor((n - ti - 1) / 7); if (wn < 12) H.weeksN[wn]++; }
       if (n > ti) { var wi = Math.floor((n - ti - 1) / 7); if (wi < 12) wk[wi] += km; }
       if (n <= 9) {
-        var g = ses && ses.Gym, legs = false;
-        try { legs = !!(g && ((i.heavyLegs && i.heavyLegs(g)) || (Array.isArray(g.sub) && g.sub.indexOf('Ganzkörper') >= 0 && (g.rpe || 0) >= 7))); } catch (x2) { }
-        if (!legs) legs = (acts[d] || []).some(function (a) { return a && a.sportId === 'gym' && /bein|leg ?day|squat|unterk|kniebeuge/i.test(String(a.title || (a.summary && a.summary.name) || '')); });
-        if (legs) { var gl = (acts[d] || []).filter(function (a) { return a && a.sportId === 'gym'; }).map(clock).filter(Boolean).map(function (x3) { return x3.end; }); H.others.push({ date: d, type: 'legs', done: true, endH: gl.length ? Math.max.apply(null, gl) : null }); }
+        /* Beine: aus Fokus, protokollierten Uebungen oder Titel. Anstrengend (RPE ab 7) ohne jede Angabe ⇒ vorsichtshalber ja (maybe). */
+        var g = ses && ses.Gym, legs = false, known = false, LEG = /bein|leg ?(day|press|ext|curl)|squat|unterk|kniebeuge|ausfallschritt|lunge|kreuzheben|deadlift|hip ?thrust|waden|calf/i;
+        var sub = g && Array.isArray(g.sub) ? g.sub : (g && g.sub ? [g.sub] : []), ga = (acts[d] || []).filter(function (a) { return a && a.sportId === 'gym'; });
+        if (sub.length) known = true;
+        try { legs = !!(g && ((i.heavyLegs && i.heavyLegs(g)) || (sub.indexOf('Ganzkörper') >= 0 && (g.rpe || 0) >= 7))); } catch (x2) { }
+        ga.forEach(function (a) {
+          var sn = Array.isArray(a.workoutSnapshot) ? a.workoutSnapshot : [];
+          if (sn.length) { known = true; var sets = 0; sn.forEach(function (x4) { if (x4 && LEG.test(String(x4.exerciseNameSnapshot || ''))) sets += (x4.sets || []).length; }); if (sets >= 6) legs = true; }
+          else { var ti2 = String(a.title || (a.summary && a.summary.name) || ''); if (LEG.test(ti2)) { known = true; legs = true; } else if (/ober|push|pull|brust|rücken|arme|core/i.test(ti2)) known = true; }
+        });
+        var maybeLegs = !legs && !known && us.some(function (u) { return u.sportId === 'gym' && u.rpe >= 7; });
+        if (legs || maybeLegs) { var gl = (acts[d] || []).filter(function (a) { return a && a.sportId === 'gym'; }).map(clock).filter(Boolean).map(function (x3) { return x3.end; }); H.others.push({ date: d, type: 'legs', done: true, maybe: maybeLegs, endH: gl.length ? Math.max.apply(null, gl) : null }); }
       }
       if (e && n <= 30 && e.runReaction && e.runReaction.v != null) H.reactions.push({ date: d, v: +e.runReaction.v });
     }
@@ -244,9 +267,14 @@
     Object.keys(db).forEach(function (d) {
       var e = /^\d{4}-\d\d-\d\d$/.test(d) && day(d) <= t && db[d] && typeof db[d] === 'object' ? db[d] : null;
       if (e) {
-        var kn = e.morning && e.morning.knee != null ? +e.morning.knee : (e.issues && e.issues.knee != null ? +e.issues.knee : null);
-        if (kn != null) H.pain.push({ date: d, region: 'knee', v: kn });
-        ['hip', 'shin', 'ankle', 'foot'].forEach(function (r) { if (e.issues && e.issues[r] != null) H.pain.push({ date: d, region: r, v: +e.issues[r] }); });
+        /* Je Region der HOECHSTE gemeldete Wert des Tages. Eine 0 zaehlt nur, wenn sie bewusst gegeben wurde —
+           ein unberuehrter Regler ist keine Beschwerdefreiheit. */
+        var ask = (e.painAsk && typeof e.painAsk === 'object') ? e.painAsk : {}, mo = (e.morning && typeof e.morning === 'object') ? e.morning : {}, is = (e.issues && typeof e.issues === 'object') ? e.issues : {};
+        ['knee', 'hip', 'shin', 'ankle', 'foot'].forEach(function (r) {
+          var vs = []; if (is[r] != null) vs.push(+is[r]); if (r === 'knee' && mo.knee != null) vs.push(+mo.knee);
+          vs = vs.filter(function (v) { return isFinite(v) && (v > 0 || ask[r] || (r === 'knee' && mo.kneeSet)); });
+          if (vs.length) H.pain.push({ date: d, region: r, v: Math.max.apply(null, vs) });
+        });
       }
     });
     /* Schmerz aus der Rueckmeldung zu einem Lauf zaehlt wie eine schlechte Reaktion am Folgetag. */

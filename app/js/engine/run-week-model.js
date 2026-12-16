@@ -28,7 +28,7 @@
 (function (root) {
   root.ORVIA = root.ORVIA || {};
   var O = root.ORVIA;
-  var VERSION = 'run-week-model@4';
+  var VERSION = 'run-week-model@5';
   var LEVELS = ['beginner', 'intermediate', 'advanced', 'competitive'];
   var PEAK = {
     5:       { beginner: 25, intermediate: 35, advanced: 45, competitive: 60 },
@@ -82,6 +82,10 @@
       v = Math.max(base, ramp(steps(ahead))) * DELOAD; out.phase = 'deload';
     } else {
       v = ramp(steps(ahead)); out.phase = cls ? 'build' : 'hold';
+      /* v8-472: 8 % von 7 km sind 560 m und verschwinden in der Rundung — wer den Plan befolgte, blieb wochenlang bei 7 km.
+         Unter 20 km steigt die Woche deshalb um mindestens 1 km gegenueber der staerkeren der letzten zwei (Obergrenze +3 bleibt). */
+      var l2 = Math.max(hist[0] || 0, hist[1] || 0);
+      if (cls && l2 > 0 && l2 < DELOAD_FROM) v = Math.max(v, Math.min(l2 + 1 + ahead, DELOAD_FROM, peak));
     }
     out.km = Math.round(v);
     return out;
@@ -101,7 +105,8 @@
       L = Math.max(_half(L), minRun);
     }
     var sumW = rest.reduce(function (a, r) { return a + (WEIGHT[r.kind] || 1); }, 0), used = L;
-    var maxOther = _half(long ? Math.max(minRun, L * SECOND_MAX) : cap);
+    /* Zwei Laeufe: der zweite darf so lang sein wie der erste. Mit 75 % blieb die Woche unter ihrem Ziel und der Aufbau stehen (v8-472). */
+    var maxOther = _half(long ? Math.max(minRun, rest.length === 1 && W < DELOAD_FROM ? L : L * SECOND_MAX) : cap);
     /* erst die Einheiten mit hoeherem Anteil; was eine Obergrenze abschneidet, geht an die uebrigen */
     rest.slice().sort(function (a, b) { return (WEIGHT[b.kind] || 1) - (WEIGHT[a.kind] || 1); }).forEach(function (r) {
       var g = WEIGHT[r.kind] || 1, km = _half(Math.max(0, W - used) * g / sumW);
@@ -134,7 +139,7 @@
   }
   function distribute(input) {
     var i = input || {}, T = _floorHalf(Math.max(0, _num(i.maxKm) || 0)), all = (i.runs || []).filter(Boolean), runs = order(all.filter(function (r) { return r.kind !== 'race'; }));
-    var k = Math.min(runs.length, Math.floor(T / MIN_RUN)); if (!k && T >= 2 && runs.length) k = 1;
+    var k = Math.min(runs.length, Math.floor(T / (_num(i.minRun) || MIN_RUN)));   /* minRun 2: Rest einer laufenden Woche — kuerzer statt gestrichen */ if (!k && T >= 2 && runs.length) k = 1;
     if (_num(i.maxRuns) != null) k = Math.min(k, Math.max(0, i.maxRuns));
     var keep = runs.slice(0, k), out = { weekKm: 0, longKm: null, byId: {}, drop: runs.slice(k).map(function (r) { return r.id; }) };
     if (!k) return out;

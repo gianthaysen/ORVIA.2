@@ -3281,6 +3281,8 @@
     'ui.ig_lock': '{r}: noch {n} gute Rückmeldungen und {d} Tage ohne Schmerz',
     'ui.ig_lock_active': '{r} ist als aktive Beschwerde eingetragen',
     'ui.ig_umfang': 'Tragfähiger Umfang',
+    'ui.ig_illness': 'Rückkehr nach Krankheit oder Verletzung',
+    'ui.ig_load': 'deine Gesamtbelastung ist gerade sprunghaft gestiegen',
     'ui.ig_volume': 'der Umfang reicht dafür noch nicht',
     'ui.ig_unklar': 'zu wenig Messdaten',
     'ui.ig_basis': 'Grundlage: {p} % der Laufzeit gemessen, {b}.',

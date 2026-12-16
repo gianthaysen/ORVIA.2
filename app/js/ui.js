@@ -589,21 +589,23 @@ var _absenceBusy=false;
 function _absenceReplannerOn(){
   try{return !!(window.ORVIA&&ORVIA.featureFlags&&ORVIA.featureFlags.isEnabled('absence_replanner')&&ORVIA.absenceReplanner&&typeof ORVIA.absenceReplanner.replan==='function');}catch(_){return false;}
 }
+var _volBusy=false;
 function applyAbsenceToPlan(plan){
   if(_absenceBusy)return plan;
   var p=_absenceAdjustedPlan(plan);
+  if(_volBusy)return p;   /* runWeek fragt nach dem Plan VOR der Umfangssteuerung */
   return (typeof applyRunVolumeToPlan==='function')?applyRunVolumeToPlan(p,0):p;
 }
 /* v8-469/470: Umfang (run-week-model.fit) und Intensitaet (intensity-gate) auf den GELESENEN Plan anwenden —
    gleiche id, der gespeicherte Plan bleibt. Was HEUTE galt, wird gemerkt: vergangene und erledigte Tage
    zeigen weiter die Fassung, die der Nutzer gesehen hat, statt auf den Rohplan zurueckzufallen. */
 var PLAN_DAY_KEY='orvia_plan_day_v1';
-function _planDayLog(){try{var a=JSON.parse(localStorage.getItem(PLAN_DAY_KEY)||'null');var u=(window.ORVIA&&ORVIA.user&&ORVIA.user.id)||'';return (a&&a.u===u&&a.d)?a:{u:u,d:{}};}catch(_){return {u:'',d:{}};}}
+function _planDayLog(){var u='';try{u=(window.ORVIA&&ORVIA.user&&ORVIA.user.id)||'';var a=JSON.parse(localStorage.getItem(PLAN_DAY_KEY+'_'+u)||'null');return (a&&a.d)?{u:u,d:a.d}:{u:u,d:{}};}catch(_){return {u:u,d:{}};}   /* je Konto: der Start vor der Anmeldung ueberschrieb sonst das Gedaechtnis */}
 function _planDayPut(log,occ,patch){
   if(JSON.stringify(log.d[occ]||null)===JSON.stringify(patch||null))return;
   if(patch)log.d[occ]=patch;else delete log.d[occ];
   var min=dkey(-70);Object.keys(log.d).forEach(function(k){if(k.slice(3,13)<min)delete log.d[k];});
-  try{localStorage.setItem(PLAN_DAY_KEY,JSON.stringify(log));}catch(_){ }
+  try{localStorage.setItem(PLAN_DAY_KEY+'_'+log.u,JSON.stringify(log));}catch(_){ }
 }
 var _INT_UNIT={easy:{l:'Z2 Dauerlauf',d:'ez',kind:'easy'},tempo:{l:'Tempo',d:'tempo',kind:'tempo'},interval:{l:'Intervalle',d:'iv',kind:'interval'}};
 function applyRunVolumeToPlan(plan,off){
@@ -620,7 +622,7 @@ function applyRunVolumeToPlan(plan,off){
       if(drop.indexOf(it.id)>=0)p=Object.assign({},bike?{t:'Rad',l:'Easy Z2',d:'40 min',kind:'bike'}:{t:'Mobilität',l:'Mobility',d:'20 min',kind:'mob'},{volumeAdjusted:true,insteadOf:it.l});
       else if(v&&v.why)p=Object.assign({},_INT_UNIT[v.kind],{intensityAdjusted:v.why,insteadOf:it.l});
       /* Nach dem Lauf, aber vor seiner Zuordnung, nichts umschreiben — gemerkt bleibt, was vorher galt. */
-      if(off===0&&di===ti){var _hx=_trainHistory();if(_hx&&_hx.runDays.indexOf(k)>=0)p=log.d[occ]||null;else _planDayPut(log,occ,p);}
+      if(off===0&&di===ti){var _hx=_trainHistory();if(_hx&&_hx.runDays.indexOf(k)>=0){if(log.d[occ])p=log.d[occ];}else _planDayPut(log,occ,p||{});}
       return p?Object.assign({},it,p):it;});});
   }catch(_){return plan;}
 }
@@ -2156,6 +2158,7 @@ function gatherMorning(){
     }
   });
   out.knee=document.getElementById('m_knee')?+v('m_knee'):(prev.knee!=null?prev.knee:null);
+  {var _kn=document.getElementById('m_knee');if((_kn&&_kn.dataset&&_kn.dataset.dirty==='1')||prev.kneeSet)out.kneeSet=true;}   /* v8-472: 0 nur als Antwort werten, wenn der Regler beruehrt wurde */
   if(Object.keys(autoSrc).length)out.autoSources=autoSrc;
   out.ts=Date.now();
   return out;}
@@ -3457,6 +3460,19 @@ function _plannedOthers(plan,n,ti){
   return out;
 }
 var _hourFmt={};
+/* Krankheit: dieselbe Regel wie absence-replanner — aktiv bzw. Rueckkehrfenster = Dauer, hoechstens 7 Tage. */
+function _illnessNow(){
+  try{var f=[];for(var i=0;i<14;i++){var e=DB[dkey(-i)];f.push(!!(e&&e.morning&&e.morning.ill));}var x=ORVIA.absenceReplanner.illnessFromHistory(f);
+    if(x.activeToday)return {active:true};if(x.sinceEnd==null||!x.duration)return null;var left=Math.min(Math.max(x.duration,1),7)-x.sinceEnd;return left>=0?{until:dkey(left)}:null;}catch(_){return null;}
+}
+/* Laufende Rueckkehr-Leiter: solange nicht alles frei ist, nichts Hartes. */
+function _ladderLock(){
+  try{var x=ORVIA.absenceReplanner.injuryFromConstraints(PROFILE.constraintsList);return x&&x.active&&(!x.policy||x.policy.run!=='all')?[{region:'injury',label:x.label||null,force:true}]:[];}catch(_){return [];}
+}
+/* Belastungssprung ueber ALLE Sportarten — Berechnung und Schwelle (1,4) der Tagesentscheidung, keine zweite Regel. */
+function _loadSpikeNow(){
+  try{var al=allLoads(),w=Calc.loadWindow(al.loads,al.known);return !!(Calc.evaluateLoadAndInterference||function(){return {};})({loads:w},null).loadSpike;}catch(_){return false;}
+}
 function _localHour(iso,tz){
   try{var t=Date.parse(iso);if(!isFinite(t)||String(iso).length<16)return null;var f=_hourFmt[tz]||(_hourFmt[tz]=new Intl.DateTimeFormat('en-GB',{timeZone:tz,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}));
     var p=f.format(new Date(t)).split(':');return (+p[0])+(+p[1])/60;}catch(_){return null;}
@@ -3464,8 +3480,9 @@ function _localHour(iso,tz){
 /* v8-471: eigene Schwellen-Herzfrequenz (Uhr). Wird gemerkt, damit die Einstufung nicht vom Ladezeitpunkt abhaengt. */
 function _syncLthr(){
   try{var u=(ORVIA.user&&ORVIA.user.id)||'',m=gmMetric('lactate_threshold_hr'),k='orvia_lthr_v1',c=JSON.parse(localStorage.getItem(k)||'null');
-    if(m&&m.value>100&&m.value<210){if(!c||c.u!==u||c.v!==m.value)localStorage.setItem(k,JSON.stringify({u:u,v:m.value}));ORVIA.lthrBpm=m.value;}
-    else ORVIA.lthrBpm=(c&&c.u===u)?c.v:null;}catch(_){ }
+    if(m&&m.value>100&&m.value<210){var n={u:u,v:m.value,d:m.metricDate||todayStr()};if(!c||c.u!==u||c.v!==n.v||c.d!==n.d)localStorage.setItem(k,JSON.stringify(n));c=n;}
+    /* 180 Tage = staleDays der Kennzahl. Danach lieber HFmax als eine veraltete Schwelle. */
+    ORVIA.lthrBpm=(c&&c.u===u&&(!c.d||c.d>=dkey(-180)))?c.v:null;}catch(_){ }
 }
 function _trainHistory(){
   if(_trainHistMemo&&_trainHistRev===_storeRev())return _trainHistMemo;_syncLthr();_trainHistRev=_storeRev();
@@ -3487,7 +3504,7 @@ function runWeek(ahead){
     var g=goalOf(),wp=(typeof PROFILE!=='undefined'&&PROFILE&&PROFILE.weekPlan)||null,key=[_storeRev(),g&&g.type,g&&g.raceDate,g&&g.distanceKm,_runLevel(),todayStr()].join('|');
     if(!_runWeekMemo||_runWeekMemo.key!==key||_runWeekMemo.wp!==wp){_runWeekMemo={key:key,wp:wp};Promise.resolve().then(function(){_runWeekMemo=null;});}
     if(n in _runWeekMemo)return _runWeekMemo[n];
-    var hist=[1,2,3,4].map(function(i){return weekRunKm(i);});
+    var H=_trainHistory(),hist=[1,2,3,4].map(function(i){return H?H.weeksKm[i-1]:weekRunKm(i);});   /* v8-472: dieselbe bereinigte Quelle fuer alles */
     var race=g&&g.raceDate,d=race?daysTo(race):null,wtr=null;
     if(d!=null&&isFinite(d)){var dow=(new Date(todayStr()+'T12:00').getDay()+6)%7;wtr=Math.floor((d+dow)/7)+1;if(wtr<1)return (_runWeekMemo[n]=null);}
     var raceKm=(typeof isRunDistanceGoal==='function'&&isRunDistanceGoal(g))?g.distanceKm:null;
@@ -3500,38 +3517,58 @@ function runWeek(ahead){
       lk=c.km!=null?(n===0||c.cap==='taper'?c.km:Math.min(c.peakKm,Math.round(c.km*Math.pow(1+c.step,n)*10)/10)):null;}
     if(!(lk>0))lk=longest>0?longest*1.1:null;
     var was=_absenceBusy,plan;_absenceBusy=true;try{plan=activeWeekPlan();}finally{_absenceBusy=was;}
-    var _ti=(new Date(todayStr()+'T12:00').getDay()+6)%7,H=_trainHistory(),_lk=n===0?_linkedOccs():{};
+    var _ti=(new Date(todayStr()+'T12:00').getDay()+6)%7,_lk=n===0?_linkedOccs():{},adj=plan;
+    /* v8-472: entschieden wird ueber den Plan, den der Nutzer SIEHT — nach Krankheit, Verletzung und Nachholen. Ueber den
+       Rohplan lief eine nachgeholte Intervalleinheit an allen Sperren vorbei. Der Rohplan bestimmt nur die Grundstrecken. */
+    if(n===0){var _vb=_volBusy,_ab=_absenceBusy;_volBusy=true;_absenceBusy=false;try{adj=activeWeekPlan()||plan;}finally{_volBusy=_vb;_absenceBusy=_ab;}}
     var runs=[];(plan||[]).forEach(function(day,_di){(day||[]).forEach(function(it){if(!it||it.t!=='Laufen'||!it.id)return;var dt=dkey(_di-_ti+7*n);
       runs.push({id:it.id,kind:unitKind(it),di:_di,date:dt,open:n>0||_di>_ti||(_di===_ti&&!_lk['po:'+dt+':'+it.id])});});});
+    var _raw=runs,_changed=false;
+    if(n===0){
+      var _o=[];(adj||[]).forEach(function(day,_di){if(_di<_ti)return;(day||[]).forEach(function(it){if(!it||it.t!=='Laufen'||!it.id)return;var dt=dkey(_di-_ti);if(_di===_ti&&_lk['po:'+dt+':'+it.id])return;
+        _o.push({id:it.id,kind:unitKind(it),di:_di,date:dt,open:true,fixed:!!it.absenceAdjusted&&!/nachgeholt/.test(String(it.l))});});});
+      var _sig=function(l){return l.filter(function(r){return r.open;}).map(function(r){return r.id+r.di+r.kind;}).join();};
+      if(_sig(_o)!==_sig(runs)){_changed=true;runs=runs.filter(function(r){return !r.open&&!_o.some(function(x){return x.id===r.id;});}).concat(_o);}
+    }
     var G=ORVIA.intensityGate,gate=null,_wb=[],_taper=vol.phase==='taper';
-    for(var _b=n-1;_b>=0;_b--)_wb.push((_runWeekMemo[_b]&&_runWeekMemo[_b].weekKm)||0);_wb=_wb.concat(hist);   /* geplante Wochen vor dieser, dann die gelaufenen */
+    var _wn=[];for(var _b=n-1;_b>=0;_b--){_wb.push((_runWeekMemo[_b]&&_runWeekMemo[_b].weekKm)||0);_wn.push((_runWeekMemo[_b]&&_runWeekMemo[_b].count)||0);}_wb=_wb.concat(hist);
+    /* Haeufigkeit steigt getrennt: hoechstens ein Lauf mehr als in der staerkeren der zwei Wochen davor, mindestens zwei. */
+    var _maxN=_taper||!H?null:Math.max(2,Math.max.apply(null,_wn.concat(H.weeksN).slice(0,2))+1);   /* geplante Wochen vor dieser, dann die gelaufenen */
     var _max=_taper?vol.km:Math.min(vol.km,M.limit({weeksKm:_wb}));
     /* v8-470/471: erst die Intensitaet entscheiden, dann EINMAL verteilen. distribute() hat das letzte Wort und bleibt unter _max. */
     if(G&&H){
-      var _pre=M.distribute({maxKm:_max,longCapKm:lk,runs:runs}),_pc=H.paceMin||6.5,_pl=[];
+      var _pre=M.distribute({maxKm:_max,longCapKm:lk,maxRuns:_maxN,runs:runs}),_pc=H.paceMin||6.5,_pl=[];
       for(var _a=n-1;_a>=0;_a--){var _w=_runWeekMemo[_a];if(_w&&_w.weekKm!=null)_pl.push(_w.weekKm);}
-      gate=G.decide({today:todayStr(),ahead:n,weeksKm:_pl.concat(H.weeksKm),level:vol.level,raceKm:raceKm,weeksToRace:wtr==null?null:wtr-n,phase:vol.phase,startHour:H.startHour,
-        runs:runs.map(function(r){var km=_pre.byId[r.id]||3;return {id:r.id,kind:r.kind,date:r.date,open:r.open,minutes:_pre.byId[r.id]?km*_pc:0,hardMin:{interval:M.intervalParts(km).reps*0.8*_pc*0.85,tempo:M.tempoParts(km).mainKm*_pc*0.88}};}),
-        others:H.others.concat(_plannedOthers(plan,n,_ti)),done:H.done,pain:H.pain,constraints:H.constraints,reactions:H.reactions});
+      gate=G.decide({today:todayStr(),ahead:n,weeksKm:_pl.concat(H.weeksKm),level:vol.level,raceKm:raceKm,weeksToRace:wtr==null?null:wtr-n,phase:vol.phase,startHour:H.startHour,illness:_illnessNow(),loadSpike:n===0&&_loadSpikeNow(),
+        runs:runs.map(function(r){var km=_pre.byId[r.id]||3;return {id:r.id,kind:r.kind,date:r.date,open:r.open,minutes:_pre.byId[r.id]?km*_pc:0,fixed:r.fixed,hardMin:{interval:M.intervalParts(km).reps*0.8*_pc*0.85,tempo:M.tempoParts(km).mainKm*_pc*0.88}};}),
+        others:H.others.concat(_plannedOthers(plan,n,_ti)),done:H.done,pain:H.pain,constraints:H.constraints.concat(_ladderLock()),reactions:H.reactions});
       runs=runs.map(function(r){var v=gate.byId[r.id];return v?Object.assign({},r,{kind:v.kind,approved:v.kind!=='easy'}):r;});
       /* Umfang und Intensitaet nicht in derselben Woche steigern. */
       for(var _h=n-1;_h>=0;_h--){var _hw=_runWeekMemo[_h];if(_hw&&_hw.intensity&&_hw.intensity.hard>0)gate.holdVolume=false;}   /* Vorschau: gehalten wird nur die Woche der Einfuehrung */
       /* … und bei Beschwerden oder schlechter Reaktion auch ohne Intensitaet nicht. */
-      if((gate.holdVolume||gate.lock||gate.recentPain||gate.badReaction)&&!_taper)_max=Math.min(_max,M.limit({weeksKm:_wb,held:true}));
-      var _lr=G.longRun({longest30:H.longest30,wantKm:lk,ahead:n,gate:gate});
+      if((gate.holdVolume||gate.lock||gate.recentPain||gate.badReaction||gate.why==='load'||gate.why==='illness')&&!_taper)_max=Math.min(_max,M.limit({weeksKm:_wb,held:true}));
+      var _lgP=0;for(var _q=n-1;_q>=0;_q--)_lgP=Math.max(_lgP,(_runWeekMemo[_q]&&_runWeekMemo[_q].longKm)||0);var _lg0=Math.max(H.longest30,_lgP);   /* Vorschau: geplante lange Laeufe zaehlen mit */
+      var _lr=G.longRun({longest30:_lg0,wantKm:lk,ahead:_lgP>H.longest30?0:n,gate:gate});
       gate.longCheck=_lr;if(_lr.capKm>0)lk=_lr.capKm;
+      if(gate.holdVolume&&_lg0>=3)lk=Math.min(lk||_lg0,_lg0);   /* neue Intensitaet: auch die Einzeldistanz steigt nicht */
     }
-    var _al2=M.distribute({maxKm:_max,longCapKm:lk,runs:runs}),_done=n===0?(weekRunKm(0)||0):0;
-    if(n===0&&(_done>0||runs.some(function(r){return !r.open;}))){
+    var _al2=M.distribute({maxKm:_max,longCapKm:lk,maxRuns:_maxN,runs:_changed?_raw.map(function(r){var v=gate&&gate.byId[r.id];return v?Object.assign({},r,{kind:v.kind,approved:v.kind!=='easy'}):r;}):runs}),_done=n===0?(H?Math.round(H.nowKm*10)/10:(weekRunKm(0)||0)):0;
+    if(n===0&&(_changed||_done>0||runs.some(function(r){return !r.open;}))){
       /* Laufende Woche: Gelaufenes (auch heute, auch ungeplant) verbraucht Umfang und Plaetze. Verpasstes wird nicht nachgeholt. */
-      var _ran=H?H.runDays.filter(function(d){return d>=dkey(-_ti);}).length:0,_open=runs.filter(function(r){return r.open;}),_past={},_places=runs.length-_al2.drop.length;
+      var _ran=H?H.runDays.filter(function(d){return d>=dkey(-_ti);}).length:0,_open=runs.filter(function(r){return r.open;}),_past={},_places=_raw.length-_al2.drop.length;
       var _cand=M.order(_open).slice(0,Math.max(0,_places-_ran)),_want=_cand.reduce(function(x,r){return x+(_al2.byId[r.id]||3);},0);
-      var _rest=M.distribute({maxKm:Math.min(_want,Math.max(0,_max-_done)),longCapKm:lk,runs:_cand}),_by={};
+      /* Wer etwas laenger lief als geplant, verliert dafuer nicht gleich den naechsten Lauf: 1 km Spielraum, nie ueber die +3-km-Grenze, nicht bei gehaltenem Umfang. */
+      var _held=gate&&(gate.holdVolume||gate.lock||gate.recentPain||gate.badReaction||gate.why==='load'||gate.why==='illness');
+      if(!_taper&&!_held)_max=Math.max(_max,Math.min(_max+1,M.limit({weeksKm:_wb})));
+      var _room=Math.max(0,_max-_done),_rest=M.distribute({maxKm:Math.min(_want,_room),longCapKm:lk,minRun:2,runs:_cand}),_by={};
+      /* Passt die Grundstrecke, bleibt sie je Lauf — faellt eine Einheit weg, werden die uebrigen nicht laenger. */
+      if(_want<=_room+0.01&&_cand.length){_rest={byId:{},weekKm:0,longKm:null};_cand.forEach(function(r){var k=_al2.byId[r.id]||3;_rest.byId[r.id]=k;_rest.weekKm+=k;if(r.kind==='long')_rest.longKm=k;});}
       runs.forEach(function(r){if(!r.open&&_al2.byId[r.id]&&(!_done||_lk['po:'+r.date+':'+r.id]))_by[r.id]=_al2.byId[r.id];});   /* Verpasstes zaehlt nicht mehr: Woche = Gelaufenes + Offenes */Object.keys(_rest.byId).forEach(function(k){_by[k]=_rest.byId[k];});
       runs.forEach(function(r){if(!r.open)_past[r.id]=_al2.byId[r.id]||3;});
       var _miss=_done>0?0:runs.reduce(function(x,r){return x+(!r.open&&_by[r.id]?_by[r.id]:0);},0);
       _al2={weekKm:Math.round((_done+_miss+_rest.weekKm)*10)/10,openKm:_rest.weekKm,longKm:_rest.longKm!=null?_rest.longKm:(_al2.longKm||null),byId:_by,past:_past,drop:_open.filter(function(r){return !_by[r.id];}).map(function(r){return r.id;})};
     }
+    _al2.count=n===0?(H?H.runDays.filter(function(d){return d>=dkey(-_ti);}).length:0)+runs.filter(function(r){return r.open&&_al2.byId[r.id];}).length:runs.filter(function(r){return _al2.byId[r.id];}).length;
     _al2.maxKm=_max;_al2.dropped=_al2.drop;delete _al2.drop;
     if(gate){
       /* Faellt der freigegebene harte Lauf dem Umfang zum Opfer, sagt das Urteil das auch. */
@@ -8715,7 +8752,7 @@ function gmPlanConstraintHTML(){
 /* v8-470: eine Zeile Urteil, eine Zeile Grund. Details nur auf Wunsch. */
 function gmIntensityHTML(){
   var w=runWeek(typeof gmPlanWeekOff==='function'?Math.max(0,gmPlanWeekOff()):0),g=w&&w.intensity;if(!g||(typeof gmPlanWeekOff==='function'&&gmPlanWeekOff()<0))return '';
-  var R=function(r){return (ORVIA_MODULES[r]||{}).label||r;},why=g.why?_uiT('ui.ig_'+g.why):_uiT(g.hard?'ui.ig_ok':'ui.ig_none_planned');
+  var R=function(r){return (g.lock&&g.lock.label)||(ORVIA_MODULES[r]||{}).label||({thigh:'Oberschenkel',lower_leg:'Unterschenkel',injury:'Verletzung'})[r]||r;},why=g.why?_uiT('ui.ig_'+g.why):_uiT(g.hard?'ui.ig_ok':'ui.ig_none_planned');
   var sub=g.lock?(g.lock.kind==='active'?_uiT('ui.ig_lock_active',{r:R(g.lock.region)}):_uiT('ui.ig_lock',{r:R(g.lock.region),n:Math.max(0,g.lock.clearNeed-g.lock.clear),d:g.lock.daysLeft})):why;
   var row=function(l,v){return '<div class="ci-w"><span>'+gmEsc(l)+'</span><b>'+gmEsc(v)+'</b></div>';};
   var det='<div class="ci-wg" style="margin-top:10px">'+row(_uiT('ui.ig_umfang'),fmtDe(g.capacityKm)+' km')+row(_uiT('ui.ig_locker'),g.easy.ok?Math.round(g.easy.share*100)+' %':_uiT('ui.ig_unklar'))+

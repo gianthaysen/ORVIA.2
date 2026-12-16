@@ -26,9 +26,9 @@ for (let W = 4; W <= 90; W++) for (let n = 1; n <= 6; n++) for (const L of [5, 1
   const runs = Array.from({ length: n }, (_, i) => ({ id: 'r' + i, kind: withLong && i === 0 ? 'long' : K[i % 3] })); const a = M.allocate({ weekKm: W, longKm: L, runs });
   const s = Object.values(a.byId).reduce((x, y) => x + y, 0); if (Math.abs(s - a.weekKm) > 0.01 || Object.keys(a.byId).length !== n) sumBad++;
   if (a.weekKm > W + 0.5 * n) over++; if (withLong && (a.longKm > L + 0.25 || (n > 1 && a.longKm > W * 0.5 + 0.5 && a.longKm > 3))) shareBad++;
-  if (withLong && Object.entries(a.byId).some(([k, v]) => k !== 'r0' && v > Math.max(3, a.longKm * 0.75 + 0.25))) secBad++; }
+  if (withLong && Object.entries(a.byId).some(([k, v]) => k !== 'r0' && v > Math.max(3, a.longKm * (Object.keys(a.byId).length === 2 && a.weekKm < 20 ? 1 : 0.75) + 0.25))) secBad++; }
 ok('A1 Summe der Einheiten = Wochenziel', sumBad === 0, sumBad); ok('A2 Verteilung liegt nie (ausser Rundung) ueber dem Umfang', over === 0, over);
-ok('A3 Long Run ≤ Kandidat und ≤ halbe Woche', shareBad === 0, shareBad); ok('A4 uebrige Laeufe ≤ 75 % des Long Runs', secBad === 0, secBad);
+ok('A3 Long Run ≤ Kandidat und ≤ halbe Woche', shareBad === 0, shareBad); ok('A4 uebrige Laeufe ≤ 75 % des Long Runs (bei zwei Laeufen unter 20 km: hoechstens gleich lang)', secBad === 0, secBad);
 ok('A5 Renntag zaehlt nicht als Trainingslauf', M.allocate({ weekKm: 12, longKm: 8, runs: [{ id: 'x', kind: 'race' }, { id: 'y', kind: 'easy' }] }).byId.x === undefined);
 let parts = 0; for (let km = 3; km <= 20; km += .5) { const i = M.intervalParts(km), t = M.tempoParts(km); if (Math.abs(i.warmKm + i.coolKm + i.reps * .8 + (i.reps - 1) * .4 - km) > .11 || Math.abs(t.warmKm + t.mainKm + t.coolKm - km) > .11 || i.reps > 6) parts++; }
 ok('A6 Abschnitte einer Intervall-/Tempoeinheit ergeben ihre Strecke', parts === 0, parts);
