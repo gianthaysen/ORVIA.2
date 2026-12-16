@@ -13,8 +13,10 @@
 
   // VOR jedem möglichen failClosedAuth()-Aufruf deklarieren (sonst Temporal Dead Zone in buildGate).
   let mode = 'login';
+  const KNOWN_ROLES = ['owner', 'admin', 'coach', 'tester', 'athlete'];
   let gateEl = null;
   let activeUserId = null;
+  let offlineAccess = false;   // v8-465: App mit gespeicherter, vom Server noch nicht neu bestaetigter Sitzung offen
   let recoveryReady = false;
   let recoveryTimer = null;
 
@@ -117,12 +119,47 @@
     showGate('login');
     err('' + T('auth.der_link_ist_ungueltig_oder') + '');
   } else {
-    sb.auth.getSession()
-      .then(({ data }) => {
-        if (data && data.session) return onAuthed(data.session);
-        showGate('login');
-      })
-      .catch(() => showGate('login'));
+    startNormal();
+  }
+
+  /* v8-465 · START OHNE NETZ (Befund Gian 16.12.2026, iPhone im Flugmodus).
+     Vorher galt ein unerreichbarer Server als fehlende Anmeldung: getSession() liefert fuer eine
+     abgelaufene Sitzung ohne Netz null (erst nach bis zu 30 s Wiederholungen), und eine
+     gescheiterte Profilabfrage fuehrte in safeSignOut(). Jetzt entscheidet nur eine ANTWORT des
+     Servers ueber eine Abmeldung. Ohne Netz oeffnet die App mit der auf dem Geraet
+     gespeicherten Sitzung, sofern der Server den Zugang dieses Nutzers hier schon einmal
+     bestaetigt hat (accessCacheKey). Beim naechsten Netzkontakt wird nachgeprueft. */
+  function storedSession() {
+    try {
+      var s = JSON.parse(localStorage.getItem(sb.auth.storageKey) || 'null');
+      return (s && s.refresh_token && s.user && s.user.id) ? s : null;
+    } catch (e) { return null; }
+  }
+  function isOffline() { try { return navigator.onLine === false; } catch (e) { return false; } }
+  /* Traegt das Netz nicht, wiederholt die Bibliothek still bis zu 30 s. Wer offline weiterarbeiten
+     KANN (fallbackPossible), wartet hoechstens fuenf Sekunden; die Antwort holt recheckAccess nach. */
+  var ANSWER_MS = 5000;
+  function answerWithin(promise, late, fallbackPossible) {
+    if (!fallbackPossible) return promise;
+    var t; return Promise.race([promise, new Promise(function (res) { t = setTimeout(function () { res(late); }, ANSWER_MS); })])
+      .finally(function () { clearTimeout(t); });
+  }
+  async function startNormal() {
+    await null;   // erst weiter, wenn dieses Modul vollstaendig geladen ist (Konstanten weiter unten)
+    var session = null, failed = false;
+    if (isOffline()) session = storedSession();
+    else {
+      try {
+        var r = await answerWithin(sb.auth.getSession(), { error: { message: 'timeout' } }, storedSession());
+        session = r && r.data && r.data.session;
+        failed = !!(r && r.error);
+      } catch (e) { failed = true; }
+      /* Endgueltig abgelehnte Sitzungen entfernt die Bibliothek selbst aus dem Speicher;
+         liegt sie noch da, war nur der Server nicht erreichbar. */
+      if (!session && failed) session = storedSession();
+    }
+    if (session) return onAuthed(session);
+    showGate('login');
   }
 
   // PKCE-Callback: Code gegen Session tauschen, dann ZWECKABHÄNGIG routen. Ein Recovery-Code
@@ -181,6 +218,7 @@
       try { if (window.orviaClearLocal) window.orviaClearLocal(); }
       catch (e) { console.error('[ORVIA auth] Lokaler Logout-Cleanup fehlgeschlagen.', e); }
       activeUserId = null;
+      offlineAccess = false;
       onAuthed._initFor = null;   // INCIDENT-FIX: Latch freigeben für nächsten Login
       O.user = null;
       /* ROLLEN-FIX: O.profile ist der Profil-API-Adapter (profile.js) und gehört NICHT auth.
@@ -195,6 +233,27 @@
     }
   });
 
+  /* Offline geoeffnet: sobald der Server antwortet, Zugang pruefen und die Anmeldekette nachholen.
+     Ausloeser: Netz zurueck, App wieder sichtbar, sonst alle 20 s (Netz da, Server nicht). */
+  var _recheckBusy = false, _recheckTimer = null;
+  function scheduleRecheck() {
+    clearTimeout(_recheckTimer);
+    if (offlineAccess) _recheckTimer = setTimeout(recheckAccess, 20000);
+  }
+  async function recheckAccess() {
+    if (!offlineAccess || _recheckBusy || isOffline()) { scheduleRecheck(); return; }
+    _recheckBusy = true;
+    try {
+      var r = await sb.auth.getSession();          // erneuert eine abgelaufene Sitzung; endgueltige Ablehnung ⇒ SIGNED_OUT
+      var s = r && r.data && r.data.session;
+      if (s) await onAuthed(s);
+      else if (!storedSession()) showGate('login');
+    } catch (e) { console.warn('[ORVIA auth] Nachpruefung fehlgeschlagen, naechster Versuch folgt.', e && e.message); }
+    finally { _recheckBusy = false; scheduleRecheck(); }
+  }
+  if (window.addEventListener) window.addEventListener('online', recheckAccess);
+  if (document.addEventListener) document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible' && offlineAccess) recheckAccess(); });
+
   async function onAuthed(session) {
     if (authFlow === 'recovery' || authFlow === 'error') return;   // App während Recovery/Fehler-Link nicht öffnen
     if (!session || !session.user) {
@@ -202,10 +261,18 @@
       return;
     }
 
-    if (activeUserId === session.user.id && gateEl && gateEl.style.display === 'none') return;
+    if (activeUserId === session.user.id && gateEl && gateEl.style.display === 'none' && !offlineAccess) return;
 
     const profileResult = await loadAccessProfile(session.user.id);
+    if (!profileResult.ok && profileResult.transient) {
+      /* Keine Antwort und kein frueher bestaetigter Zugang: nicht oeffnen, aber auch nicht
+         abmelden — Sitzung und lokale Daten bleiben fuer den naechsten Versuch. */
+      if (activeUserId !== session.user.id) { showGate('login'); err(profileResult.message); }
+      return;
+    }
     if (!profileResult.ok) {
+      try { localStorage.removeItem(accessCacheKey(session.user.id)); } catch (e) {}
+      offlineAccess = false;
       await safeSignOut();
       activeUserId = null;
       O.user = null;
@@ -218,7 +285,9 @@
     // INCIDENT-FIX (2026-07-11): getSession-Pfad + SIGNED_IN-Event konnten onAuthed
     // beim Kaltstart DOPPELT durchlaufen lassen (Gate noch sichtbar ⇒ Guard oben griff
     // nicht) → doppelte Sync-Starts/Hydrationen/Merge-Dialoge. Latch je Nutzer.
+    if (offlineAccess && !profileResult.offline) onAuthed._initFor = null;   // jetzt bestaetigt ⇒ Anmeldekette nachholen
     if (onAuthed._initFor === session.user.id) return;
+    offlineAccess = !!profileResult.offline;
     onAuthed._initFor = session.user.id;
 
     activeUserId = session.user.id;
@@ -241,6 +310,18 @@
        „Check-in ausstehend". Am Ende der Kette: EIN Neuzeichnen mit dem fertigen Stand.
        Der Wachhund beendet die Phase spaetestens nach 20 s — die Oberflaeche bleibt nie
        im Ladezustand haengen. */
+    if (offlineAccess) {
+      /* Ohne Netz gibt es nichts zu hydrieren: lokaler Stand, laufendes Training, fertig. */
+      hideGate();
+      document.documentElement.classList.remove('orvia-gated');
+      if (window.renderAccountCard) window.renderAccountCard();
+      if (window.orviaSetSyncState) window.orviaSetSyncState('offline');
+      try { if (O.workoutUI && O.workoutUI.tryRestore) await O.workoutUI.tryRestore(); } catch (e) { console.warn('[ORVIA auth] Training offline nicht wiederhergestellt.', e && e.message); }
+      /* Bewusst KEIN Ready-Signal (es meldet die fertige Hydration); es kommt nach der Nachpruefung. Nur neu zeichnen. */
+      if (O.uiRefresh && O.uiRefresh.schedule) O.uiRefresh.schedule([], { protectInput: true });
+      scheduleRecheck();
+      return;
+    }
     O.hydrating = true;
     var _hydWatch = setTimeout(function () {
       if (!O.hydrating) return;
@@ -348,14 +429,30 @@
      - Cache ist STRIKT nutzergebunden (orvia:{userId}:profile); der Serverwert überschreibt ihn
        bei jedem erfolgreichen Login. Alte globale Schlüssel werden entfernt und nie gelesen.
      - Bei Ladefehler: strukturierter Log + ok:false — NIE ein stiller Rollen-Default. */
-  const KNOWN_ROLES = ['owner', 'admin', 'coach', 'tester', 'athlete'];
   function accessCacheKey(userId) { return 'orvia:' + userId + ':profile'; }
   const LEGACY_PROFILE_CACHE_KEYS = ['role', 'userRole', 'profile', 'userProfile', 'currentUser', 'athleteProfile', 'orvia_role'];
   function roleLog(code, detail) {
     try { console.error('[ORVIA auth] role_load_failed', JSON.stringify({ code: code, detail: detail || null, at: new Date().toISOString() })); } catch (e) {}
   }
 
+  /* Keine Antwort (Netz, Zeitueberschreitung, Ueberlast, Serverfehler) ist KEINE Ablehnung. */
+  function isTransient(status, error) {
+    if (status === 0 || status === 408 || status === 429 || status >= 500) return true;
+    return !status && /fetch|network|load failed|timeout|abort/i.test(String((error && error.message) || error || ''));
+  }
+  /* Zuletzt vom Server bestaetigter Zugang dieses Nutzers auf diesem Geraet, sonst „keine Verbindung". */
+  function cachedAccess(userId) {
+    var p = null;
+    try { p = JSON.parse(localStorage.getItem(accessCacheKey(userId)) || 'null'); } catch (e) { p = null; }
+    if (userId && p && p.user_id === userId && p.is_active === true && KNOWN_ROLES.indexOf(p.role) >= 0) return { ok: true, offline: true, profile: p };
+    return { ok: false, transient: true, message: T('auth.keine_verbindung_anmeldung') };
+  }
   async function loadAccessProfile(sessionUserId) {
+    const cached = cachedAccess(sessionUserId);
+    if (isOffline()) return cached;
+    return answerWithin(queryAccessProfile(sessionUserId), cached, cached.ok);
+  }
+  async function queryAccessProfile(sessionUserId) {
     try {
       // 1) Verbindliche Nutzer-ID: serverseitig bestätigter Auth-Nutzer.
       let verifiedId = null;
@@ -369,7 +466,7 @@
       if (sessionUserId && verifiedId !== sessionUserId) { roleLog('USER_ID_MISMATCH'); return { ok: false, message: SAFE_MESSAGES.invite_only }; }
 
       // 2) Genau die eigene Profilzeile.
-      const { data, error } = await sb
+      const { data, error, status } = await sb
         .from('profiles')
         .select('user_id,email,role,is_active,name')
         .eq('user_id', verifiedId)
@@ -377,6 +474,7 @@
 
       if (error) {
         roleLog('PROFILE_QUERY_FAILED', error.message);
+        if (isTransient(status, error)) return cachedAccess(sessionUserId);
         return { ok: false, message: SAFE_MESSAGES.invite_only };
       }
       if (!data) {
@@ -398,6 +496,7 @@
       return { ok: true, profile: data };
     } catch (e) {
       roleLog('PROFILE_EXCEPTION', String(e && e.message || e));
+      if (isTransient(null, e)) return cachedAccess(sessionUserId);
       return { ok: false, message: SAFE_MESSAGES.invite_only };
     }
   }

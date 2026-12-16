@@ -1241,6 +1241,7 @@
     'auth.nicht_bestaetigt': 'nicht bestätigt',
     'auth.nicht_bestaetigt_es_wurde_nichts': 'Nicht bestätigt — es wurde nichts gelöscht.',
     'auth.noch_einmal_eingeben': 'noch einmal eingeben',
+    'auth.keine_verbindung_anmeldung': 'Keine Verbindung. Deine Daten bleiben auf dem Gerät – bitte mit Internet erneut öffnen.',
     'auth.offline_lokal': 'Offline - lokal',
     'auth.orvia_beta': 'ORVIA-BETA-...',
     'auth.passwort': 'Passwort',
