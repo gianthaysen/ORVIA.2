@@ -19,9 +19,9 @@ ok('Z1 33 min in Z1/Z2 = locker', AL.effortOf(run(33, [600, 1200, 180, 0, 0], 3.
 ok('Z3 ohne Herzfrequenz entscheidet nur eine deutlich langsame Pace', AL.effortOf(run(33, null, 3.9), 193, 450) === 'easy' && AL.effortOf(run(30, null, 4.5), 193, 450) === null && AL.effortOf(run(33, null, 3.9), 193, null) === null);
 const U = [['mo', 'interval', '14'], ['mi', 'tempo', '16'], ['fr', 'easy', '18'], ['sa', 'long', '19']].map(x => ({ occurrenceId: x[0], kind: x[1], sportId: 'running', localDate: '2026-12-' + x[2], km: x[1] === 'long' ? 8 : 3 }));
 const act = (o) => Object.assign({ id: 'a', sportId: 'running', localDate: '2026-12-14', km: 3.9 }, o); const dec = o => (AL.decide({ activities: [act(o)], units: U })[0] || {}).occurrenceId;
-ok('Z4 GIANS FALL: lockerer Montagslauf erfuellt nicht die Intervalle, sondern den lockeren Lauf', dec({ effort: 'easy' }) === 'fr', dec({ effort: 'easy' }));
+ok('Z4 v8-469: der Lauf bleibt an seinem Tag, auch wenn die Art nicht passt', dec({ effort: 'easy' }) === 'mo', dec({ effort: 'easy' }));
 ok('Z5 harter Lauf erfuellt die Intervalle', dec({ effort: 'hard' }) === 'mo'); ok('Z6 unbekannte Intensitaet: wie bisher', dec({ effort: null }) === 'mo');
-ok('Z7 4 km sind kein 8-km-Long-Run', !AL.fits(act({}), U[3]) && AL.fits(act({ km: 7 }), U[3])); ok('Z8 nur lockere Laeufe, nur harte Einheiten: keine Zuordnung', AL.decide({ activities: [act({ effort: 'easy' })], units: U.slice(0, 2) }).length === 0);
+ok('Z7 4 km sind kein 8-km-Long-Run', !AL.fits(act({}), U[3]) && AL.fits(act({ km: 7 }), U[3])); ok('Z8 kein Plan an dem Tag: keine Zuordnung; zwei Laeufe am Tag: der passende gewinnt', dec({ localDate: '2026-12-15' }) === undefined && AL.decide({ activities: [act({ effort: 'easy' })], units: [U[0], { occurrenceId: 'ez', kind: 'easy', sportId: 'running', localDate: '2026-12-14', km: 3 }] })[0].occurrenceId === 'ez');
 ok('Z9 andere Sportarten unberuehrt', AL.fits({ sportId: 'gym', effort: 'easy' }, { kind: 'interval' }));
 
 const L = (arr) => { const o = Array(42).fill(0); arr.forEach((v, i) => { o[42 - arr.length + i] = v; }); return o; }; const spike = (loads, known) => Calc.evaluateLoadAndInterference({ loads: Calc.loadWindow(loads, known) }, {}).loadSpike;

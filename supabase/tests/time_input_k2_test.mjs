@@ -75,8 +75,8 @@ for (const [id, s] of FELDER) {
 }
 ok('W7 Onboarding Bestzeit + Zielzeit über _readTime (parseUserTime)', /function _readTime\(txt, km\)/.test(ob) && /PI\.parseUserTime\(txt, km\)/.test(ob) && /_readTime\(perf\.timeText, _pbKm\(perf\.distance\)\)/.test(ob) && /_readTime\(roh, PIg && PIg\.kmForGoal/.test(ob));
 ok('W8 Onboarding: kein stiller Rückfall auf parseDuration bei Zeiteingaben', !/parseDuration\(perf\.timeText\)/.test(ob));
-ok('W9 Ziel-Sheet (Profil) über parseUserTime mit Zieldistanz', /PI\.parseUserTime\(raw, PI\.kmForGoal\(m\.category\)\)/.test(v14) && !/parseDuration\(raw\)/.test(v14));
-ok('W10 Zielassistent über parseUserTime mit Zieldistanz', /PIw\.parseUserTime\(tt\.value,kmW\)/.test(pf) && !/M2\.parseDuration\(tt\.value\)/.test(pf));
+ok('W9 Ziel-Sheet (Profil) über parseGoalTime', /PI\.parseGoalTime\(raw, m\.category\)/.test(v14) && !/parseDuration\(raw\)/.test(v14));
+ok('W10 Zielassistent über parseGoalTime', /PI\.parseGoalTime\(e\.value,d\.category\)/.test(pf) && !/M2\.parseDuration\(tt\.value\)/.test(pf));
 ok('W11 Lauf-Log normalisiert Trenner über dieselbe Regel', /PIn\.normalizeTimeText\(s\)/.test(ui));
 
 /* ---------- O · Onboarding-Inhalt ---------- */

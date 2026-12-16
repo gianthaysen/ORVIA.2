@@ -5896,3 +5896,13 @@ html[data-swipe-dir="prev"] [id^="tab-"]:not(.hide){animation:tabInPrev .34s cub
 #navPlus.fab{transition:transform .22s ease,opacity .22s ease}
 #navPlus.fab.fab-away{transform:translateY(40px) scale(.8);opacity:0;pointer-events:none}
 @media (prefers-reduced-motion:reduce){#navPlus.fab{transition:none}}
+
+/* v8-469: Check-in aus der Uhr */
+.ci-wg{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ci-w{display:flex;flex-direction:column;gap:3px;padding:11px 13px;border-radius:14px;background:var(--surface-2);border:1px solid var(--hair);min-width:0}
+.ci-w span{font-size:11.5px;color:var(--muted);font-weight:650}
+.ci-w b{font-size:15px;font-weight:750;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.ci-rep{margin-top:18px}
+.ci-rep details{margin:4px 0 14px}.ci-rep summary{cursor:pointer;color:var(--muted);font-weight:650;font-size:14px;padding:10px 0}
+/* (1,3,0)-Regel der komprimierten Leiste ueberbieten */
+.tabbar ~ #navPlus.fab.fab-away.fab-away,.tabbar + #navPlus.fab.fab-away.fab-away{transform:translateY(40px) scale(.8);opacity:0;pointer-events:none}

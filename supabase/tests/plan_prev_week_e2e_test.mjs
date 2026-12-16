@@ -103,8 +103,9 @@ const R = await page.evaluate(async () => {
   out.others = cards().filter(c => c !== card()).map(c => c.querySelector('.session-state').textContent.trim());
   out.ist = (document.querySelector('#tab-plan').textContent.match(/56 min/) || [])[0] || null;
   out.zeroKm = /Absolviert:[^A-Za-z]*0 km/.test(document.querySelector('#tab-plan').textContent);
-  /* automatische Zuordnung: unverknuepfte Gym-Aktivitaet in der Vorwoche */
-  S.mergeServerActivities([{ id: 'e2e-g2', sport_id: 'gym', source: 'garmin', source_record_id: 'e2e-g2', started_at: day(6) + 'T07:00:00.000Z', duration_seconds: 1800, status: 'completed', summary: {}, metrics: {} }]);
+  /* automatische Zuordnung: unverknuepfte Gym-Aktivitaet der Vorwoche am Tag ihrer Einheit (v8-469: nur derselbe Tag) */
+  const gi2 = prev.days.findIndex((d, i) => d.some(it => it.t === 'Gym' && it.id !== unit.id));
+  S.mergeServerActivities([{ id: 'e2e-g2', sport_id: 'gym', source: 'garmin', source_record_id: 'e2e-g2', started_at: day(gi2) + 'T07:00:00.000Z', duration_seconds: 1800, status: 'completed', summary: {}, metrics: {} }]);
   const r = ORVIA.planAutoLink.run();
   out.auto = { ok: r.ok, applied: r.applied, deferred: r.deferred, link: S.planLinkOf(S.getActivityById('e2e-g2')) };
   await W(150);

@@ -1,8 +1,8 @@
 /* ============================================================
    ORVIA · plan_auto_link — automatische Plan-Zuordnung (v8-420, Gians Entscheidung 28.09.)
    ------------------------------------------------------------
-     A. decide(): rein — naechste offene Einheit gleicher Sportart in der Woche,
-        gleicher Tag zuerst, bei Gleichstand die fruehere; one-to-one; 'other' nie
+     A. decide(): rein — offene Einheit gleicher Sportart am SELBEN Tag (v8-469);
+        one-to-one; 'other' nie
      B. run(): Store + Resolver, Korrektur method 'auto', respektiert user_unlinked, idempotent
      C. UI: eine Zeile auf der Aktivitaetsseite, Auswahl als Sheet, Verdrahtung
    node supabase/tests/plan_auto_link_test.mjs
@@ -39,21 +39,21 @@ sec('A · decide');
     { occurrenceId: 'po:2026-09-23:e', sportId: 'running', localDate: '2026-09-23' }
   ];
   const d1 = AL.decide({ activities: [{ id: 'k1', sportId: 'gym', localDate: '2026-09-24' }], units });
-  ok('A1 Do-Kraft ⇒ Mi-Oberkoerper (Abstand 1, frueher schlaegt Sa mit Abstand 2)', d1.length === 1 && d1[0].occurrenceId === 'po:2026-09-23:f' && d1[0].reason === 'auto_same_week');
+  ok('A1 v8-469: nur derselbe Tag — Do-Kraft bei Plan Mi und Sa bleibt unverknuepft', d1.length === 0);
   const d2 = AL.decide({ activities: [{ id: 'k1', sportId: 'gym', localDate: '2026-09-22' }], units });
   ok('A2 gleicher Tag zuerst (Di ⇒ Di), reason auto_same_day', d2[0].occurrenceId === 'po:2026-09-22:d' && d2[0].reason === 'auto_same_day');
   const d3 = AL.decide({ activities: [{ id: 'k2', sportId: 'gym', localDate: '2026-09-25' }, { id: 'k1', sportId: 'gym', localDate: '2026-09-24' }], units });
-  ok('A3 chronologisch, one-to-one: Do ⇒ Mi, Fr ⇒ Sa (Mi ist vergeben)', d3.length === 2 && d3[0].activityId === 'k1' && d3[0].occurrenceId === 'po:2026-09-23:f' && d3[1].activityId === 'k2' && d3[1].occurrenceId === 'po:2026-09-26:j');
-  ok('A4 andere Woche ⇒ nichts; Sportart other ⇒ nichts; Lauf nimmt keine Kraft', AL.decide({ activities: [{ id: 'x', sportId: 'gym', localDate: '2026-09-28' }], units }).length === 0 && AL.decide({ activities: [{ id: 'x', sportId: 'other', localDate: '2026-09-24' }], units }).length === 0 && AL.decide({ activities: [{ id: 'x', sportId: 'running', localDate: '2026-09-24' }], units })[0].occurrenceId === 'po:2026-09-23:e');
-  ok('A5 Gleichstand im Abstand ⇒ fruehere Einheit (Do zwischen Mi und Fr ⇒ Mi)', AL.decide({ activities: [{ id: 'x', sportId: 'gym', localDate: '2026-09-24' }], units: [{ occurrenceId: 'A', sportId: 'gym', localDate: '2026-09-25' }, { occurrenceId: 'B', sportId: 'gym', localDate: '2026-09-23' }] })[0].occurrenceId === 'B');
+  ok('A3 v8-469: kein Rutschen auf Nachbartage', d3.length === 0);
+  ok('A4 andere Woche ⇒ nichts; Sportart other ⇒ nichts; Lauf nimmt keine Kraft', AL.decide({ activities: [{ id: 'x', sportId: 'gym', localDate: '2026-09-28' }], units }).length === 0 && AL.decide({ activities: [{ id: 'x', sportId: 'other', localDate: '2026-09-24' }], units }).length === 0 && AL.decide({ activities: [{ id: 'x', sportId: 'running', localDate: '2026-09-23' }], units })[0].occurrenceId === 'po:2026-09-23:e');
+  ok('A5 zwei Einheiten am selben Tag, zwei im Plan: jede bekommt eine', (() => { const U = [{ occurrenceId: 'A', sportId: 'gym', localDate: '2026-09-24' }, { occurrenceId: 'B', sportId: 'gym', localDate: '2026-09-24' }]; const r = AL.decide({ activities: [{ id: 'x', sportId: 'gym', localDate: '2026-09-24' }, { id: 'y', sportId: 'gym', localDate: '2026-09-24' }], units: U }); return r.length === 2 && r[0].occurrenceId !== r[1].occurrenceId; })());
   ok('A6 leer/kaputt ⇒ []', AL.decide(null).length === 0 && AL.decide({ activities: [null, {}], units: [null] }).length === 0);
 }
 
 sec('B · run');
 {
   S.mergeServerActivities([
-    { id: 'srv-g1', client_record_id: 'a:g1', sport_id: 'gym', source: 'garmin', source_record_id: 'garmin-1', started_at: '2026-09-24T05:42:00.000Z', duration_seconds: 3360, status: 'completed', summary: {}, metrics: {} },
-    { id: 'srv-w1', client_record_id: 'a:w1', sport_id: 'gym', source: 'orvia_workout', source_record_id: 'sess1', workout_session_id: 'sess1', started_at: '2026-09-24T05:32:00.000Z', duration_seconds: 720, status: 'completed', summary: {}, metrics: {} },
+    { id: 'srv-g1', client_record_id: 'a:g1', sport_id: 'gym', source: 'garmin', source_record_id: 'garmin-1', started_at: '2026-09-22T05:42:00.000Z', duration_seconds: 3360, status: 'completed', summary: {}, metrics: {} },
+    { id: 'srv-w1', client_record_id: 'a:w1', sport_id: 'gym', source: 'orvia_workout', source_record_id: 'sess1', workout_session_id: 'sess1', started_at: '2026-09-23T05:32:00.000Z', duration_seconds: 720, status: 'completed', summary: {}, metrics: {} },
     { id: 'srv-old', client_record_id: 'a:old', sport_id: 'gym', source: 'garmin', source_record_id: 'garmin-0', started_at: '2026-06-01T05:42:00.000Z', duration_seconds: 3360, status: 'completed', summary: {}, metrics: {} }
   ]);
   g.ORVIA.activityConfig.dayOfActLocal = a => String(a.startedAt).slice(0, 10);
@@ -62,9 +62,9 @@ sec('B · run');
   g.planActualResolveForDates = dates => { asked.push(dates); const r = []; dates.forEach(d => { if (['2026-09-21', '2026-09-22', '2026-09-23', '2026-09-26'].indexOf(d) >= 0) r.push({ plannedSessionId: 'po:' + d + ':ok', state: 'missed', planned: { sportId: 'gym', localDate: d } }); }); return { results: r }; };
   const events = []; g.addEventListener = () => {}; g.dispatchEvent = e => events.push(e.detail); g.CustomEvent = class { constructor(t, o) { this.type = t; this.detail = o && o.detail; } };
   const r = AL.run();
-  ok('B1 zwei Aktivitaeten des Do zugeordnet: 05:32 ⇒ Mi (Abstand 1), 05:42 ⇒ Di (Abstand 2, frueher als Sa); Juni ausserhalb des Fensters', r.ok && r.applied === 2 && S.planLinkOf(S.getActivityById('srv-w1')) === 'po:2026-09-23:ok' && S.planLinkOf(S.getActivityById('srv-g1')) === 'po:2026-09-22:ok' && S.planLinkOf(S.getActivityById('srv-old')) === null);
+  ok('B1 jede Aktivitaet an der Einheit IHRES Tages (Di ⇒ Di, Mi ⇒ Mi); Juni ausserhalb des Fensters', r.ok && r.applied === 2 && S.planLinkOf(S.getActivityById('srv-w1')) === 'po:2026-09-23:ok' && S.planLinkOf(S.getActivityById('srv-g1')) === 'po:2026-09-22:ok' && S.planLinkOf(S.getActivityById('srv-old')) === null);
   const c = S.getActivityById('srv-w1').metrics.planLinkCorrection;
-  ok('B2 Korrektur protokolliert als method auto / reason auto_same_week, sync pending', c.method === 'auto' && c.reason === 'auto_same_week' && S.getActivityById('srv-w1').syncStatus === 'pending');
+  ok('B2 Korrektur protokolliert als method auto / reason auto_same_day, sync pending', c.method === 'auto' && c.reason === 'auto_same_day' && S.getActivityById('srv-w1').syncStatus === 'pending');
   ok('B3 Ereignis mit autoLinked:2', events.length === 1 && events[0].autoLinked === 2);
   const r2 = AL.run();
   ok('B4 idempotent: zweiter Lauf ordnet nichts mehr zu', r2.ok && r2.applied === 0);
@@ -72,15 +72,15 @@ sec('B · run');
   const r3 = AL.run();
   ok('B5 vom Nutzer geloest ⇒ wird NICHT automatisch neu zugeordnet', r3.applied === 0 && S.planLinkOf(S.getActivityById('srv-w1')) === null);
   /* v8-421: Einheit nur im Server-Cache (anderes Geraet, Pull noch nicht gelaufen) */
-  g.ORVIA.activityServerCache = () => [{ id: 'srv-c1', clientRecordId: 'act:iphone:c1', sportId: 'gym', source: 'orvia_workout', sourceRecordId: 'sessC', workoutSessionId: 'sessC', startedAt: '2026-09-25T06:00:00.000Z', durationSeconds: 900, status: 'completed', summary: {}, metrics: {}, _server: true }];
+  g.ORVIA.activityServerCache = () => [{ id: 'srv-c1', clientRecordId: 'act:iphone:c1', sportId: 'gym', source: 'orvia_workout', sourceRecordId: 'sessC', workoutSessionId: 'sessC', startedAt: '2026-09-26T06:00:00.000Z', durationSeconds: 900, status: 'completed', summary: {}, metrics: {}, _server: true }];
   const r4 = AL.run();
-  ok('B5b Server-Cache-Einheit (nicht im Store) wird lokal gesichert und zugeordnet (Fr ⇒ Sa, Abstand 1)', r4.ok && r4.applied === 1 && S.planLinkOf(S.getActivityById('act:iphone:c1')) === 'po:2026-09-26:ok' && S.getActivityById('srv-c1').metrics.planLinkCorrection.method === 'auto');
+  ok('B5b Server-Cache-Einheit (nicht im Store) wird lokal gesichert und zugeordnet (Sa ⇒ Sa)', r4.ok && r4.applied === 1 && S.planLinkOf(S.getActivityById('act:iphone:c1')) === 'po:2026-09-26:ok' && S.getActivityById('srv-c1').metrics.planLinkCorrection.method === 'auto');
   /* v8-422: VERWAISTE Zuordnung (Occurrence nicht mehr im Plan) wird neu zugeordnet */
-  S.mergeServerActivities([{ id: 'srv-d1', sport_id: 'gym', source: 'orvia_workout', source_record_id: 'sessD', workout_session_id: 'sessD', started_at: '2026-09-24T07:00:00.000Z', duration_seconds: 720, status: 'completed', summary: {}, metrics: { plannedSessionId: 'po:2026-09-23:psg:2:1:alt' } }]);
+  S.mergeServerActivities([{ id: 'srv-d1', sport_id: 'gym', source: 'orvia_workout', source_record_id: 'sessD', workout_session_id: 'sessD', started_at: '2026-09-23T07:00:00.000Z', duration_seconds: 720, status: 'completed', summary: {}, metrics: { plannedSessionId: 'po:2026-09-23:psg:2:1:alt' } }]);
   ok('B5c vorher: Zuordnung zeigt auf eine unbekannte Occurrence', S.planLinkOf(S.getActivityById('srv-d1')) === 'po:2026-09-23:psg:2:1:alt');
   const r5 = AL.run();
   const d1 = S.getActivityById('srv-d1');
-  ok('B5d verwaist ⇒ neu zugeordnet (naechste offene Gym-Einheit), reason *_relinked, fromOccurrenceId erhalten, dangling gezaehlt', r5.ok && r5.dangling === 1 && r5.applied === 1 && /^po:2026-09-2[1-6]:ok$/.test(S.planLinkOf(d1)) && /_relinked$/.test(d1.metrics.planLinkCorrection.reason) && d1.metrics.planLinkCorrection.fromOccurrenceId === 'po:2026-09-23:psg:2:1:alt');
+  ok('B5d verwaist ⇒ neu zugeordnet (offene Einheit desselben Tages), reason *_relinked, fromOccurrenceId erhalten, dangling gezaehlt', r5.ok && r5.dangling === 1 && r5.applied === 1 && /^po:2026-09-2[1-6]:ok$/.test(S.planLinkOf(d1)) && /_relinked$/.test(d1.metrics.planLinkCorrection.reason) && d1.metrics.planLinkCorrection.fromOccurrenceId === 'po:2026-09-23:psg:2:1:alt');
   const r6 = AL.run();
   ok('B5e gueltige Zuordnungen werden NICHT angefasst (zweiter Lauf: 0 verwaist, 0 zugeordnet)', r6.ok && r6.dangling === 0 && r6.applied === 0);
   /* v8-424: Wochenplan laedt noch ⇒ nichts anfassen (weder zuordnen noch als verwaist werten) */

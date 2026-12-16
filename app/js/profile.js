@@ -833,6 +833,7 @@ function _gwDraftFromGoal(g){var M=pmModel();
   if(!g)return {title:'',category:'custom',description:'',role:'secondary',timeHorizon:'open',targetDate:null,sports:[],currentValue:null,targetValue:null,unit:null,categoryData:{},milestones:[]};
   return {title:g.title||'',category:g.category||'custom',description:g.description||'',role:M.roleOfGoal(g),timeHorizon:g.timeHorizon||'open',targetDate:g.targetDate||null,
     sports:(g.sports||[]).slice(),currentValue:g.currentValue,targetValue:g.targetValue,unit:g.unit||null,
+    metricType:g.metricType||null,customCategory:g.customCategory||null,motivation:g.motivation||'', /* v8-469: fehlten — jedes Bearbeiten loeschte sie */
     categoryData:JSON.parse(JSON.stringify(g.categoryData||{})),milestones:JSON.parse(JSON.stringify(g.milestones||[]))};}
 function openGoalEditor(id){var g=id?listGoals().filter(function(x){return x.id===id;})[0]:null;
   var draft=_gwDraftFromGoal(g);
@@ -845,6 +846,8 @@ function gwRender(){var box=document.getElementById('gwBody');if(!box)return;var
   var nav=document.getElementById('gwNav');
   if(nav)nav.innerHTML=
     (W.step>0?'<button class="btn sec" onclick="gwBack()">' + T('pf.zurueck') + '</button>':'<button class="btn sec" onclick="gwCancel()">' + T('pf.abbrechen') + '</button>')+
+    /* v8-469: beim Bearbeiten in JEDEM Schritt speicherbar, nicht erst nach Schritt 7 */
+    (W.id&&W.step<GW_STEPS.length-1?'<button class="btn sec" onclick="gwSave()">' + T('pf.speichern') + '</button>':'')+
     (W.step<GW_STEPS.length-1?'<button class="btn" onclick="gwNext()">' + T('pf.weiter') + '</button>':'<button class="btn" onclick="gwSave()">'+(W.id?'' + T('pf.speichern') + '':'' + T('pf.ziel_anlegen') + '')+'</button>');}
 function _gwField(f,cd){var id='gwf_'+f.key;var v=cd[f.key];
   if(f.type==='link')return '<div class="gm-field"><label>'+escH(f.label)+'</label><button type="button" class="gmc-b" onclick="openProfileSection(\''+escH(f.target||'constraints')+'\')">'+T('pf.in_beschwerden_pflegen')+'</button><div class="gmc-meta">'+T('pf.beschwerden_liest_der_plan')+'</div></div>';var lab='<label>'+escH(f.label)+(f.unit?' ('+escH(f.unit)+')':'')+'</label>';
@@ -877,9 +880,9 @@ function _gwStepHTML(key){var M=pmModel();var d=window._gw.draft;
     // Zeitfeld — „Sub 10" ist damit strukturiert (Sekunden) statt Freitext speicherbar.
     var isTime=(M.goalMetricTypeFor&&M.goalMetricTypeFor(d.category)==='time')||d.metricType==='time';
     var valueFields=isTime
-      ?('<div class="row2"><div class="gm-field"><label>' + T('pf.aktuelle_zeit_optional') + '</label><input id="gw_cur_time" inputmode="decimal" autocomplete="off" value="'+escH(d.currentValue!=null?M.formatDuration(d.currentValue):'')+'" placeholder="' + T('pf.z_b_1_58_30') + '"></div>'+
-        '<div class="gm-field"><label>' + T('pf.zielzeit_') + '</label><input id="gw_tgt_time" inputmode="decimal" autocomplete="off" value="'+escH(d.targetValue!=null?M.formatDuration(d.targetValue):'')+'" placeholder="' + T('pf.z_b_1_50_00') + '"></div></div>'+
-        '<span class="ob2-err" id="gw_time_err" role="alert"></span>')
+      ?('<div class="row2"><div class="gm-field"><label>' + T('pf.aktuelle_zeit_optional') + '</label><input id="gw_cur_time" oninput="gwTimePreview()" inputmode="decimal" autocomplete="off" value="'+escH(d.currentValue!=null?M.formatDuration(d.currentValue):'')+'" placeholder="' + T('pf.z_b_1_58_30') + '"></div>'+
+        '<div class="gm-field"><label>' + T('pf.zielzeit_') + '</label><input id="gw_tgt_time" oninput="gwTimePreview()" inputmode="decimal" autocomplete="off" value="'+escH(d.targetValue!=null?M.formatDuration(d.targetValue):'')+'" placeholder="' + T('pf.z_b_1_50_00') + '"></div></div>'+
+        '<div class="gmc-meta" id="gw_time_prev" aria-live="polite"></div><span class="ob2-err" id="gw_time_err" role="alert"></span>')
       :('<div class="row2"><div class="gm-field"><label>' + T('pf.aktuell_optional') + '</label><input id="gw_cur" value="'+escH(d.currentValue!=null?d.currentValue:'')+'"></div>'+
         '<div class="gm-field"><label>' + T('pf.ziel_optional') + '</label><input id="gw_tgt" value="'+escH(d.targetValue!=null?d.targetValue:'')+'"></div></div>'+
         '<div class="gm-field"><label>' + T('pf.einheit_optional') + '</label><input id="gw_unit" value="'+escH(d.unit||'')+'" placeholder="' + T('pf.z_b_min_kg_m') + '"></div>');
@@ -911,6 +914,19 @@ function _gwMsHTML(){var d=window._gw.draft;if(!d.milestones.length)return '<p c
 function gwAddMs(){var el=document.getElementById('gw_ms_title');var t=(el&&el.value||'').trim();if(!t)return;window._gw.draft.milestones.push({id:'ms:'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),title:t,status:'planned',order:window._gw.draft.milestones.length});if(el)el.value='';document.getElementById('gwMs').innerHTML=_gwMsHTML();}
 function gwMoveMs(i,delta){var ms=window._gw.draft.milestones;var j=i+delta;if(j<0||j>=ms.length)return;var t=ms[i];ms[i]=ms[j];ms[j]=t;document.getElementById('gwMs').innerHTML=_gwMsHTML();}
 function gwDelMs(i){window._gw.draft.milestones.splice(i,1);document.getElementById('gwMs').innerHTML=_gwMsHTML();}
+/* v8-469: Zeit gelesen? EINE Stelle fuer Vorschau, Weiter und Speichern. */
+function _gwReadTimes(){var PI=(window.ORVIA||{}).performanceInput,d=window._gw.draft;
+  var rd=function(id){var e=document.getElementById(id);if(!e||!String(e.value).trim())return {ok:true,seconds:null};
+    return (PI&&PI.parseGoalTime)?PI.parseGoalTime(e.value,d.category):{ok:false,seconds:null,error:T('pf.bitte_eine_gueltige_zeit_eingeben')};};
+  return {target:rd('gw_tgt_time'),current:rd('gw_cur_time')};}
+function gwTimePreview(){var p=document.getElementById('gw_time_prev'),er=document.getElementById('gw_time_err');if(!p)return;
+  var r=_gwReadTimes(),M=pmModel(),km=null;try{km=ORVIA.performanceInput.kmForGoal(window._gw.draft.category);}catch(e){}
+  if(er)er.textContent='';
+  p.textContent=(r.target.ok&&r.target.seconds)?T('pf.zielzeit_wird_gespeichert_als',{t:M.formatDuration(r.target.seconds),p:km?' · '+M.formatDuration(Math.round(r.target.seconds/km))+' /km':''}):'';}
+/* true = Schritt darf verlassen werden. Eine unlesbare Zeit loescht nie den alten Wert. */
+function _gwTimesOk(){if(!document.getElementById('gw_tgt_time'))return true;var r=_gwReadTimes();if(r.target.ok&&r.current.ok)return true;
+  var te=document.getElementById('gw_time_err');if(te)te.textContent=(!r.target.ok&&r.target.error)||r.current.error||T('pf.bitte_eine_gueltige_zeit_eingeben');
+  var f=document.getElementById(r.target.ok?'gw_cur_time':'gw_tgt_time');if(f&&f.focus)f.focus();return false;}
 // Aktuelle Schritt-Eingaben in den Entwurf übernehmen (Zurück/Weiter verlieren nichts).
 function _gwCollect(){var d=window._gw.draft;var st=GW_STEPS[window._gw.step].key;
   function val(id){var e=document.getElementById(id);return e?e.value:undefined;}
@@ -923,17 +939,14 @@ function _gwCollect(){var d=window._gw.draft;var st=GW_STEPS[window._gw.step].ke
     // P5: Zeitfeld (Sekunden) hat Vorrang, sonst Freiwert+Einheit wie bisher.
     var M2=pmModel();var tt=document.getElementById('gw_tgt_time');
     /* K2 (2026-10-29): gemeinsame Lesart (performance-input.parseUserTime) mit Distanz des Ziels. */
-    if(tt){var PIw=(window.ORVIA||{}).performanceInput;var kmW=(PIw&&PIw.kmForGoal)?PIw.kmForGoal(d.category):null;
-      var rT=(PIw&&PIw.parseUserTime)?PIw.parseUserTime(tt.value,kmW):{ok:false,seconds:null};var cEl=document.getElementById('gw_cur_time');
-      var rC=(cEl&&PIw&&PIw.parseUserTime)?PIw.parseUserTime(cEl.value,kmW):{ok:true,seconds:null};
-      var tSec=rT.ok?rT.seconds:null;var cSec=rC.ok?rC.seconds:null;
-      if((tt.value&&!rT.ok)||(cEl&&cEl.value&&!rC.ok)){var te=document.getElementById('gw_time_err');if(te)te.textContent=(!rT.ok&&rT.error)||(!rC.ok&&rC.error)||('' + T('pf.bitte_eine_gueltige_zeit_eingeben') + '');}
-      d.targetValue=tSec;d.currentValue=cSec;d.unit='s';d.metricType='time';}
+    if(tt){var rr=_gwReadTimes();
+      if(rr.target.ok)d.targetValue=rr.target.seconds;if(rr.current.ok)d.currentValue=rr.current.seconds;d.unit='s';d.metricType='time';}
     else{d.currentValue=_gwNum('gw_cur');d.targetValue=_gwNum('gw_tgt');var u=val('gw_unit');d.unit=(u||'').trim()||null;}}
   else if(st==='role'){var r=_segVal('gw_role');if(r!=null&&r!=='')d.role=r;}}
 function _gwNum(id){var el=document.getElementById(id);if(!el||el.value==='')return null;var n=parseFloat(String(el.value).replace(',','.'));return isNaN(n)?el.value.trim()||null:n;}
 function gwNext(){_gwCollect();var d=window._gw.draft;var st=GW_STEPS[window._gw.step].key;
   if(st==='type'&&!d.title.trim()){var e=document.getElementById('gw_err');if(e)e.textContent='' + T('pf.bitte_gib_deinem_ziel_einen') + '';return;}
+  if(st==='metrics'&&!_gwTimesOk())return;
   if(st==='metrics'&&d.targetDate){var vr=pmModel().validateGoal({title:d.title,targetDate:d.targetDate});var er=document.getElementById('gw_err');if(er)er.textContent=vr.errors.targetDate||'';}
   window._gw.step++;gwRender();}
 function gwBack(){_gwCollect();window._gw.step--;gwRender();}
@@ -942,7 +955,7 @@ function gwCancel(){_gwCollect();var W=window._gw;
   _modal('_gwDiscard','<h3>' + T('pf.aenderungen_verwerfen') + '</h3><p class="modtext" style="margin:0 0 14px">' + T('pf.deine_letzten_anpassungen_wurden_noch') + '</p>'+
     '<button class="btn sec" onclick="_closeM(\'_gwDiscard\')">' + T('pf.weiter') + ' bearbeiten</button>'+
     '<button class="btn danger-btn" style="margin-top:10px" onclick="_closeM(\'_gwDiscard\');_closeM(\'_goalEd\')">' + T('pf.aenderungen_verwerfen_btn') + '</button>');}
-function gwSave(){_gwCollect();var M=pmModel();var d=window._gw.draft;var id=window._gw.id;
+function gwSave(){if(!_gwTimesOk()){_gwCollect();return;}_gwCollect();var M=pmModel();var d=window._gw.draft;var id=window._gw.id;
   if(!d.title.trim()){window._gw.step=0;gwRender();var e=document.getElementById('gw_err');if(e)e.textContent='' + T('pf.bitte_gib_deinem_ziel_einen') + '';return;}
   var patch={category:d.category,title:d.title.trim(),description:d.description||'',priority:M.priorityOfRole(d.role),
     timeHorizon:d.timeHorizon,targetDate:d.targetDate||null,sports:d.sports,currentValue:d.currentValue,targetValue:d.targetValue,

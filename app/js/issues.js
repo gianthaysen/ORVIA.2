@@ -134,7 +134,14 @@ function activeModuleKeys(){
   return Object.keys(set);
 }
 /* Module, die im täglichen Check-in abgefragt werden — langfristig stabile (Prävention) fallen raus */
-function checkinIssueKeys(){return activeModuleKeys().filter(function(k){return moduleStatus(k).status!=='praevention';});}
+/* v8-469 (Gian: „Hüfte wird immer angezeigt, obwohl ich nichts habe"): nur Regionen mit einem
+   Signal > 0 in den letzten 7 Tagen VOR dem gewaehlten Tag — oder mit Eintrag > 0 heute. Der heutige
+   Wert 0 blendet nichts aus, solange der Regler offen ist. Neu melden geht jederzeit ueber die Auswahl. */
+function checkinIssueKeys(){
+  return activeModuleKeys().filter(function(k){
+    if(issueScore(k,cur)>0||(window._ciIssueShow&&window._ciIssueShow[k]))return true;
+    for(var i=1;i<=7;i++){var d=new Date(cur+'T12:00');d.setDate(d.getDate()-i);if(issueScore(k,todayStr(d))>0)return true;}
+    return false;});}
 function checkinIssuesHTML(m){
   var keys=checkinIssueKeys();if(!keys.length)return '';
   return keys.map(function(k){

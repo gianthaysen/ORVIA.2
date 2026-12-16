@@ -108,6 +108,11 @@
     var e = (db && db[date]) || {};
     var m = merge(e.morning || null, days && days[date]);
     if (!m) return null;
+    /* v8-469: Schlafqualitaet = Garmins Schlaf-Score, Stress = Tagesschnitt des Vortags.
+       Beides ersetzt die fruehere Selbsteinschaetzung, sobald die Uhr den Wert liefert. */
+    var wd = days && days[date], wy = days && days[shift(date, -1)];
+    if (wd && typeof wd.sleep_score === 'number') { m.sleepQ = Math.max(1, Math.round(wd.sleep_score) / 10); m._sleepQWatch = true; }
+    if (wy && typeof wy.stress_avg === 'number') m.stress = wy.stress_avg >= 51 ? 'High' : wy.stress_avg >= 36 ? 'Med' : 'Low';
     var issues = Object.assign({}, e.issues || {}), carry = null;
     if (m._watchOnly) {
       carry = carryFrom(db, date);

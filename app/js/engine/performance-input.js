@@ -32,7 +32,7 @@
   root.ORVIA = root.ORVIA || {};
   var O = root.ORVIA;
 
-  var VERSION = 'performance-input@2';   /* @2 (K2, 2026-10-29): parseUserTime/normalizeTimeText; validateRace liest „42,39" als 42:39 */
+  var VERSION = 'performance-input@3';   /* @2 (K2, 2026-10-29): parseUserTime/normalizeTimeText; validateRace liest „42,39" als 42:39 */
 
   var EV = O.evidence || (typeof require === 'function' ? (function () {
     try { return require('./evidence.js'); } catch (e) { return null; } })() : null);
@@ -136,9 +136,18 @@
   function normalizeTimeText(raw) {
     if (raw == null) return '';
     var s = String(raw).trim().replace(/[′″'"]/g, ' ').replace(/\s+/g, ' ');
+    /* v8-469: „1:50 h", „1h50", „1 Std 50 min", „unter 1:50" — die App zeigt Zeiten selbst mit „h" an,
+       nahm sie so aber nicht wieder an. 5–6 Ziffern am Stueck sind h mm ss (15000 → 1:50:00). */
+    s = s.replace(/^(sub|unter|ca\.?|<)\s*/i, '');
+    var hm = s.match(/^(\d{1,2})\s*(?:h|std\.?|stunden?)\s*(\d{1,2})?\s*(?:m|min\.?|minuten)?\s*(?:(\d{1,2})\s*(?:s|sek\.?)?)?$/i);
+    if (hm) return hm[1] + ':' + String(hm[2] || 0).padStart(2, '0') + ':' + String(hm[3] || 0).padStart(2, '0');
+    var endH = /\d\s*(h|std\.?|stunden?|uhr)$/i.test(s);
+    s = s.replace(/\s*(h|std\.?|stunden?|uhr|min\.?|minuten)$/i, '');
+    if (/^\d{5,6}$/.test(s)) s = s.slice(0, -4) + ':' + s.slice(-4, -2) + ':' + s.slice(-2);
     var prev;
     do { prev = s; s = s.replace(/(\d)\s*[,. ]\s*(\d{2})(?=$|\s*[,.: ])/, '$1:$2'); } while (s !== prev);
-    return s.replace(/\s*:\s*/g, ':');
+    s = s.replace(/\s*:\s*/g, ':');
+    return (endH && /^\d{1,2}:\d{2}$/.test(s)) ? s + ':00' : s;   /* „1:50 h" ist eindeutig Stunden:Minuten */
   }
   var GOAL_KM = { run_5k: 5, run_10k: 10, half_marathon: 21.0975, halfmarathon: 21.0975, marathon: 42.195, fast5k: 5, fast10k: 10, rowing2k: 2 };
   function kmForGoal(category) { var k = GOAL_KM[String(category || '').toLowerCase()]; return k || null; }
@@ -152,6 +161,13 @@
     ambiguous: 'Nicht eindeutig – bitte mit Stunden angeben, z. B. 0:45:00 oder 1:15:00.',
     missing_module: 'Die Zeit konnte nicht geprüft werden. Bitte die Seite neu laden.'
   };
+  /* Mehrsport- und Langdistanzziele ohne feste Kilometer: zwei Teile sind Stunden:Minuten. */
+  var HOURS_GOAL = { triathlon: 1, ironman: 1, half_ironman: 1, olympic_triathlon: 1, ultra: 1, hyrox: 1 };
+  function parseGoalTime(raw, category) {
+    var km = kmForGoal(category), txt = normalizeTimeText(raw);
+    if (!km && HOURS_GOAL[String(category || '').toLowerCase()] && /^\d{1,2}:\d{2}$/.test(txt)) txt += ':00';
+    return parseUserTime(txt, km);
+  }
   function parseUserTime(raw, km) {
     var txt = normalizeTimeText(raw);
     if (txt === '') return { ok: true, seconds: null, empty: true };
@@ -436,7 +452,7 @@
   var api = {
     VERSION: VERSION, LIMITS: LIMITS, VALUE_FIELDS: VALUE_FIELDS,
     readTime: readTime, distanceKm: distanceKm,
-    normalizeTimeText: normalizeTimeText, parseUserTime: parseUserTime, kmForGoal: kmForGoal, TIME_MSG: TIME_MSG,
+    normalizeTimeText: normalizeTimeText, parseUserTime: parseUserTime, parseGoalTime: parseGoalTime, kmForGoal: kmForGoal, TIME_MSG: TIME_MSG,
     validateRace: validateRace, validateTest: validateTest, validateValue: validateValue,
     protocolsFor: protocolsFor, protocolById: protocolById,
     coverage: coverage
