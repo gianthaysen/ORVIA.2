@@ -1475,7 +1475,7 @@ function buildGoal(){
     distanceKm:(function(){try{if(!_goalPlanInputOn())return null;var _g=goalOf();return (_g&&_g.distanceKm>0)?_g.distanceKm:null;}catch(_){return null;}})(),
     strictTarget:(typeof _goalPlanInputOn==='function'&&_goalPlanInputOn()===true),   /* 4b: ohne Zielzeit state 'no_target' statt 110-Default */
     avg4WeekKm:_avg4,
-    targetWeekKm:Calc.weekKmTarget(daysTo(RACE.date),0),
+    targetWeekKm:Calc.goalWeekKmNeed(daysTo(RACE.date),((typeof goalOf==='function'&&goalOf())||{}).distanceKm),   /* v8-464: Bedarf des Ziels, nicht das persoenliche Wochenziel */
     lrMax28:_longestRunKm(28),   // I2c: distanzbasiert, Session-genau, inkl. Store-/Garmin-Läufe ohne .sub
     ctlNow:ctlArr[ctlArr.length-1]??null,ctlPrev28:ctlArr.length>28?ctlArr[ctlArr.length-29]:null,trackingWeeks,
     loadConfidence:ld.confidence});   // I3a.3: bestehende Last-Confidence für das CTL-Trend-Veto (kein Duplikat)

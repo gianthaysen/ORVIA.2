@@ -96,7 +96,7 @@
       var daysToRace = o.raceDate ? daysBetween(cut, o.raceDate) : 99;
       var trackingWeeks = first ? Math.floor(daysBetween(String(first.date), cut) / 7) : 0;
       var res = null;
-      try { res = C.goalEngine(win, { daysToRace: daysToRace, targetMin: o.targetMin, distanceKm: o.distanceKm || null, strictTarget: true, avg4WeekKm: prevW.reduce(function (a, b) { return a + b; }, 0) / 4, targetWeekKm: C.weekKmTarget ? C.weekKmTarget(daysToRace, 0) : null, lrMax28: lr, ctlNow: null, ctlPrev28: null, trackingWeeks: trackingWeeks, loadConfidence: 'not_assessable' }); } catch (e) { res = null; }
+      try { res = C.goalEngine(win, { daysToRace: daysToRace, targetMin: o.targetMin, distanceKm: o.distanceKm || null, strictTarget: true, avg4WeekKm: prevW.reduce(function (a, b) { return a + b; }, 0) / 4, targetWeekKm: C.goalWeekKmNeed ? C.goalWeekKmNeed(daysToRace, o.distanceKm) : null, lrMax28: lr, ctlNow: null, ctlPrev28: null, trackingWeeks: trackingWeeks, loadConfidence: 'not_assessable' }); } catch (e) { res = null; }
       out.push({ date: cut, tPred: res && res.state !== 'nodata' && num(res.tPred) != null ? res.tPred : null, state: res ? res.state : null });
     }
     return out;
@@ -388,7 +388,7 @@
     try { allGoals = (typeof root.listGoals === 'function') ? root.listGoals() : []; if (O.profileModel && O.profileModel.detectGoalConflicts) { var dec = (root.PROFILE && root.PROFILE.goalConflictDecisions) || []; conflicts = O.profileModel.detectGoalConflicts(allGoals).filter(function (c) { return !dec.some(function (x) { return x.conflictType === c.conflictType && (x.goalIds || []).slice().sort().join(',') === c.goalIds.slice().sort().join(','); }); }); } } catch (e) {}
     var avg4 = null, targetWeek = null, lr28 = null;
     try { var pw = [1, 2, 3, 4].map(function (i) { return root.weekRunKm(i); }).filter(function (v) { return v != null; }); if (pw.length >= 2) avg4 = pw.reduce(function (a, b) { return a + b; }, 0) / pw.length; } catch (e) {}
-    try { if (root.Calc && root.Calc.weekKmTarget && pi && pi.daysTo != null) targetWeek = root.Calc.weekKmTarget(pi.daysTo, 0); } catch (e) {}
+    try { if (root.Calc && root.Calc.goalWeekKmNeed && pi && pi.daysTo != null) targetWeek = root.Calc.goalWeekKmNeed(pi.daysTo, pi.distanceKm); } catch (e) {}
     try { if (typeof root._longestRunKm === 'function') lr28 = root._longestRunKm(28); } catch (e) {}
     var plannedKey = plan ? plan.filter(function (u) { return u.hardRun; }).length : null;
     var series = [];
