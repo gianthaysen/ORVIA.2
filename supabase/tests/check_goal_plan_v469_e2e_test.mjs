@@ -55,7 +55,7 @@ ok('U2 weggefallene Laeufe sind ersetzt, nichts davon gespeichert', p.days && p.
 ok('U3 Vergangenes und Heute bleiben unberuehrt', p.days && !p.days.slice(0, 3).flat().some(x => /\*/.test(x)));
 if (process.env.SHOT) await clean(), await pg.screenshot({ path: process.env.SHOT + '-plan.png', fullPage: true });
 const hero = await pg.evaluate(() => { showTab('heute'); renderDay(); return [gmTodayDoneLabel(), /Tempo starten/.test(document.getElementById('tab-heute').innerText)]; });
-ok('Z4 erledigte Einheit: Startseite laedt nicht mehr zum Start ein', hero[0] === 'Tempo' && !hero[1], hero.join());
+ok('Z4 erledigte Einheit: Startseite laedt nicht mehr zum Start ein', !!hero[0] && !hero[1], hero.join());
 /* 4 · Check-in */
 const c = await pg.evaluate(async () => { const rows = [], add = (d, t, v) => rows.push({ id: d + t, metric_type: t, metric_date: d, measured_at: d + 'T06:00:00Z', source_type: 'garmin', validity: 'valid', is_manual_override: false, [typeof v === 'string' ? 'value_text' : 'value_numeric']: v });
   for (let n = 0; n < 30; n++) { const k = dkey(-n); add(k, 'sleep_duration_min', 399); add(k, 'sleep_score', n ? 80 : 74); add(k, 'resting_hr', 59); add(k, 'hrv_ms', 40); add(k, 'hrv_status', 'unbalanced'); add(k, 'body_battery', 70); add(k, 'stress_avg', n === 1 ? 41 : n ? 25 : 9); }

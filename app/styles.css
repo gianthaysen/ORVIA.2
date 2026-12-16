@@ -5906,3 +5906,12 @@ html[data-swipe-dir="prev"] [id^="tab-"]:not(.hide){animation:tabInPrev .34s cub
 .ci-rep details{margin:4px 0 14px}.ci-rep summary{cursor:pointer;color:var(--muted);font-weight:650;font-size:14px;padding:10px 0}
 /* (1,3,0)-Regel der komprimierten Leiste ueberbieten */
 .tabbar ~ #navPlus.fab.fab-away.fab-away,.tabbar + #navPlus.fab.fab-away.fab-away{transform:translateY(40px) scale(.8);opacity:0;pointer-events:none}
+
+/* v8-470: Intensitaetsurteil im Plan, Frage nach dem Lauf */
+.ig-card summary{display:flex;align-items:center;gap:12px;cursor:pointer;list-style:none;min-height:44px}
+.ig-card summary::-webkit-details-marker{display:none}
+.ig-card summary>span:nth-child(2){flex:1;min-width:0}
+.ig-card b{display:block;font-size:15px}.ig-card small{display:block;color:var(--muted);font-size:12.5px;line-height:1.4;margin-top:2px}
+.ig-card[open] summary>svg{transform:rotate(90deg)}
+.rr-q{font-weight:700;font-size:15px;margin-bottom:10px}.rr-b{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.rr-b .btn{margin:0;padding:12px 6px;font-size:14px}
+.ig-card small::first-letter{text-transform:uppercase}

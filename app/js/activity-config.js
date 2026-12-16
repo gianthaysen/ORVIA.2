@@ -527,6 +527,16 @@
     if (avg > 40 && hrMax > 100 && avg <= hrMax) return { intensity: r1(20 * avg / hrMax - 10), basis: 'hr_average', hardSeconds: null };
     return null;
   }
+  /* v8-470 · PURE: messbare Laufzeit und der harte Anteil davon (ab 80 % HFmax bzw. Z4+Z5), in Minuten.
+     Reihenfolge Zonen > mittlere HF > RPE. RPE 5–6 und fehlende Angaben sind NICHT messbar (null). */
+  function hardMinutes(durSec, zones, avgHr, hrMax, rpe) {
+    var min = durSec > 0 ? durSec / 60 : 0; if (!min) return null;
+    if (zones) { var sum = zones.reduce(function (x, y) { return x + y; }, 0); if (sum >= durSec * HR_MIN_COVERAGE) return { knownMin: min, hardMin: Math.min(min, (zones[3] + zones[4]) / 60) }; }
+    if (avgHr > 40 && hrMax > 100 && avgHr <= hrMax) return { knownMin: min, hardMin: avgHr / hrMax >= 0.8 ? min : 0 };
+    if (rpe > 0 && rpe <= 4) return { knownMin: min, hardMin: 0 };
+    if (rpe >= 7) return { knownMin: min, hardMin: min * 0.5 };
+    return null;
+  }
   function _defaultIntensity(sportId) { return sportId === 'mobility' ? LOAD_INTENSITY_MOBILITY : LOAD_INTENSITY_DEFAULT; }
   function _distKmOf(sportId, distKm, distM) {
     if (distKm != null) return distKm;
@@ -613,7 +623,7 @@
           break;
         }
       }
-      legacyCounted.push({ kind: 'legacy_session', sportId: sp, source: base.source, minutes: dur, durationUnit: 'min', rpe: rpe, rpeSource: rpe != null ? 'measured' : null, distKm: distKm, distM: distM, ambiguity: ambiguousWith ? 'possible_duplicate' : null, ambiguousWith: ambiguousWith });   // P4
+      legacyCounted.push({ _hrAvg: s.hr, kind: 'legacy_session', sportId: sp, source: base.source, minutes: dur, durationUnit: 'min', rpe: rpe, rpeSource: rpe != null ? 'measured' : null, distKm: distKm, distM: distM, ambiguity: ambiguousWith ? 'possible_duplicate' : null, ambiguousWith: ambiguousWith });   // P4
     });
     // Beiträge finalisieren: Berechnungsweg, Confidence, Härte-Signale, Last.
     function finalize(u) {
@@ -656,6 +666,10 @@
       out.hardDay = out.intensityHard || (out.longSession && out.mechanicalImpact);
       out.distKm = u.distKm != null ? u.distKm : null;   // DT1: Distanz im Unit-Vertrag exponieren (Wochen-Aggregation)
       out.distM = u.distM != null ? u.distM : null;
+      if (u.sportId === 'running' && u.minutes > 0) {                                  // v8-470: 80-%-Regel
+        var _hm = hardMinutes(u._a && u._a.durationSeconds > 0 ? u._a.durationSeconds : u.minutes * 60, u._a ? _zonesOf(u._a) : null, u._a ? (u._a.summary && u._a.summary.avgHr) : u._hrAvg, _hrM, u.rpe);
+        if (_hm) { out.knownMin = Math.round(_hm.knownMin * 10) / 10; out.hardMin = Math.round(_hm.hardMin * 10) / 10; }
+      }
       return out;
     }
     var units = canonUnits.map(finalize).concat(legacyCounted.map(finalize));
@@ -925,7 +939,7 @@
     normalizeServerActivity: normalizeServerActivity, mergeAllActivities: mergeAllActivities, attachRecordings: attachRecordings, activityKeys: activityKeys,
     stripForeignFields: stripForeignFields, sportLabel: sportLabel, sportIcon: sportIcon, userSportTiles: userSportTiles, activeSportTilesFromProfile: activeSportTilesFromProfile,
     legacySessionToActivity: legacySessionToActivity, legacySessionKey: legacySessionKey, mergeActivities: mergeActivities, summaryLine: summaryLine,
-    dayOfAct: dayOfAct, dayOfActLocal: dayOfActLocal, hrIntensity: hrIntensity, dailyLoadUnits: dailyLoadUnits, dailyLoadSeries: dailyLoadSeries, weeklyActivityTotals: weeklyActivityTotals, groupActivitySessions: groupActivitySessions,
+    dayOfAct: dayOfAct, dayOfActLocal: dayOfActLocal, hrIntensity: hrIntensity, hardMinutes: hardMinutes, dailyLoadUnits: dailyLoadUnits, dailyLoadSeries: dailyLoadSeries, weeklyActivityTotals: weeklyActivityTotals, groupActivitySessions: groupActivitySessions,
     LONG_SESSION_RULES: LONG_SESSION_RULES
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
