@@ -147,6 +147,7 @@ const run = (day, km, tag, hh) => ({ clientRecordId: 'a:' + day + ':' + km + ':'
     sb.Calc = {
       loadSeries: () => ({ ctl: [] }),
       weekKmTarget: () => 40,
+      goalWeekKmNeed: () => 40,
       goalEngine: (runs, opts) => { captured = opts; return { state: 'ontrack', vetos: [] }; }
     };
     sb.__get = () => captured;
