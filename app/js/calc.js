@@ -566,6 +566,15 @@ function trendDir(a){
    damit ueberall durch und landete faelschlich in besseren Zustaenden als 'Low'.
    Genau das hat die Gegenprobe zu v8-317 aufgedeckt. 'Unbalanced' zaehlt
    bewusst NICHT als schlecht: es heisst leicht neben der eigenen Baseline. */
+/* v8-473 · VERGLEICHSWERT, NICHT WIRKSAM. HRV, Stress, Body Battery, Atmung und Ruhepuls beschreiben weitgehend denselben
+   Zustand, Schlaf-Score und -Konto dieselben Naechte. Hier traegt jede Gruppe nur das Gewicht ihres staerksten Mitglieds
+   statt der Summe. Im Testbetrieb mitprotokolliert: erst echte Tage zeigen, ob er besser passt. */
+var READY_GROUP={'HRV':'autonom','Ruhepuls':'autonom','Stress':'autonom','Body Battery':'autonom','Atemfrequenz':'autonom','Schlaf-Score (Gerät)':'schlaf','Schlaf-Konto':'schlaf','Schlafdauer':'schlaf','Schlafgefühl':'schlaf','Schlafphasen':'schlaf','Befinden':'gefuehl','Muskelkater':'gefuehl','Schmerz':'schmerz'};
+function readinessGrouped(parts){
+  var g={};(parts||[]).forEach(function(p){var k=READY_GROUP[p[0]]||p[0],x=g[k]||(g[k]={s:0,w:0,m:0});x.s+=p[1]*p[2];x.w+=p[2];x.m=Math.max(x.m,p[2]);});
+  var s=0,w=0,out={};Object.keys(g).forEach(function(k){var v=g[k].s/g[k].w;out[k]=Math.round(v);s+=v*g[k].m;w+=g[k].m;});
+  return w?{score:Math.round(s/w),groups:out}:null;
+}
 function hrvBelowBaseline(h){var x=String(h||'').toLowerCase();return x==='low'||x==='poor';}
 function hrvScoreOf(m,ctx){
   if(m.hrvMs&&ctx&&ctx.hrvN>=14&&ctx.hrvBase7!=null&&ctx.hrvSd28!=null&&ctx.hrvSd28>0){
@@ -1446,6 +1455,13 @@ function evaluatePainImpact(n,tt){
   var region=(n.painRegion||'').toLowerCase();
   var impactRegion=/knie|knee|schienbein|shin|achill|fuß|fuss|sprung|ankle|hüft|hip/.test(region);
   var hits=!tt?((n.pain||0)>=5):(impactRegion&&(tt.impact||tt.legLoad));
+  /* v8-473: Empfindlichkeit aus SPORT_PROFILES — Knie, Huefte und Ruecken tragen auch harte Radeinheiten, der Ruecken auch
+     Beintraining. Vorher liess Knie 3/10 volle Radintervalle und Ruecken 3/10 schwere Beine bei GRUEN durch. */
+  if(tt&&!hits&&(n.pain||0)>0){
+    var back=/rücken|back/.test(region),kneeHip=/knie|knee|hüft|hip/.test(region);
+    if(tt.sport==='bike'&&tt.intensity!=='low'&&(kneeHip||back))hits=true;
+    if(tt.sport==='gym'&&tt.legLoad&&back)hits=true;
+  }
   var blocksHard=((n.pain||0)>=5&&impactRegion&&hits);
   return {pain:n.pain||0,region:region,impactRegion:impactRegion,hits:hits,blocksHard:blocksHard};
 }
@@ -2008,7 +2024,7 @@ function nutritionTargets(p){
   return {kcal:kcal,protein:protein,carbs:carbs,fat:fat,base:base,burn:burn,maint:maint,ea:ea,bmr:b,hard:hard,goal:goal,dayType:p.dayType,
     carbsGuide:carbsGuide,carbsBelowGuide:carbs<carbsGuide};
 }
-const Calc={loadWindow,HM_KM,RACE_DATE,avg,median,sd,clampC,fmtPace,fmtTime,fmtDuration,paceZones,bmr,nutritionTargets,ewma,sessionLoad,acwr,
+const Calc={readinessGrouped,loadWindow,HM_KM,RACE_DATE,avg,median,sd,clampC,fmtPace,fmtTime,fmtDuration,paceZones,bmr,nutritionTargets,ewma,sessionLoad,acwr,
   loadModel,loadSeries,loadConfidenceContract,weekKmTarget,setRunWeekProvider,goalWeekKmNeed,effectiveKmTarget,runnaWeek,planStatus,resolvePlanActual,activityDuplicate,racePhases,buildIntervals,swimPace100,aggregateMuscleVolume,muscleVolumeStatus,muscleWeeklyEquivalent,muscleTargetRange,activityPlausibility,moveActivity,isValidRunForAnalytics,applyActivityPatchPreview,racePhase,trendDir,readiness,ampel,hrvScoreOf,riegel,riegelHM,goalEngine,
   easyShare,easyShareDetail,weeklyJump,lrTarget,hrSpread,easyTooHard,efSeries,nextRunRec,heavyLegs,sleepDebt,weightHint,
   recentRunStats,calculateRecommendedWeeklyRunVolume,runLevelOf,RUN_LEVEL_ALIASES,runSeedHistory,

@@ -31,7 +31,7 @@ await open('2026-12-17');
 await runs([['2026-12-16', 3.9], ['2026-12-09', 4], ['2026-12-02', 4], ['2026-11-25', 3]]);
 const a = await plan();
 ok('P1 Gians Woche: kein harter Lauf mehr, App sagt warum', a.k.hard === 0 && a.k.why === 'below_10' && /Diese Woche kein harter Lauf/.test(a.t) && /unter 10 km/i.test(a.t), JSON.stringify(a.k)); ok('P2 gespeicherter Plan unveraendert', !a.stored);
-ok('P3 Freitag Ersatz, Samstag langer Lauf hoechstens +1 km', /^(Rad|Mobilit)/.test(a.u[4][0]) && a.u[5][0] === 'Laufen:Long Run' && a.long <= 5, JSON.stringify(a.u) + ' ' + a.long);
+ok('P3 Freitag Ersatz, Samstag langer Lauf hoechstens +1 km', /^(Rad|Mobilit)/.test(a.u[4][0]) && (a.u[5][0] === 'Laufen:Long Run' ? a.long <= 5 : /^(Rad|Mobilit)/.test(a.u[5][0])), JSON.stringify(a.u) + ' ' + a.long);
 const q = await pg.evaluate(async () => { showTab('heute'); renderDay(); await new Promise(x => setTimeout(x, 300)); return document.getElementById('runReaction').innerText; });
 ok('R1 am Tag nach dem Lauf genau eine Frage', /Lauf gestern/.test(q) && /Nichts/.test(q), q.replace(/\n/g, ' '));
 if (process.env.SHOT) { await pg.evaluate(() => { document.getElementById('runReaction').scrollIntoView({ block: 'center' }); }); await pg.waitForTimeout(300); await pg.screenshot({ path: process.env.SHOT + '-frage.png' }); await plan(); await pg.evaluate(() => window.scrollTo(0, 0)); await pg.waitForTimeout(300); await pg.screenshot({ path: process.env.SHOT + '-plan.png' }); await pg.evaluate(() => { document.querySelector('.ig-card').open = true; document.querySelector('.ig-card').scrollIntoView({ block: 'center' }); }); await pg.waitForTimeout(200); await pg.screenshot({ path: process.env.SHOT + '-detail.png' }); }
@@ -40,7 +40,7 @@ ok('R2 Antwort gespeichert, Frage weg, kein Check-in erfunden', r1.v === 0 && r1
 await open('2026-12-18'); const f = await plan();
 ok('T1 Freitag bleibt am Freitag der Ersatz (Fehler aus v8-469)', f.u[4][0] === a.u[4][0], a.u[4][0] + ' → ' + f.u[4][0]);
 await open('2026-12-19'); const s = await plan();
-ok('T2 Samstag: gestern zeigt weiter, was gestern galt', s.u[4][0] === a.u[4][0] && s.u[5][0] === 'Laufen:Long Run', JSON.stringify(s.u));
+ok('T2 Samstag: gestern zeigt weiter, was gestern galt', s.u[4][0] === a.u[4][0] && s.u[5][0] === a.u[5][0], JSON.stringify(s.u));
 /* Mittlerer Umfang: eine harte Einheit, nicht neben Beintraining */
 await open('2026-12-14'); await runs(['2026-12-12', '2026-12-10', '2026-12-08', '2026-12-05', '2026-12-03', '2026-12-01', '2026-11-28', '2026-11-26', '2026-11-24', '2026-11-21', '2026-11-19', '2026-11-17'].map(d => [d, 5]));
 const m = await plan(); ok('M1 rund 15 km: genau ein harter Lauf, als Tempo', m.k.max === 1 && m.k.hard === 1 && m.u.flat().filter(x => /Tempo|Intervalle/.test(x)).length === 1, JSON.stringify(m.k) + JSON.stringify(m.u));

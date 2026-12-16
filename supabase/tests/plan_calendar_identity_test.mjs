@@ -50,7 +50,8 @@ function sliceBalanced(src, marker) {
   throw new Error('unbalancierter Slice: ' + marker);
 }
 
-const todayIso = new Date().toISOString().slice(0, 10);
+/* Ortszeit wie in der App (todayStr): mit UTC war der Test zwischen 0 und 1 Uhr (Sommer 2 Uhr) rot. */
+const todayIso = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 const addD = (iso, n) => { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const nextWeekSameWeekday = addD(todayIso, 7);
 

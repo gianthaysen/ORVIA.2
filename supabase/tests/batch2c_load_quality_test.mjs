@@ -142,8 +142,9 @@ const dayIso = (offsetDays, hh) => { const d = new Date(); d.setDate(d.getDate()
   ok('T5 ungültige Zone ⇒ Fallback statt Crash', dol({ startedAt: '2026-06-03T22:30:00.000Z' }, 'Not/AZone') === '2026-06-03');
   // Integration: Aktivität gestern 22:30Z = HEUTE in Wien ⇒ zählt heute, nicht als „gestern hart".
   const sbV = makeSb({ tz: 'Europe/Vienna' });
-  const y = new Date(Date.now() - 864e5);
-  const ykUtc = y.getUTCFullYear() + '-' + String(y.getUTCMonth() + 1).padStart(2, '0') + '-' + String(y.getUTCDate()).padStart(2, '0');
+  /* „Gestern" vom Geraetetag aus (wie die App): mit dem UTC-Tag war der Test kurz nach Mitternacht rot. */
+  const heuteLokal = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  const ykUtc = new Date(Date.parse(heuteLokal + 'T12:00:00Z') - 864e5).toISOString().slice(0, 10);
   sbV.localStorage.setItem('orvia_activities_u1', JSON.stringify([
     /* Fix 2026-10-29: 22:30Z ist nur im SOMMER (UTC+2) in Wien schon der Folgetag; im Winter
        (UTC+1) ist es 23:30 desselben Tages — der Test wurde mit der Zeitumstellung am 25.10. rot,

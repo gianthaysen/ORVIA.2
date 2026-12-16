@@ -28,7 +28,7 @@
 (function (root) {
   root.ORVIA = root.ORVIA || {};
   var O = root.ORVIA;
-  var VERSION = 'run-week-model@5';
+  var VERSION = 'run-week-model@6';
   var LEVELS = ['beginner', 'intermediate', 'advanced', 'competitive'];
   var PEAK = {
     5:       { beginner: 25, intermediate: 35, advanced: 45, competitive: 60 },
@@ -44,6 +44,7 @@
 
   function _num(x) { return typeof x === 'number' && isFinite(x) ? x : null; }
   function _half(x) { return Math.round(x * 2) / 2; }
+  function _floorHalf(x) { return Math.floor(x * 2 + 1e-9) / 2; }
   function _level(x) { return LEVELS.indexOf(x) >= 0 ? x : 'intermediate'; }
   function _class(km) {
     var best = null;
@@ -60,34 +61,44 @@
     if (!hist.length || hist.some(function (v) { return _num(v) == null || v < 0; })) return null;   /* unbekannt ist nicht null Kilometer */
     var top = hist.slice().sort(function (a, b) { return b - a; }), max = top[0];
     var used = top.slice(0, 3), base = used.reduce(function (a, b) { return a + b; }, 0) / used.length;
-    var basis = 'measured';
+    var basis = 'measured', maxRaw = max, base0 = base;
     if (base < START[level] * 0.5) { base = START[level] / (1 + STEP[level]); max = Math.max(max, base); basis = 'start'; }
     var ahead = Math.max(0, Math.round(_num(i.ahead) || 0));
     var cls = _class(i.raceKm), peak = cls ? Math.max(PEAK[cls][level], base) : base;
+    /* v8-473 (Gian, 16.12.: keine erzwungene Mindeststeigerung). Unter 20 km gilt EIN relativer Zielwert auf das zuletzt
+       Gelaufene: staerkere der letzten zwei Wochen × (1 + STEP). Gerechnet wird ungerundet, geplant in halben Kilometern
+       ABGERUNDET. Was die Rundung verschluckt, wird nachgeholt, sobald es einen halben Kilometer ergibt (carry): die Kurve
+       bleibt damit immer unter Start × (1 + STEP)^Wochen. START gilt nur noch ohne jede Laufhistorie. */
+    var ch = (i.chain && i.chain.length ? i.chain : hist).map(function (v) { return _num(v) || 0; }), last = Math.max(ch[0] || 0, ch[1] || 0), small = null;
+    if (maxRaw > 0 && Math.max(base0, last) < DELOAD_FROM) {
+      if (last > 0) {
+        var s = STEP[level], carry = 0, low = Infinity;
+        for (var j = 1; j <= Math.min(ch.length, 8); j++) { low = Math.min(low, ch[j - 1]); if (low < ch[j - 1] * 0.97 || !(ch[j - 1] > 0)) break; carry = Math.max(carry, ch[j - 1] * Math.pow(1 + s, j)); }
+        small = { grow: Math.max(last * (1 + s), Math.min(carry, last + 0.5)), last: last };
+      } else small = { grow: Math.min(6, Math.max.apply(null, ch.slice(0, 8))), last: 0 };   /* nach Pause: nie mehr als davor, hoechstens 6 km */
+    }
     var out = { version: VERSION, km: null, base: Math.round(base * 10) / 10, basis: basis, peakKm: cls ? PEAK[cls][level] : null, level: level, phase: 'hold' };
     var w0 = _num(i.weeksToRace), step = STEP[level];
-    if (w0 == null) { out.km = Math.round(base); return out; }
+    if (w0 == null) { out.km = small ? _floorHalf(small.last || small.grow) : Math.round(base); return out; }
     var w = w0 - ahead;
     if (w < 1) { out.km = 0; out.phase = 'past'; return out; }
     /* v8-471: Entlastung erst ab 20 km Basis — eine 9-km-Woche auf 6 zu kuerzen entlastet nichts, es bremst nur den Aufbau. */
-    var isDeload = function (wk) { return base >= DELOAD_FROM && wk > 4 && wk % 4 === 1; };
+    var isDeload = function (wk) { return !small && base >= DELOAD_FROM && wk > 4 && wk % 4 === 1; };
     /* Schritte zaehlen nur Aufbauwochen: nach einer Entlastung geht es EINEN Schritt weiter, nicht zwei. */
     var steps = function (n) { var c = 0; for (var k = 0; k <= n; k++) if (w0 - k > 3 && !isDeload(w0 - k)) c++; return c; };
     var N = steps(Math.max(0, w0 - 4));
     var ramp = function (c) { return N > 0 ? Math.min(base + (peak - base) * c / N, base * Math.pow(1 + step, c)) : base; };
     var v;
     if (w <= 3) {
-      v = (N > 0 ? ramp(N) : max) * ((cls && cls > 12) ? TAPER.long : TAPER.short)[w]; out.phase = 'taper';
+      v = (small ? small.last || small.grow : N > 0 ? ramp(N) : max) * ((cls && cls > 12) ? TAPER.long : TAPER.short)[w]; out.phase = 'taper';
     } else if (isDeload(w)) {
       v = Math.max(base, ramp(steps(ahead))) * DELOAD; out.phase = 'deload';
     } else {
       v = ramp(steps(ahead)); out.phase = cls ? 'build' : 'hold';
-      /* v8-472: 8 % von 7 km sind 560 m und verschwinden in der Rundung — wer den Plan befolgte, blieb wochenlang bei 7 km.
-         Unter 20 km steigt die Woche deshalb um mindestens 1 km gegenueber der staerkeren der letzten zwei (Obergrenze +3 bleibt). */
-      var l2 = Math.max(hist[0] || 0, hist[1] || 0);
-      if (cls && l2 > 0 && l2 < DELOAD_FROM) v = Math.max(v, Math.min(l2 + 1 + ahead, DELOAD_FROM, peak));
+      if (small) v = cls ? Math.min(small.grow, Math.max(peak, small.last)) : (small.last || small.grow);
     }
-    out.km = Math.round(v);
+    out.exactKm = Math.round(v * 100) / 100;
+    out.km = small ? _floorHalf(v) : Math.round(v);
     return out;
   }
 
@@ -131,7 +142,6 @@
     var i = input || {}, base = Math.max.apply(null, [0].concat((i.weeksKm || []).slice(0, 2).map(function (v) { return _num(v) || 0; })));
     return i.held ? Math.max(MIN_RUN, base) : Math.max(CAP_MIN, base + STEP_KM);
   }
-  function _floorHalf(x) { return Math.floor(x * 2 + 1e-9) / 2; }
   function order(runs) {
     var easy = 0;
     return (runs || []).filter(Boolean).map(function (r, n) { var k = r.kind === 'race' ? 0 : r.kind === 'long' ? 1 : (r.kind === 'interval' || r.kind === 'tempo') ? (r.approved ? 3 : 5) : (easy++ ? 4 : 2); return { r: r, n: n, k: k }; })

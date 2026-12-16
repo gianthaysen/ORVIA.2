@@ -607,6 +607,61 @@ function _planDayPut(log,occ,patch){
   var min=dkey(-70);Object.keys(log.d).forEach(function(k){if(k.slice(3,13)<min)delete log.d[k];});
   try{localStorage.setItem(PLAN_DAY_KEY+'_'+log.u,JSON.stringify(log));}catch(_){ }
 }
+/* v8-473 · Protokoll des Testbetriebs: je Konto auf diesem Geraet, hoechstens 200 Eintraege. Enthaelt keine Namen, Orte oder Strecken. */
+var PLAN_JOURNAL_KEY='orvia_plan_journal_v1';
+function planJournal(){try{return JSON.parse(localStorage.getItem(PLAN_JOURNAL_KEY+'_'+((ORVIA.user&&ORVIA.user.id)||''))||'[]');}catch(_){return [];}}
+function _journalAdd(snap){
+  try{var u=ORVIA.user&&ORVIA.user.id;if(!u||!ORVIA.planJournal)return;var r=ORVIA.planJournal.next(planJournal(),snap);if(r.added)localStorage.setItem(PLAN_JOURNAL_KEY+'_'+u,JSON.stringify(r.log));}catch(_){ }
+}
+function _buildNo(){try{return document.querySelector('meta[name="orvia-build"]').content.replace('orvia-','');}catch(_){return '?';}}
+function _journalPlan(raw,out,w,ti){
+  try{
+    var g=w.intensity||{},H=_trainHistory()||{},us=[];
+    out.forEach(function(d,di){if(di<ti)return;(d||[]).forEach(function(it,j){var o=((raw[di]||[])[j])||it;if(o.t!=='Laufen'&&it.t!=='Laufen')return;
+      us.push({date:dkey(di-ti),id:it.id||null,plan:o.l,shown:it.t==='Laufen'?it.l:it.t+' '+it.l,km:it.t==='Laufen'?(w.byId&&w.byId[it.id]!=null?w.byId[it.id]:null):null,why:it.intensityAdjusted||(it.volumeAdjusted?'volume':(it.absenceAdjusted?'absence':null))});});});
+    _journalAdd({kind:'plan',t:new Date().toISOString(),build:_buildNo(),week:dkey(-ti),units:us,basis:{why:g.why||null,lock:g.lock?g.lock.region+':'+g.lock.kind:null,hold:!!g.holdVolume,capacityKm:g.capacityKm,weeksKm:(H.weeksKm||[]).slice(0,4),runsPerWeek:(H.weeksN||[]).slice(0,4),nowKm:Math.round((H.nowKm||0)*10)/10,exactKm:w.exactKm!=null?w.exactKm:null,maxKm:w.maxKm,longest30:H.longest30,phase:w.phase,easy:g.easy?{share:g.easy.share,coverage:g.easy.coverage,basis:g.easy.basis,ok:g.easy.ok}:null,second:g.second||[]}});
+  }catch(_){ }
+}
+function _journalDay(){
+  try{var d=getDecision();if(!d||!d._r)return;var gr=Calc.readinessGrouped(d._r.parts);
+    _journalAdd({kind:'day',t:new Date().toISOString(),build:_buildNo(),week:todayStr(),day:[d.score,d.dayState,(d.recommendedSession||{}).label||null].join(' · '),basis:{why:null,readiness:d._r.score,grouped:gr&&gr.score,groups:gr&&gr.groups,parts:d._r.parts.map(function(p){return [p[0],Math.round(p[1]),p[2]];}),watchOnly:!!(d.basis&&d.basis.watchOnly)}});}catch(_){ }
+}
+/* Was kommt von der Uhr wirklich an? Reine Bestandsaufnahme, nichts wird veraendert. */
+function dataCheck(){
+  var H=_trainHistory()||{done:[]},AC=ORVIA.activityConfig,st=ORVIA.activityStore,from=dkey(-28),tz='UTC',runs=[];
+  try{tz=ORVIA.profileStore.effectiveTimezone()||tz;}catch(_){ }
+  try{st.listActivities().filter(function(a){return a&&!(st.isTombstoned&&st.isTombstoned(a));}).forEach(function(a){var d=AC.dayOfActLocal(a,tz);if(d<from)return;var m=a.metrics||{},h=(m.streams&&m.streams.heart_rate)||null;
+    runs.push({date:d,sport:a.sportId,source:a.source,min:a.durationSeconds?Math.round(a.durationSeconds/60):null,km:a.summary&&a.summary.distanceKm?Math.round(a.summary.distanceKm*10)/10:null,hrStream:h?h.filter(function(v){return v!=null;}).length:0,hrZones:Array.isArray(m.hrZoneS),hrAvg:!!(a.summary&&a.summary.avgHr),linked:!!(st.planLinkOf&&st.planLinkOf(a)),sync:a.syncStatus||null});});}catch(_){ }
+  runs.sort(function(a,b){return a.date<b.date?1:-1;});
+  var w=dayWatch(todayStr()),y=dayWatch(dkey(-1)),miss=['hrv_ms','sleep_score','sleep_duration_min','resting_hr','body_battery'].filter(function(k){return w[k]==null;});if(y.stress_avg==null)miss.push('stress_avg');
+  var only=runs.filter(function(r){return r.sport==='running';}),G=ORVIA.intensityGate,e=G?G.easyShare(H.done,todayStr(),28):null,lt=null;try{lt=JSON.parse(localStorage.getItem('orvia_lthr_v1')||'null');}catch(_){ }
+  var size=0;try{Object.keys(localStorage).forEach(function(k){size+=k.length+(localStorage.getItem(k)||'').length;});}catch(_){ }
+  return {build:_buildNo(),at:new Date().toISOString(),device:String(navigator.userAgent||'').slice(0,160),standalone:!!(navigator.standalone||(window.matchMedia&&matchMedia('(display-mode: standalone)').matches)),online:navigator.onLine,timezone:tz,
+    runs28:only.length,runsWithStream:only.filter(function(r){return r.hrStream>=10;}).length,runsWithZones:only.filter(function(r){return r.hrZones;}).length,runsLinked:only.filter(function(r){return r.linked;}).length,lastActivity:runs.length?runs[0].date:null,
+    hrMax:(function(){try{return ORVIA.sourceContract.hfMax(PROFILE).value;}catch(_){return null;}})(),lthr:lt&&lt.u===((ORVIA.user&&ORVIA.user.id)||'')?{bpm:lt.v,date:lt.d||null}:null,coverage:e?e.coverage:null,easyShare:e&&e.ok?e.share:null,basis:e?e.basis:null,implausible:H.implausible||0,conflicts:H.done.filter(function(r){return r.conflict;}).length,
+    missingToday:miss,pending:(function(){try{return st.pendingActivities().length;}catch(_){return null;}})(),storageKB:Math.round(size/1024),activities:runs};
+}
+function openTestReport(){
+  var c=dataCheck(),J=planJournal(),row=function(l,v,ok){return '<div class="ci-w"><span>'+gmEsc(l)+'</span><b style="color:var(--'+(ok===false?'attention':'text')+')">'+gmEsc(String(v))+'</b></div>';},N={hrv_ms:'HRV',sleep_score:'Schlaf-Score',sleep_duration_min:'Schlafdauer',resting_hr:'Ruhepuls',body_battery:'Body Battery',stress_avg:'Stress gestern'};
+  var log=J.slice(-12).reverse().map(function(e){var t=new Date(e.t),h=t.toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit'})+' '+t.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});
+    var tx=e.kind==='day'?e.day:(e.changes.length?e.changes.map(function(x){return x.from+' → '+(x.to||_uiT('ui.tb_entfaellt'));}).join(', '):_uiT('ui.tb_plan_neu',{km:fmtDe(e.basis.maxKm)}))+(e.basis.why?' · '+_uiT('ui.ig_'+e.basis.why):'');return '<div class="tb-e"><small>'+gmEsc(h)+'</small><div>'+gmEsc(tx)+'</div></div>';}).join('');
+  openSheet({id:'_testRep',title:_uiT('ui.tb_titel'),body:'<div class="ci-wg">'+row(_uiT('ui.tb_laeufe'),c.runs28)+row(_uiT('ui.tb_verlauf'),c.runsWithStream+' / '+c.runs28,c.runsWithStream===c.runs28)+row(_uiT('ui.tb_zonen'),c.runsWithZones+' / '+c.runs28)+row(_uiT('ui.tb_zugeordnet'),c.runsLinked+' / '+c.runs28)+row(_uiT('ui.tb_schwelle'),c.lthr?c.lthr.bpm+' bpm':_uiT('ui.tb_fehlt'),!!c.lthr)+row(_uiT('ui.tb_gemessen'),c.coverage!=null?Math.round(c.coverage*100)+' %':'—',c.coverage>=0.6)+row(_uiT('ui.tb_heute_fehlt'),c.missingToday.length?c.missingToday.map(function(k){return N[k];}).join(', '):_uiT('ui.tb_nichts'),!c.missingToday.length)+row(_uiT('ui.tb_offen'),c.pending||0,!c.pending)+'</div>'+
+    '<div class="sectlabel" style="padding-left:0">'+gmEsc(_uiT('ui.tb_protokoll'))+'</div>'+(log||'<p class="muted">'+gmEsc(_uiT('ui.tb_leer'))+'</p>')+'<p class="muted" style="margin-top:14px">'+gmEsc(_uiT('ui.tb_hinweis'))+'</p>',
+    actions:'<button class="btn sec" onclick="exportTestBackup()">'+gmEsc(_uiT('ui.tb_sichern'))+'</button><button class="btn" onclick="copyTestReport()">'+gmEsc(_uiT('ui.tb_kopieren'))+'</button>'});
+}
+function copyTestReport(){
+  var txt=JSON.stringify({check:dataCheck(),journal:planJournal().slice(-60)});
+  var done=function(){toast(_uiT('ui.tb_kopiert'));},alt=function(){var ta=document.createElement('textarea');ta.value=txt;document.body.appendChild(ta);ta.select();try{document.execCommand('copy');done();}catch(_){ }ta.remove();};
+  try{navigator.clipboard.writeText(txt).then(done).catch(alt);}catch(_){alt();}
+}
+/* Vollstaendige Geraetesicherung. Anmeldedaten (sb-…, Token) bleiben draussen. */
+function testBackupData(){
+  var out={kind:'orvia-device-backup',build:_buildNo(),at:new Date().toISOString(),data:{}};
+  Object.keys(localStorage).forEach(function(k){if(!/^(orvia|gian)_/.test(k)||/token|auth|session_secret/i.test(k))return;out.data[k]=localStorage.getItem(k);});return out;
+}
+function exportTestBackup(){
+  try{var b=new Blob([JSON.stringify(testBackupData())],{type:'application/json'}),url=URL.createObjectURL(b),a=document.createElement('a');a.href=url;a.download='orvia-sicherung-'+todayStr()+'.json';a.click();setTimeout(function(){URL.revokeObjectURL(url);},4000);markBackup();toast(_uiT('ui.tb_gesichert'));}catch(_){toast(_uiT('ui.tb_fehler'));}
+}
 var _INT_UNIT={easy:{l:'Z2 Dauerlauf',d:'ez',kind:'easy'},tempo:{l:'Tempo',d:'tempo',kind:'tempo'},interval:{l:'Intervalle',d:'iv',kind:'interval'}};
 function applyRunVolumeToPlan(plan,off){
   try{
@@ -614,7 +669,7 @@ function applyRunVolumeToPlan(plan,off){
     if(!w||!Array.isArray(plan))return plan;
     var bike=plan.some(function(d){return (d||[]).some(function(it){return it&&it.t==='Rad';});})||((PROFILE&&PROFILE.sports)||[]).some(function(s){return (s.sportId||s)==='cycling';});
     var log=off===0?_planDayLog():null,ti=(new Date(todayStr()+'T12:00').getDay()+6)%7,drop=w.dropped||[],by=(w.intensity&&w.intensity.byId)||{},done=off===0?_linkedOccs():{};
-    return plan.map(function(d,di){var k=dkey(di-ti+7*off);return (d||[]).map(function(it){
+    var out=plan.map(function(d,di){var k=dkey(di-ti+7*off);return (d||[]).map(function(it){
       if(!it||it.t!=='Laufen'||!it.id)return it;
       var occ='po:'+k+':'+it.id;
       if(off===0&&(di<ti||(di===ti&&done[occ])))return log.d[occ]?Object.assign({},it,log.d[occ]):it;
@@ -624,6 +679,8 @@ function applyRunVolumeToPlan(plan,off){
       /* Nach dem Lauf, aber vor seiner Zuordnung, nichts umschreiben — gemerkt bleibt, was vorher galt. */
       if(off===0&&di===ti){var _hx=_trainHistory();if(_hx&&_hx.runDays.indexOf(k)>=0){if(log.d[occ])p=log.d[occ];}else _planDayPut(log,occ,p||{});}
       return p?Object.assign({},it,p):it;});});
+    if(off===0)_journalPlan(plan,out,w,ti);
+    return out;
   }catch(_){return plan;}
 }
 function _absenceAdjustedPlan(plan){
@@ -3508,7 +3565,7 @@ function runWeek(ahead){
     var race=g&&g.raceDate,d=race?daysTo(race):null,wtr=null;
     if(d!=null&&isFinite(d)){var dow=(new Date(todayStr()+'T12:00').getDay()+6)%7;wtr=Math.floor((d+dow)/7)+1;if(wtr<1)return (_runWeekMemo[n]=null);}
     var raceKm=(typeof isRunDistanceGoal==='function'&&isRunDistanceGoal(g))?g.distanceKm:null;
-    var vol=M.volume({level:_runLevel(),weeksKm:hist,raceKm:raceKm,weeksToRace:wtr,ahead:n});
+    var vol=M.volume({level:_runLevel(),weeksKm:hist,raceKm:raceKm,weeksToRace:wtr,ahead:n,chain:(function(){var c=[];for(var b=n-1;b>=0;b--)c.push((_runWeekMemo[b]&&_runWeekMemo[b].weekKm)||0);return c.concat(H?H.weeksKm:hist);})()});
     if(!vol)return (_runWeekMemo[n]=null);
     if(vol.phase==='past')return (_runWeekMemo[n]={weekKm:0,longKm:null,byId:{},phase:'past'});
     var longest=_longestRunKm(28),LR=ORVIA.longRunProgression,lk=null;
@@ -3557,9 +3614,9 @@ function runWeek(ahead){
       /* Laufende Woche: Gelaufenes (auch heute, auch ungeplant) verbraucht Umfang und Plaetze. Verpasstes wird nicht nachgeholt. */
       var _ran=H?H.runDays.filter(function(d){return d>=dkey(-_ti);}).length:0,_open=runs.filter(function(r){return r.open;}),_past={},_places=_raw.length-_al2.drop.length;
       var _cand=M.order(_open).slice(0,Math.max(0,_places-_ran)),_want=_cand.reduce(function(x,r){return x+(_al2.byId[r.id]||3);},0);
-      /* Wer etwas laenger lief als geplant, verliert dafuer nicht gleich den naechsten Lauf: 1 km Spielraum, nie ueber die +3-km-Grenze, nicht bei gehaltenem Umfang. */
+      /* Wer etwas laenger lief als geplant, verliert dafuer nicht gleich den naechsten Lauf: 10 %, hoechstens 1 km Spielraum, nie ueber die +3-km-Grenze, nicht bei gehaltenem Umfang. */
       var _held=gate&&(gate.holdVolume||gate.lock||gate.recentPain||gate.badReaction||gate.why==='load'||gate.why==='illness');
-      if(!_taper&&!_held)_max=Math.max(_max,Math.min(_max+1,M.limit({weeksKm:_wb})));
+      if(!_taper&&!_held)_max=Math.max(_max,Math.min(_max+Math.min(1,_max*0.1),M.limit({weeksKm:_wb})));
       var _room=Math.max(0,_max-_done),_rest=M.distribute({maxKm:Math.min(_want,_room),longCapKm:lk,minRun:2,runs:_cand}),_by={};
       /* Passt die Grundstrecke, bleibt sie je Lauf — faellt eine Einheit weg, werden die uebrigen nicht laenger. */
       if(_want<=_room+0.01&&_cand.length){_rest={byId:{},weekKm:0,longKm:null};_cand.forEach(function(r){var k=_al2.byId[r.id]||3;_rest.byId[r.id]=k;_rest.weekKm+=k;if(r.kind==='long')_rest.longKm=k;});}
@@ -7190,7 +7247,7 @@ function renderCheckinCompact(){try{
   }
   box.dataset.state=d.ciDone?'done':'open';
 }catch(_){ }
-  renderRunReaction();}
+  renderRunReaction();_journalDay();}
 /* --- Module (Struktur 1:1 GM; fehlende Quelle ⇒ „—"/Noch nicht verfügbar) --- */
 function gmTap(mid){return 'class="kcard tap" role="button" tabindex="0" onclick="openMetric(\''+mid+'\')" onkeydown="if(event.key===\'Enter\')openMetric(\''+mid+'\')"';}
 function gmModRecovery(d){var M=d.metrics;
@@ -8760,7 +8817,7 @@ function gmIntensityHTML(){
     '<div class="source">'+gmEsc(_uiT(g.easy.ok?'ui.ig_basis':'ui.ig_basis_duenn',{p:Math.round(g.easy.coverage*100),b:_uiT('ui.ig_b_'+(g.easy.basis||'none'))}))+'</div>'+
     (g.second.length?'<div class="source">'+gmEsc(_uiT('ui.ig_zweite')+' '+g.second.map(function(k){return _uiT('ui.ig2_'+k);}).join(', '))+'</div>':'')+
     (g.holdVolume?'<div class="source">'+gmEsc(_uiT('ui.ig_hold'))+'</div>':'');
-  return '<details class="card tight ig-card" data-gm-slot="plan-intensity"><summary><span class="ig-ic" style="color:var(--'+(g.lock?'attention':'ready')+')">'+icon(g.lock?'alert':'gauge')+'</span><span><b>'+gmEsc(_uiT(g.hard===1?'ui.ig_t1':g.hard?'ui.ig_tn':'ui.ig_t0',{n:g.hard}))+'</b><small>'+gmEsc(sub)+'</small></span>'+icon('chev','xs')+'</summary>'+det+'</details>';
+  return '<details class="card tight ig-card" data-gm-slot="plan-intensity"><summary><span class="ig-ic" style="color:var(--'+(g.lock?'attention':'ready')+')">'+icon(g.lock?'alert':'gauge')+'</span><span><b>'+gmEsc(_uiT(g.hard===1?'ui.ig_t1':g.hard?'ui.ig_tn':'ui.ig_t0',{n:g.hard}))+'</b><small>'+gmEsc(sub)+'</small></span>'+icon('chev','xs')+'</summary>'+det+'<button type="button" class="btn sec" style="margin:12px 0 0" onclick="openTestReport()">'+gmEsc(_uiT('ui.tb_titel'))+'</button></details>';
 }
 /* Frage am Tag nach einem Lauf bzw. zur Neubewertung einer gesperrten Region. Verschwindet nach einem Tipp. */
 function renderRunReaction(){

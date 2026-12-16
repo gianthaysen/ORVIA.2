@@ -5915,3 +5915,6 @@ html[data-swipe-dir="prev"] [id^="tab-"]:not(.hide){animation:tabInPrev .34s cub
 .ig-card[open] summary>svg{transform:rotate(90deg)}
 .rr-q{font-weight:700;font-size:15px;margin-bottom:10px}.rr-b{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.rr-b .btn{margin:0;padding:12px 6px;font-size:14px}
 .ig-card small::first-letter{text-transform:uppercase}
+
+/* v8-473: Protokoll */
+.tb-e{padding:10px 0;border-bottom:1px solid var(--hair);font-size:14px;line-height:1.4}.tb-e small{color:var(--muted);font-size:12px}
