@@ -44,7 +44,7 @@ ok('T2 Samstag: gestern zeigt weiter, was gestern galt', s.u[4][0] === a.u[4][0]
 /* Mittlerer Umfang: eine harte Einheit, nicht neben Beintraining */
 await open('2026-12-14'); await runs(['2026-12-12', '2026-12-10', '2026-12-08', '2026-12-05', '2026-12-03', '2026-12-01', '2026-11-28', '2026-11-26', '2026-11-24', '2026-11-21', '2026-11-19', '2026-11-17'].map(d => [d, 5]));
 const m = await plan(); ok('M1 rund 15 km: genau ein harter Lauf, als Tempo', m.k.max === 1 && m.k.hard === 1 && m.u.flat().filter(x => /Tempo|Intervalle/.test(x)).length === 1, JSON.stringify(m.k) + JSON.stringify(m.u));
-ok('M2 neue Intensitaet: Umfang steigt nicht mit', m.k.hold && m.km <= 15.5, m.km);
+const mx = await pg.evaluate(() => Math.max(...[1, 2, 3, 4].map(weekRunKm))); ok('M2 neue Intensitaet: Umfang steigt nicht mit', m.k.hold && m.km <= mx, m.km + ' von ' + mx);
 const h = await pg.evaluate(() => { for (const n of [3, 5]) { entry(dkey(-n)).morning = { knee: 4 }; } return 1; }); const kn = await plan();
 ok('K1 wiederkehrendes Knie sperrt alle harten Laeufe', kn.k.lock && kn.k.lock.region === 'knee' && !kn.u.flat().some(x => /Tempo|Intervalle/.test(x)) && /Knie/.test(kn.t), JSON.stringify(kn.k));
 const kq = await pg.evaluate(async () => { showTab('heute'); renderDay(); const t = document.getElementById('runReaction').innerText; answerRunReaction(0, 'knee'); return { t, v: DB[todayStr()].morning.knee, gone: document.getElementById('runReaction').style.display === 'none' }; });

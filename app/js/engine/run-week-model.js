@@ -12,15 +12,13 @@
      Aufbau    gleichmaessig von der Basis zum Zielumfang (PEAK je Distanz und Stand), der vier
                Wochen vor dem Rennen erreicht wird — je Woche hoechstens STEP. Reicht die Zeit
                nicht, wird der Zielumfang eben nicht erreicht; die Steigerung bleibt begrenzt.
-     Entlastung jede vierte Woche 75 %, vom Renndatum aus gezaehlt.
+     Entlastung ab 20 km Basis jede vierte Woche 75 %, vom Renndatum aus gezaehlt.
      Taper     letzte drei Wochen nach TAPER. Wer mehr laeuft als PEAK, wird nicht gekuerzt.
      Verteilung Long Run hoechstens LONG_SHARE der Woche und nie ueber dem Kandidaten aus
                long-run-progression; jede andere Einheit hoechstens 75 % des Long Runs.
                Die Summe der Einheiten IST das Wochenziel: passen mehr Kilometer nicht in die
                geplanten Einheiten, sinkt das Ziel, nicht die Vorsicht.
-     Mindestmass (v8-468, Gians Befund 16.12.: vier Laeufe zu je 2 km, auch der Long Run):
-               3 km je Lauf, 4 km der Long Run — dafuer steigt eine zu kleine Woche auf hoechstens
-               FLOOR_MAX (plus Rundung auf halbe Kilometer). Nicht im Taper. Absolute Zugabe: wenige Minuten je Einheit.
+     Mindestmass 3 km je Lauf (v8-468). Seit v8-471 sinkt dafuer die Zahl der Laeufe, nie steigt der Umfang.
 
    PEAK, START, STEP, TAPER und die Anteile sind PRODUKTREGELN in verbreiteter Groessenordnung,
    keine Messgroessen und keine individuelle medizinische Empfehlung.
@@ -30,7 +28,7 @@
 (function (root) {
   root.ORVIA = root.ORVIA || {};
   var O = root.ORVIA;
-  var VERSION = 'run-week-model@3';
+  var VERSION = 'run-week-model@4';
   var LEVELS = ['beginner', 'intermediate', 'advanced', 'competitive'];
   var PEAK = {
     5:       { beginner: 25, intermediate: 35, advanced: 45, competitive: 60 },
@@ -41,7 +39,7 @@
   var START = { beginner: 8, intermediate: 12, advanced: 12, competitive: 12 };
   var STEP = { beginner: 0.06, intermediate: 0.08, advanced: 0.08, competitive: 0.10 };
   var TAPER = { short: { 3: 1, 2: 0.8, 1: 0.5 }, long: { 3: 0.85, 2: 0.65, 1: 0.4 } };
-  var DELOAD = 0.75, MIN_RUN = 3, MIN_LONG = 4, FLOOR_MAX = 13, SECOND_MAX = 0.75;
+  var DELOAD = 0.75, DELOAD_FROM = 20, MIN_RUN = 3, SECOND_MAX = 0.75;
   var WEIGHT = { interval: 1.4, tempo: 1.4 };
 
   function _num(x) { return typeof x === 'number' && isFinite(x) ? x : null; }
@@ -71,7 +69,8 @@
     if (w0 == null) { out.km = Math.round(base); return out; }
     var w = w0 - ahead;
     if (w < 1) { out.km = 0; out.phase = 'past'; return out; }
-    var isDeload = function (wk) { return wk > 4 && wk % 4 === 1; };
+    /* v8-471: Entlastung erst ab 20 km Basis — eine 9-km-Woche auf 6 zu kuerzen entlastet nichts, es bremst nur den Aufbau. */
+    var isDeload = function (wk) { return base >= DELOAD_FROM && wk > 4 && wk % 4 === 1; };
     /* Schritte zaehlen nur Aufbauwochen: nach einer Entlastung geht es EINEN Schritt weiter, nicht zwei. */
     var steps = function (n) { var c = 0; for (var k = 0; k <= n; k++) if (w0 - k > 3 && !isDeload(w0 - k)) c++; return c; };
     var N = steps(Math.max(0, w0 - 4));
@@ -95,13 +94,8 @@
     if (!(W > 0) || !runs.length) return out;
     var longs = runs.filter(function (r) { return r.kind === 'long'; }), long = longs[0] || null;
     var rest = runs.filter(function (r) { return r !== long; });
-    if (input.floor) {
-      var need = rest.length * MIN_RUN + (long ? MIN_LONG : 0);
-      if (W < need) { W = Math.max(W, Math.min(need, FLOOR_MAX)); out.floored = W > input.weekKm; }
-    }
     var minRun = Math.min(MIN_RUN, Math.floor(W / runs.length * 2) / 2);   /* kleine Wochen: lieber kurze Laeufe als mehr als das Ziel */
     var cap = _num(input.longKm) > 0 ? input.longKm : W, L = 0;
-    if (out.floored) cap = Math.max(cap, MIN_LONG);
     if (long) {
       L = rest.length ? Math.min(cap, W * (runs.length >= 4 ? 0.45 : 0.5), W - minRun * rest.length) : Math.min(cap, W);
       L = Math.max(_half(L), minRun);
@@ -119,22 +113,39 @@
     return out;
   }
 
-  /* v8-469 · SCHRITTWEISE STATT SPRUNG (Gian, 16.12.: 4 km je Woche, der Plan stand bei 13).
-     Das Mindestmass je Lauf hob eine kleine Woche sofort auf 13 km. Jetzt steigt die Woche
-     hoechstens um STEP_KM ueber die staerkste der letzten vier; was nicht hineinpasst, wird
-     NICHT gekuerzt, sondern faellt als Lauf weg (Reihenfolge KEEP) und wird im Plan durch
-     gelenkschonende Ausdauer ersetzt. Absolute Grenze statt Prozent: bei 4 km sind 8 % nichts.
-     fit({ recentMaxKm, ahead, weekKm, runs:[{id,kind}] }) → null (passt) | { capKm, keep:[ids], drop:[ids] } */
-  var STEP_KM = 3, CAP_MIN = 6, KEEP = { race: 0, long: 1, easy: 2, tempo: 3, interval: 4 };
-  function fit(input) {
-    var i = input || {}, runs = (i.runs || []).filter(Boolean), rm = _num(i.recentMaxKm), ahead = Math.max(0, _num(i.ahead) || 0);
-    if (rm == null || runs.length < 2) return null;
-    var cap = Math.max(CAP_MIN, rm + STEP_KM) + STEP_KM * ahead, need = Math.max(_num(i.weekKm) || 0, runs.length * MIN_RUN + 1);
-    if (need <= cap || need > FLOOR_MAX + 5) return null;
-    var k = Math.max(1, Math.floor(cap / MIN_RUN));
-    if (k >= runs.length) return null;
-    var sorted = runs.map(function (r, n) { return { r: r, n: n }; }).sort(function (a, b) { return ((KEEP[a.r.kind] != null ? KEEP[a.r.kind] : 2) - (KEEP[b.r.kind] != null ? KEEP[b.r.kind] : 2)) || a.n - b.n; });
-    return { capKm: Math.round(cap * 2) / 2, keep: sorted.slice(0, k).map(function (x) { return x.r.id; }), drop: sorted.slice(k).map(function (x) { return x.r.id; }) };
+  /* v8-471 · LETZTES WORT ZUM UMFANG. v8-469/470 hoben eine kleine Woche ueber das Mindestmass je Lauf wieder ueber die
+     vorher entschiedene Grenze (4 × 10 km ⇒ 13 km samt neuer Intensitaet). Jetzt gilt: maxKm ist die Obergrenze, die
+     Summe der Einheiten liegt IMMER darunter. Passt das Mindestmass nicht, faellt ein Lauf weg — nie steigt die Summe.
+       limit({ weeksKm:[letzte, vorletzte, …], held }) → km   hoechstens STEP_KM ueber der staerkeren der letzten ZWEI Wochen,
+                    mindestens CAP_MIN. Vier Wochen waren zu lang: nach zwei Wochen Pause galt noch der alte Stand.
+                    held (neue Intensitaet, Beschwerden): kein Zuwachs, mindestens ein kurzer Lauf
+       distribute({ maxKm, longCapKm, maxRuns, runs:[{ id, kind, approved }] }) → { weekKm, longKm, byId, drop:[ids] }
+     Reihenfolge: Rennen, Long Run, ein lockerer Lauf, freigegebener harter Lauf, weitere lockere. */
+  var STEP_KM = 3, CAP_MIN = 6;
+  function limit(input) {
+    var i = input || {}, base = Math.max.apply(null, [0].concat((i.weeksKm || []).slice(0, 2).map(function (v) { return _num(v) || 0; })));
+    return i.held ? Math.max(MIN_RUN, base) : Math.max(CAP_MIN, base + STEP_KM);
+  }
+  function _floorHalf(x) { return Math.floor(x * 2 + 1e-9) / 2; }
+  function order(runs) {
+    var easy = 0;
+    return (runs || []).filter(Boolean).map(function (r, n) { var k = r.kind === 'race' ? 0 : r.kind === 'long' ? 1 : (r.kind === 'interval' || r.kind === 'tempo') ? (r.approved ? 3 : 5) : (easy++ ? 4 : 2); return { r: r, n: n, k: k }; })
+      .sort(function (a, b) { return a.k - b.k || a.n - b.n; }).map(function (x) { return x.r; });
+  }
+  function distribute(input) {
+    var i = input || {}, T = _floorHalf(Math.max(0, _num(i.maxKm) || 0)), all = (i.runs || []).filter(Boolean), runs = order(all.filter(function (r) { return r.kind !== 'race'; }));
+    var k = Math.min(runs.length, Math.floor(T / MIN_RUN)); if (!k && T >= 2 && runs.length) k = 1;
+    if (_num(i.maxRuns) != null) k = Math.min(k, Math.max(0, i.maxRuns));
+    var keep = runs.slice(0, k), out = { weekKm: 0, longKm: null, byId: {}, drop: runs.slice(k).map(function (r) { return r.id; }) };
+    if (!k) return out;
+    var lc = _num(i.longCapKm) > 0 ? i.longCapKm : T, a = allocate({ weekKm: T, longKm: lc, runs: keep }), ids = keep.map(function (r) { return r.id; });
+    keep.forEach(function (r) { out.byId[r.id] = Math.min(a.byId[r.id] || 0, _floorHalf(Math.max(2, lc))); });
+    var sum = function () { return ids.reduce(function (x, id) { return x + out.byId[id]; }, 0); };
+    /* Rundung auf halbe Kilometer darf die Grenze nicht reissen. */
+    for (var g = 0; g < 40 && sum() > T + 1e-9; g++) { var big = ids.slice().sort(function (x, y) { return out.byId[y] - out.byId[x]; })[0]; out.byId[big] -= 0.5; }
+    out.weekKm = Math.round(sum() * 10) / 10;
+    keep.forEach(function (r) { if (r.kind === 'long') out.longKm = out.byId[r.id]; });
+    return out;
   }
 
   /* Aufbau einer Qualitaetseinheit aus ihrer Gesamtstrecke — Teile ergeben wieder km. */
@@ -148,7 +159,7 @@
     return { mainKm: main, warmKm: warm, coolKm: Math.round((easy - warm) * 10) / 10 };
   }
 
-  var api = { VERSION: VERSION, PEAK: PEAK, START: START, STEP: STEP, TAPER: TAPER, volume: volume, allocate: allocate, fit: fit, intervalParts: intervalParts, tempoParts: tempoParts };
+  var api = { VERSION: VERSION, PEAK: PEAK, START: START, STEP: STEP, TAPER: TAPER, volume: volume, allocate: allocate, limit: limit, order: order, distribute: distribute, intervalParts: intervalParts, tempoParts: tempoParts };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   O.runWeekModel = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

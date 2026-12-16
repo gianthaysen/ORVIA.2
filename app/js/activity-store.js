@@ -56,7 +56,10 @@
       return out;
     } catch (e) { return []; }
   }
-  function writeAll(arr) { try { localStorage.setItem(key(), JSON.stringify(arr)); return true; } catch (e) { return false; } }
+  /* v8-471: zaehlt jede Aenderung — abgeleitete Zwischenspeicher (Wochenmodell) merken so, dass sie veraltet sind. */
+  var _rev = 0;
+  function revision() { return key() + '#' + _rev; }
+  function writeAll(arr) { _rev++; try { localStorage.setItem(key(), JSON.stringify(arr)); return true; } catch (e) { return false; } }
 
   // Snapshot der Übungen/Sätze (DB-nahe Form) — defensiv, nicht mutierend.
   function snapshotExercises(exercises) {
@@ -513,7 +516,7 @@
   // ---- Löschen + Tombstones (Offline-festes Löschen; verhindert Wiederauftauchen nach Server-Merge) ----
   function tkey() { return 'orvia_activity_tombstones_' + uid(); }
   function readTombstones() { try { var raw = localStorage.getItem(tkey()); var a = raw ? JSON.parse(raw) : []; return Array.isArray(a) ? a : []; } catch (e) { return []; } }
-  function writeTombstones(a) { try { localStorage.setItem(tkey(), JSON.stringify(a)); return true; } catch (e) { return false; } }
+  function writeTombstones(a) { _rev++; try { localStorage.setItem(tkey(), JSON.stringify(a)); return true; } catch (e) { return false; } }
   function tombstones() { return readTombstones(); }
   function pendingDeletes() { return readTombstones().filter(function (t) { return t.syncStatus !== 'synced'; }); }
   function removeTombstone(clientRecordId) { var all = readTombstones().filter(function (t) { return t.clientRecordId !== clientRecordId; }); writeTombstones(all); }
@@ -669,7 +672,7 @@
   }
 
   // Logout/Kontowechsel: nur den eigenen Key leeren (kein Fremddaten-Übertrag).
-  function clearForUserSwitch() { try { localStorage.removeItem(key()); localStorage.removeItem(tkey()); } catch (e) {} }
+  function clearForUserSwitch() { _rev++; try { localStorage.removeItem(key()); localStorage.removeItem(tkey()); } catch (e) {} }
 
   var api = {
     upsertActivityFromWorkout: upsertActivityFromWorkout, upsertManualActivity: upsertManualActivity,
@@ -679,7 +682,7 @@
     correctActivityDuration: correctActivityDuration, setActivityCorrection: setActivityCorrection, repairWorkoutSnapshot: repairWorkoutSnapshot,
     recordingFor: recordingFor, setActivityLink: setActivityLink,
     getWorkoutDetailsForActivity: getWorkoutDetailsForActivity,
-    listActivities: listActivities, markSynced: markSynced, pendingActivities: pendingActivities,
+    listActivities: listActivities, revision: revision, markSynced: markSynced, pendingActivities: pendingActivities,
     mergeServerActivities: mergeServerActivities, SERVER_ONLY_METRIC_KEYS: SERVER_ONLY_METRIC_KEYS.slice(),
     deleteActivity: deleteActivity, isTombstoned: isTombstoned, tombstones: tombstones,
     pendingDeletes: pendingDeletes, removeTombstone: removeTombstone, markDeleteSynced: markDeleteSynced,

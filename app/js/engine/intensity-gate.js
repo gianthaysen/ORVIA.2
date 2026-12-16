@@ -11,8 +11,9 @@
    SPERREN       wiederkehrende oder frische Beschwerden an Huefte/Knie/Schienbein/Sprunggelenk/Fuss,
                  schlechte Reaktion am Tag nach einem Lauf, zu wenig lockeres Laufen (80 %), zu viele
                  andere harte Einheiten.
-   ABSTAND       48 h zwischen harten Laeufen, 72 h bei kleinem Umfang, Einsteigern und nach Rennen.
-                 Nicht am Tag von oder nach schwerem Beintraining bzw. harter Radeinheit.
+   ABSTAND       48 h zwischen harten Laeufen, 72 h bei kleinem Umfang, Einsteigern und nach Rennen — gerechnet vom ENDE
+                 des harten Laufs bis zur ueblichen fruehen Startzeit. Nach schwerem Beintraining oder harter Radeinheit 36 h.
+   DATENLAGE     Ein Durchschnittspuls stuft keinen Lauf ein; ein auffaellig hoher haelt nur den Abstand (maybe).
    UMFANG        Wird Intensitaet neu eingefuehrt, steigt in derselben Woche der Umfang nicht.
    LONG RUN      mehr als 10 % ueber dem laengsten Lauf der letzten 30 Tage nur nach bestandener Pruefung.
 
@@ -23,7 +24,7 @@
    ============================================================ */
 (function (root) {
   root.ORVIA = root.ORVIA || {};
-  var O = root.ORVIA, VERSION = 'intensity-gate@1';
+  var O = root.ORVIA, VERSION = 'intensity-gate@2';
   var LOWER = { knee: 1, hip: 1, shin: 1, ankle: 1, foot: 1 };
   var KM_NONE = 10, KM_ONE = 20, EASY_MIN = 0.8, CLEAR_DAYS = 7, CLEAR_CHECKS = 2;
   var HARD = { interval: 1, tempo: 1 };
@@ -32,26 +33,36 @@
   function day(iso) { return Math.floor(Date.parse(String(iso).slice(0, 10) + 'T12:00:00Z') / 864e5); }
   function _avg(a) { return a.length ? a.reduce(function (x, y) { return x + y; }, 0) / a.length : null; }
 
-  /* Beschwerden je Region. pain: [{ date, region, v }], v 0–10. constraints: [{ region }] = aktive Beschwerden. */
+  /* Beschwerden je Region. pain: [{ date, region, v }], v 0–10, GESAMTE Historie. constraints: [{ region }] = aktiv.
+     v8-471: Zustand statt Fenster. Eine Sperre beginnt, wenn Beschwerden innerhalb von 28 Tagen wiederkehren, und endet
+     NUR durch die Freigabe: zwei gute Rueckmeldungen an verschiedenen Tagen UND sieben Tage seit der letzten Beschwerde.
+     Schweigen und verstrichene Zeit heben nichts auf. Nach der Freigabe sperrt innerhalb von 28 Tagen schon EIN Wert ab 3. */
   function complaints(input) {
     var t = day(input.today), by = {}, out = { lock: null, recent: null, anyIn28: false };
     (input.pain || []).forEach(function (p) {
       if (!p || !LOWER[p.region] || _n(p.v) == null) return;
-      var d = day(p.date); if (d > t || d < t - 27) return;
+      var d = day(p.date); if (!(d <= t)) return;
       (by[p.region] = by[p.region] || {})[d] = Math.max((by[p.region][d] || 0), p.v);
     });
     Object.keys(by).forEach(function (r) {
-      var ds = Object.keys(by[r]).map(Number).sort(function (a, b) { return a - b; });
-      var v = function (d) { return by[r][d]; };
-      if (ds.some(function (d) { return v(d) >= 2; })) out.anyIn28 = true;
-      var recurring = ds.filter(function (d) { return v(d) >= 3; }).length >= 2 || ds.filter(function (d) { return v(d) >= 2; }).length >= 3;
-      var last = ds.filter(function (d) { return v(d) >= 2; }).pop();
-      if (recurring) {
-        var clear = ds.filter(function (d) { return d > last && v(d) <= 1; }).length, since = t - last;
-        if (clear < CLEAR_CHECKS || since < CLEAR_DAYS) {
-          var l = { region: r, kind: 'recurring', clear: clear, clearNeed: CLEAR_CHECKS, daysLeft: Math.max(0, CLEAR_DAYS - since) };
-          if (!out.lock || l.daysLeft > out.lock.daysLeft) out.lock = l;
+      var ds = Object.keys(by[r]).map(Number).sort(function (a, b) { return a - b; }), v = function (d) { return by[r][d]; };
+      var locked = false, last = null, clear = 0, freed = null, from = -Infinity;
+      ds.forEach(function (d) {
+        if (v(d) >= 2) {
+          var win = ds.filter(function (x) { return x > from && x <= d && d - x <= 27; });
+          if (win.filter(function (x) { return v(x) >= 3; }).length >= 2 || win.filter(function (x) { return v(x) >= 2; }).length >= 3 || (freed != null && d - freed <= 27 && v(d) >= 3)) locked = true;
+          last = d; clear = 0;
+        } else if (v(d) <= 1 && locked) {
+          clear++;
+          if (clear >= CLEAR_CHECKS && d - last >= CLEAR_DAYS) { locked = false; freed = d; from = d; }
         }
+      });
+      /* Beide guten Meldungen liegen vor, es fehlten nur noch ruhige Tage. */
+      if (locked && clear >= CLEAR_CHECKS && t - last >= CLEAR_DAYS) locked = false;
+      if (ds.some(function (d) { return t - d <= 27 && v(d) >= 2; })) out.anyIn28 = true;
+      if (locked) {
+        var l = { region: r, kind: 'recurring', clear: Math.min(clear, CLEAR_CHECKS), clearNeed: CLEAR_CHECKS, daysLeft: Math.max(0, CLEAR_DAYS - (t - last)) };
+        out.anyIn28 = true; if (!out.lock || l.daysLeft > out.lock.daysLeft) out.lock = l;
       }
       if (ds.some(function (d) { return (v(d) >= 3 && t - d <= 3) || (v(d) >= 5 && t - d <= 7); })) out.recent = out.recent || { region: r };
     });
@@ -76,11 +87,13 @@
     return res;
   }
 
-  /* Anteil lockerer Laufzeit. done[].knownMin/hardMin: nur Laeufe mit messbarer Intensitaet. */
+  /* Anteil lockerer Laufzeit — nur aus GEMESSENER Zeit. ok = belastbar: mindestens zwei Laeufe und 60 % der Laufzeit gemessen.
+     Ohne ok sperrt die 80-%-Regel nichts (sie gibt aber auch keine zweite harte Einheit frei). */
   function easyShare(done, today, days) {
-    var t = day(today), k = 0, h = 0, n = 0;
-    (done || []).forEach(function (r) { var d = day(r.date); if (d > t || t - d >= days || !(r.knownMin > 0)) return; k += r.knownMin; h += Math.min(r.knownMin, r.hardMin || 0); n++; });
-    return { share: k > 0 ? Math.round((1 - h / k) * 100) / 100 : null, knownMin: k, hardMin: h, runs: n };
+    var t = day(today), k = 0, h = 0, n = 0, all = 0, b = {};
+    (done || []).forEach(function (r) { if (!r || !r.date) return; var d = day(r.date); if (d > t || t - d >= days) return; all += r.minutes || 0; if (!(r.knownMin > 0)) return; k += r.knownMin; h += Math.min(r.knownMin, r.hardMin || 0); n++; b[r.basis || '?'] = (b[r.basis || '?'] || 0) + r.knownMin; });
+    var cov = all > 0 ? Math.min(1, k / all) : 0;
+    return { share: k > 0 ? Math.round((1 - h / k) * 100) / 100 : null, knownMin: k, hardMin: h, runs: n, coverage: Math.round(cov * 100) / 100, ok: n >= 2 && cov >= 0.6, basis: Object.keys(b).sort(function (x, y) { return b[y] - b[x]; })[0] || null };
   }
 
   /* Darf der laengste Lauf ueber die 10-%-Grenze? { capKm, over10, ok, why } */
@@ -104,8 +117,9 @@
 
   /* decide({ today, ahead, weeksKm:[letzte, vorletzte …], level, raceKm, weeksToRace, phase,
        runs:[{ id, kind, date, minutes, hardMin:{tempo,interval}, open }]   Laeufe der betrachteten Woche
-       others:[{ date, type:'legs'|'bike'|'swim' }]                         harte Einheiten (geplant + absolviert)
-       done:[{ date, km, minutes, knownMin, hardMin, hard, race }]          alle Laeufe der letzten 30+ Tage
+       others:[{ date, type:'legs'|'bike'|'swim', done, endH }]             harte Einheiten (geplant + absolviert)
+       done:[{ date, km, minutes, knownMin, hardMin, basis, hard, maybe, race, endH }]  alle Laeufe der letzten 30 Tage; endH = Ende in Stunden ab 0 Uhr
+       startHour   uebliche fruehe Startzeit geplanter Laeufe (sonst 6 Uhr)
        pain, constraints, reactions })
      → { maxHard, capacityKm, cautious, why, lock, second:[…], byId:{ id:{ kind, why, moved } }, holdVolume, easy } */
   function decide(input) {
@@ -130,25 +144,31 @@
       out.maxHard = 1;
       if (cap >= KM_ONE) { out.second = _second(i, { weeks: weeks, C: C, R: R, E: E, done: done, reentry: reentry, t: t }); if (!out.second.length) out.maxHard = 2; }
     }
-    var others = (i.others || []).filter(function (o) { return o && o.date; }).map(function (o) { return { d: day(o.date), type: o.type }; });
+    var others = (i.others || []).filter(function (o) { return o && o.date; }).map(function (o) { return { d: day(o.date), type: o.type, done: !!o.done, endH: o.endH }; });
     var wk = open.length ? (function () { var d = day(open[0].date), m = d - ((d + 3) % 7); return [m, m + 6]; })() : [t, t];   /* 1970-01-01 war Donnerstag */
-    var total = others.filter(function (o) { return o.d >= wk[0] && o.d <= wk[1]; }).length;
-    var hardDone = done.filter(function (r) { return r.hard || r.race; }).map(function (r) { return { d: day(r.date), race: !!r.race }; });
+    var seen = {}, total = others.filter(function (o) { var k = o.d + o.type; if (o.d < wk[0] || o.d > wk[1] || seen[k]) return false; return (seen[k] = true); }).length;   /* geplant UND absolviert = eine */
+    /* v8-471: Stunden statt Kalendertage. Fehlt die Uhrzeit, gilt fuer Absolviertes der spaeteste Zeitpunkt (Mitternacht). */
+    var endOf = function (o, d) { return _n(o.endH) != null ? d * 24 + o.endH : (d + 1) * 24; }, hard0 = _n(i.startHour) != null ? i.startHour : 6, startOf = function (d) { return d * 24 + hard0; };
+    var hardDone = done.filter(function (r) { return r.hard || r.race || r.maybe; }).map(function (r) { return { d: day(r.date), race: !!r.race, sure: !!(r.hard || r.race), end: endOf(r, day(r.date)) }; });
     /* Was diese Woche schon hart GELAUFEN wurde, zaehlt — auch ungeplant. */
-    var openDays = {}; open.forEach(function (r) { openDays[day(r.date)] = 1; });
-    var used = hardDone.filter(function (r) { return r.d >= wk[0] && r.d <= wk[1] && r.d < t; }).length;
+    /* v8-471: auch HEUTE Gelaufenes, sofort. Eine zugeordnete, erledigte Einheit ist nicht mehr offen — nichts zaehlt doppelt. */
+    var used = hardDone.filter(function (r) { return r.sure && r.d >= wk[0] && r.d <= wk[1]; }).length;
     var left = out.maxHard - used, note = out.why || (left <= 0 ? 'already_hard' : null);
     if (!note && total >= (cap < KM_ONE ? 3 : 4)) { left = 0; note = 'other_load'; }
 
     var taken = [];
     var fits = function (d) {
-      var bad = hardDone.concat(taken).some(function (h) { if (h.d === d && d === t && !h.mine) return false; return Math.abs(d - h.d) < ((cautious || h.race) ? 3 : 2); });
-      if (bad) return 'gap';
-      if (others.some(function (o) { return (o.type === 'legs' || o.type === 'bike') ? (o.d === d || o.d === d - 1) : o.d === d; })) return 'other_near';
+      var need = function (race) { return (cautious || race) ? 72 : 48; };
+      if (hardDone.some(function (h) { return startOf(d) - h.end < need(h.race); })) return 'gap';
+      if (taken.some(function (h) { return Math.abs(d - h.d) * 24 < need(false); })) return 'gap';
+      if (others.some(function (o) {
+        if (o.done) return startOf(d) >= o.d * 24 && startOf(d) - endOf(o, o.d) < (o.type === 'swim' ? 12 : 36);
+        return o.type === 'swim' ? o.d === d : (o.d === d || o.d === d - 1);
+      })) return 'other_near';
       return null;
     };
     /* 80 %: Fenster = letzte 14 Tage plus der Rest der Woche. */
-    var planMin = open.reduce(function (a, r) { return a + (r.minutes || 0); }, 0), budget = (1 - EASY_MIN) * (W.knownMin + planMin) - W.hardMin;
+    var planMin = open.reduce(function (a, r) { return a + (r.minutes || 0); }, 0), budget = W.ok ? (1 - EASY_MIN) * (W.knownMin + planMin) - W.hardMin : (1 - EASY_MIN) * planMin;   /* zu wenig Messdaten: nur der Plan selbst zaehlt */
     var kind1 = chooseKind({ cautious: cautious, anyPain: C.anyIn28, raceKm: i.raceKm, weeksToRace: i.weeksToRace });
     var give = function (r, moved) {
       if (left <= 0) return note || 'max';
@@ -165,7 +185,7 @@
     if (denied.some(function (w) { return w === 'gap' || w === 'other_near'; }) && left > 0 && !taken.length)
       open.filter(function (r) { return r.kind === 'easy'; }).some(function (r) { return give(r, true) === null; });
     out.hard = taken.length;
-    out.holdVolume = cautious && taken.length > 0 && !hardDone.some(function (h) { return t - h.d <= 14; });
+    out.holdVolume = cautious && taken.length > 0 && !hardDone.some(function (h) { return h.sure && t - h.d <= 14; });
     if (!out.why && denied.length) out.why = denied[0];
     return out;
   }
@@ -179,8 +199,8 @@
     if (i.phase !== 'build') no.push('phase');
     if ((i.runs || []).length < 4) no.push('runs');
     if (x.C.anyIn28) no.push('pain');
-    if (x.E.share == null || x.E.runs < 4 || x.E.share < EASY_MIN) no.push('easy_share');
-    var h = x.done.filter(function (r) { return r.hard && day(r.date) < x.t; }).sort(function (a, b) { return day(b.date) - day(a.date); })[0];
+    if (!x.E.ok || x.E.runs < 4 || x.E.share < EASY_MIN) no.push('easy_share');
+    var h = x.done.filter(function (r) { return r.hard && day(r.date) <= x.t; }).sort(function (a, b) { return day(b.date) - day(a.date); })[0];
     if (!h || x.R.byRun[h.date] !== 'ok') no.push('reaction');
     return no;
   }
@@ -190,6 +210,9 @@
   function collect(input) {
     var i = input || {}, t = day(i.today), db = i.db || {}, acts = i.byDay || {}, iso = function (d) { return new Date(d * 864e5 + 432e5).toISOString().slice(0, 10); };
     var ti = (t + 3) % 7, H = { done: [], others: [], pain: [], reactions: [], constraints: [], weeksKm: [], runDays: [], longest30: 0, paceMin: null };
+    var starts = [], hourOf = i.hourOf || function () { return null; };
+    /* Ende in Stunden ab 0 Uhr des Starttags (ueber Mitternacht > 24), null ohne Uhrzeit. */
+    var clock = function (u) { var h = u && u.startedAt ? hourOf(u.startedAt) : null; return h == null ? null : { start: h, end: h + (u.durationSeconds > 0 ? u.durationSeconds / 3600 : (u.minutes || 60) / 60) }; };
     var wk = [], pm = 0, pk = 0; for (var w = 0; w < 12; w++) wk.push(0);
     for (var n = 0; n <= ti + 84; n++) {
       var d = iso(t - n), e = (db[d] && typeof db[d] === 'object') ? db[d] : null, ses = (e && e.sessions) || null, km = 0, us = [];
@@ -200,10 +223,12 @@
           if (!(u.distKm > 0) && !(u.minutes > 0)) return;
           km += u.distKm || 0;
           if (n > 30) return;
-          H.done.push({ date: d, km: u.distKm || 0, minutes: u.minutes || 0, knownMin: u.knownMin || 0, hardMin: u.hardMin || 0, hard: race || (u.knownMin ? (u.hardMin || 0) >= 10 : !!u.intensityHard), race: race });
+          var q = u.runIntensity || {}, c = clock(u); if (c) starts.push(c.start);
+          H.done.push({ date: d, km: u.distKm || 0, minutes: u.minutes || 0, knownMin: q.knownMin || 0, hardMin: q.hardMin || 0, basis: q.basis || null, race: race, endH: c ? c.end : null,
+            hard: race || (q.knownMin > 0 && q.hardMin >= 10), maybe: !race && !(q.knownMin > 0) && ((q.est != null && q.est >= 0.5) || u.rpe >= 7) });
           if (u.distKm > H.longest30) H.longest30 = u.distKm;
           if (u.distKm > 0 && u.minutes > 0) { pk += u.distKm; pm += u.minutes; }
-        } else if (n <= 9 && (u.sportId === 'cycling' || u.sportId === 'swimming') && u.intensityHard) H.others.push({ date: d, type: u.sportId === 'cycling' ? 'bike' : 'swim' });
+        } else if (n <= 9 && (u.sportId === 'cycling' || u.sportId === 'swimming') && u.intensityHard) { var co = clock(u); H.others.push({ date: d, type: u.sportId === 'cycling' ? 'bike' : 'swim', done: true, endH: co ? co.end : null }); }
       });
       if (km > 0) H.runDays.push(d);
       if (n > ti) { var wi = Math.floor((n - ti - 1) / 7); if (wi < 12) wk[wi] += km; }
@@ -211,20 +236,26 @@
         var g = ses && ses.Gym, legs = false;
         try { legs = !!(g && ((i.heavyLegs && i.heavyLegs(g)) || (Array.isArray(g.sub) && g.sub.indexOf('Ganzkörper') >= 0 && (g.rpe || 0) >= 7))); } catch (x2) { }
         if (!legs) legs = (acts[d] || []).some(function (a) { return a && a.sportId === 'gym' && /bein|leg ?day|squat|unterk|kniebeuge/i.test(String(a.title || (a.summary && a.summary.name) || '')); });
-        if (legs) H.others.push({ date: d, type: 'legs' });
+        if (legs) { var gl = (acts[d] || []).filter(function (a) { return a && a.sportId === 'gym'; }).map(clock).filter(Boolean).map(function (x3) { return x3.end; }); H.others.push({ date: d, type: 'legs', done: true, endH: gl.length ? Math.max.apply(null, gl) : null }); }
       }
-      if (e && n <= 30) {
+      if (e && n <= 30 && e.runReaction && e.runReaction.v != null) H.reactions.push({ date: d, v: +e.runReaction.v });
+    }
+    /* Beschwerden aus der GANZEN Historie: eine Sperre darf nicht aus dem Fenster fallen. */
+    Object.keys(db).forEach(function (d) {
+      var e = /^\d{4}-\d\d-\d\d$/.test(d) && day(d) <= t && db[d] && typeof db[d] === 'object' ? db[d] : null;
+      if (e) {
         var kn = e.morning && e.morning.knee != null ? +e.morning.knee : (e.issues && e.issues.knee != null ? +e.issues.knee : null);
         if (kn != null) H.pain.push({ date: d, region: 'knee', v: kn });
         ['hip', 'shin', 'ankle', 'foot'].forEach(function (r) { if (e.issues && e.issues[r] != null) H.pain.push({ date: d, region: r, v: +e.issues[r] }); });
-        if (e.runReaction && e.runReaction.v != null) H.reactions.push({ date: d, v: +e.runReaction.v });
       }
-    }
+    });
     /* Schmerz aus der Rueckmeldung zu einem Lauf zaehlt wie eine schlechte Reaktion am Folgetag. */
     (i.debriefs || []).forEach(function (r) { var m = r && r.pain && String(r.id || r.key || '').match(/(\d{4}-\d{2}-\d{2})/); if (m && H.runDays.indexOf(m[1]) >= 0) H.reactions.push({ date: iso(day(m[1]) + 1), v: 3 }); });
     /* Nur Beschwerden, die das Laufen betreffen. Automatisch angelegte ohne Staerke fuehrt das Protokoll. */
     H.constraints = (i.constraints || []).filter(function (c) { return c && c.status === 'active' && ((c.intensity != null && +c.intensity >= 3) || c.currentlyTrainable === false || (c.affectedActivities || []).indexOf('running') >= 0); }).map(function (c) { return { region: c.bodyRegion }; });
     H.weeksKm = wk.map(function (x) { return Math.round(x * 10) / 10; });
+    /* Uebliche fruehe Startzeit: 25. Perzentil der letzten 30 Tage, ab drei Laeufen. */
+    if (starts.length >= 3) { starts.sort(function (a, b) { return a - b; }); H.startHour = starts[Math.floor((starts.length - 1) * 0.25)]; } else H.startHour = null;
     H.paceMin = pk > 3 ? Math.max(4, Math.min(10, pm / pk)) : null;
     return H;
   }

@@ -8,9 +8,10 @@ const J = f => require(path.join(ROOT, 'js', f)); for (const f of ['training-dom
 J('activity-config.js'); J('plan-auto-link.js'); const M = J('engine/run-week-model.js'), PZ = J('engine/performance-zones.js'); let Calc = J('calc.js'); if (!Calc.loadWindow) Calc = globalThis.Calc; const AL = globalThis.ORVIA.planAutoLink, F = J('checkin-field-resolver.js');
 let pass = 0, fail = 0; const ok = (n, c, i) => { console.log((c ? '✅' : '❌') + ' ' + n + (i != null ? '  — ' + i : '')); c ? pass++ : fail++; };
 const runs = ['interval', 'tempo', 'easy', 'long'].map(k => ({ id: k, kind: k }));
-const a = M.allocate({ weekKm: 8, longKm: 4.3, runs, floor: true });
-ok('K1 8-km-Woche mit vier Laeufen: keiner unter 3 km, Long Run am laengsten', Object.values(a.byId).every(v => v >= 3) && a.byId.long > a.byId.easy && a.weekKm === 13, JSON.stringify(a.byId));
-ok('K2 hoechstens 13 km (plus Rundung) durch das Mindestmass, auch bei sechs Laeufen', M.allocate({ weekKm: 8, longKm: 5, floor: true, runs: runs.concat([{ id: 'e2', kind: 'easy' }, { id: 'e3', kind: 'easy' }]) }).weekKm <= 14);
+const a = M.distribute({ maxKm: 8, longCapKm: 5, runs });
+ok('K1 v8-471: 8-km-Woche mit vier Laeufen ⇒ zwei Laeufe ab 3 km, Summe bleibt 8', Object.keys(a.byId).length === 2 && Object.values(a.byId).every(v => v >= 3) && a.byId.long >= a.byId.easy && a.weekKm <= 8 && a.drop.length === 2, JSON.stringify(a));
+ok('K2 Obergrenze haelt fuer jede Kombination', [...Array(60)].every((_, i) => [1, 2, 3, 4, 5, 6].every(n => [2, 4, 9, 30].every(lc => { const r = M.distribute({ maxKm: i / 2, longCapKm: lc, runs: runs.concat([{ id: 'e2', kind: 'easy' }, { id: 'e3', kind: 'easy' }]).slice(-n) }), s = Object.values(r.byId).reduce((x, y) => x + y, 0); return s <= i / 2 + 1e-9 && Math.abs(s - r.weekKm) < 0.06 && (r.longKm || 0) <= lc + 1e-9 && Object.values(r.byId).every(v => v >= 2); }))));
+ok('K3 groessere Wochen: alle vier Laeufe, Summe 30', (r => r.drop.length === 0 && r.weekKm === 30)(M.distribute({ maxKm: 30, longCapKm: 14, runs: runs.map(r => ({ ...r, approved: true })) })));
 ok('K3 Taper und groessere Wochen unveraendert', M.allocate({ weekKm: 8, longKm: 4, runs }).weekKm <= 8 && JSON.stringify(M.allocate({ weekKm: 30, longKm: 14, runs, floor: true }).byId) === JSON.stringify(M.allocate({ weekKm: 30, longKm: 14, runs }).byId));
 const z = Calc.paceZones(21.0975, 130), gz = k => z.find(x => x.k === k); ok('K4 Long Run nie schneller als der lockere Lauf', gz('Long Run').lo >= gz('Easy').lo && gz('Long Run').hi >= gz('Easy').hi);
 

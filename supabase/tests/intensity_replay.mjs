@@ -20,12 +20,20 @@ if (files[1]) {
 const days = Object.keys(db).concat(Object.keys(byDay)).filter(d => /^\d{4}-/.test(d)).sort(), iso = t => new Date(t).toISOString().slice(0, 10);
 const t0 = Date.parse(days[0] + 'T12:00:00Z'), t1 = Date.parse(days[days.length - 1] + 'T12:00:00Z'), err = [], why = {}; let n = 0, allowed = 0;
 for (let t = t0 + 21 * 864e5; t <= t1; t += 864e5) if (new Date(t).getUTCDay() === 1) {
-  const today = iso(t), H = G.collect({ today, byDay, db, unitsOf: AC.dailyLoadUnits, heavyLegs: g => Array.isArray(g.sub) && g.sub.includes('Beine') && (g.rpe ?? 5) >= 7 }), pc = H.paceMin || 6.5;
+  const today = iso(t), H = G.collect({ today, byDay, db, unitsOf: AC.dailyLoadUnits, hourOf: h => { const m = String(h).match(/T(\d\d):(\d\d)/); return m ? +m[1] + +m[2] / 60 : null; }, heavyLegs: g => Array.isArray(g.sub) && g.sub.includes('Beine') && (g.rpe ?? 5) >= 7 }), pc = H.paceMin || 6.5;
   const run = (id, kind, k, km) => ({ id, kind, date: iso(t + k * 864e5), open: true, minutes: km * pc, hardMin: { interval: M.intervalParts(km).reps * 0.8 * pc * 0.85, tempo: M.tempoParts(km).mainKm * pc * 0.88 } });
-  const w = Math.max(6, H.weeksKm[0]), g = G.decide({ today, level: arg('level') || 'intermediate', raceKm: 21.1, weeksToRace: 16, phase: 'build', runs: [run('iv', 'interval', 1, w / 4), run('te', 'tempo', 3, w / 4), run('ez', 'easy', 4, w / 4), run('lr', 'long', 6, w / 3)], ...H });
+  /* wie ui.js runWeek: Umfang → Grenze → Intensitaet → endgueltige Verteilung */
+  const lv = arg('level') || 'intermediate', vol = M.volume({ level: lv, weeksKm: H.weeksKm.slice(0, 4), raceKm: 21.0975, weeksToRace: 16, ahead: 0 }), rm = Math.max(...H.weeksKm.slice(0, 2));
+  let max = Math.min(vol.km, M.limit({ weeksKm: H.weeksKm })); const w = max, g = G.decide({ today, level: arg('level') || 'intermediate', raceKm: 21.1, weeksToRace: 16, phase: vol.phase, startHour: H.startHour, runs: [run('iv', 'interval', 1, w / 4), run('te', 'tempo', 3, w / 4), run('ez', 'easy', 4, w / 4), run('lr', 'long', 6, w / 3)], ...H });
   const lr = G.longRun({ longest30: H.longest30, wantKm: H.longest30 * 1.2, gate: g }), hard = Object.values(g.byId).filter(x => x.kind !== 'easy'), y = hard.length ? 'frei' : (g.why || '?');
+  if (g.holdVolume || g.lock || g.recentPain || g.badReaction) max = Math.min(max, M.limit({ weeksKm: H.weeksKm, held: true }));
+  const runs = [['iv', 'interval'], ['te', 'tempo'], ['ez', 'easy'], ['lr', 'long']].map(([id, k]) => ({ id, kind: g.byId[id] ? g.byId[id].kind : k, approved: !!(g.byId[id] && g.byId[id].kind !== 'easy') })), P = M.distribute({ maxKm: max, longCapKm: lr.capKm || 5, runs });
+  const sum = Object.values(P.byId).reduce((a, b) => a + b, 0), inPlan = runs.filter(r => r.approved && P.byId[r.id]).length;
+  if (Math.abs(sum - P.weekKm) > 0.05) err.push(today + ' Summe ≠ Anzeige'); if (P.weekKm > Math.max(6, rm + 3) + 0.01) err.push(today + ' Umfang ' + P.weekKm + ' ueber Grenze'); if (g.holdVolume && P.weekKm > rm + 0.01) err.push(today + ' Umfang trotz neuer Intensitaet erhoeht');
+  if ((g.lock || g.recentPain) && P.weekKm > Math.max(3, rm) + 0.01) err.push(today + ' Umfang trotz Beschwerden erhoeht');
+  if (P.longKm > (lr.capKm || 5) + 0.01) err.push(today + ' Long Run ueber Pruefung');
   n++; if (hard.length) allowed++; why[y] = (why[y] || 0) + 1;
-  console.log(today, 'km', H.weeksKm.slice(0, 4).join('/').padEnd(20), 'Ø', String(g.capacityKm).padEnd(5), 'locker', g.easy.share == null ? ' ?  ' : g.easy.share.toFixed(2), 'hart', (hard.map(x => x.kind).join('+') || '–').padEnd(9), y, g.lock ? '(' + g.lock.region + ')' : '', '| Long', H.longest30.toFixed(1), '→', (lr.capKm || 0).toFixed(1), lr.ok ? '' : lr.why);
+  console.log(today, 'km', H.weeksKm.slice(0, 4).join('/').padEnd(20), 'Ø', String(g.capacityKm).padEnd(5), 'locker', g.easy.share == null ? ' ?  ' : g.easy.share.toFixed(2), 'hart', (hard.map(x => x.kind).join('+') || '–').padEnd(9), y, g.lock ? '(' + g.lock.region + ')' : '', '| Long', H.longest30.toFixed(1), '→', (lr.capKm || 0).toFixed(1), lr.ok ? '' : lr.why, '| Plan', P.weekKm, 'km =', runs.filter(r => P.byId[r.id]).map(r => ({ easy: 'L', tempo: 'T', interval: 'I', long: 'Lang' })[r.kind] + ' ' + P.byId[r.id]).join(' + '), '| Messbasis', Math.round(g.easy.coverage * 100) + ' %', g.easy.basis || '');
   if (g.capacityKm < 10 && hard.length) err.push(today + ' hart unter 10 km'); if (g.capacityKm < 20 && hard.length > 1) err.push(today + ' zwei unter 20 km'); if (g.lock && hard.length) err.push(today + ' hart trotz Sperre');
   if (hard.length > 1 && g.second.length) err.push(today + ' zweite ohne Freigabe'); if (lr.capKm > Math.max(H.longest30 * 1.1, H.longest30 + 1) + 0.01) err.push(today + ' Long Run zu weit');
 }
