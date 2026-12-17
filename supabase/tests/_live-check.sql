@@ -1,6 +1,6 @@
 -- ============================================================
 -- ORVIA · Live-Schema-Abgleich  (ERZEUGT — nicht von Hand ändern)
--- Quelle: supabase/migrations/ (53 Dateien)
+-- Quelle: supabase/migrations/ (54 Dateien)
 -- Neu erzeugen: node app/tools/gen-live-check.mjs
 -- ============================================================
 -- Diese Abfrage beantwortet die eine Frage, die `public.schema_migrations`
@@ -11,7 +11,7 @@
 -- Leeres Ergebnis = Migrationsdateien und Instanz sind deckungsgleich.
 -- Nur Lesezugriffe.
 --
--- Umfang: 56 Tabellen + 73 Spalten + 69 Indizes + 25 RLS = 223 Prüfungen.
+-- Umfang: 59 Tabellen + 73 Spalten + 71 Indizes + 25 RLS = 228 Prüfungen.
 -- 'rls' prüft, dass row level security auf der Tabelle AKTIV ist (aus = offener Zugriff).
 -- Bewusst NICHT geprüft: einzelne Policies, Constraints-Definitionen, Funktionen, Grants.
 -- ============================================================
@@ -25,6 +25,9 @@ with erwartet(migration, art, tabelle, spalte) as (values
   ('0019','tabelle','device_capabilities',''),
   ('0032','tabelle','engine_decision_log',''),
   ('0003','tabelle','equipment',''),
+  ('0055','tabelle','evidence_entries',''),
+  ('0055','tabelle','evidence_resets',''),
+  ('0055','tabelle','evidence_states',''),
   ('0003','tabelle','exercise_alternatives',''),
   ('0003','tabelle','exercise_equipment',''),
   ('0003','tabelle','exercise_muscles',''),
@@ -162,6 +165,8 @@ with erwartet(migration, art, tabelle, spalte) as (values
   ('0033','index','engine_decision_log_type_idx',''),
   ('0032','index','engine_decision_log_user_idx',''),
   ('0032','index','engine_decision_log_week_idx',''),
+  ('0055','index','eve_pull_idx',''),
+  ('0055','index','evs_pull_idx',''),
   ('0008','index','exercise_muscles_uniq',''),
   ('0047','index','exercises_base_idx',''),
   ('0003','index','exercises_system_idx',''),

@@ -844,7 +844,9 @@
   }
 
   window.orviaLogout = async function () {
+    var evUid = O.user && O.user.id;
     await safeSignOut();
+    try { if (O.evidenceStore) await O.evidenceStore.dropLocal(evUid, false); } catch (e) {}   /* v8-485 */
     try { if (window.orviaClearLocal) window.orviaClearLocal(); } catch (e) {}
     try { ['orvia_active_user', 'orvia_onboard_pending'].forEach(function (k) { localStorage.removeItem(k); }); } catch (e) {}
     O.user = null;
@@ -895,8 +897,10 @@
         alert(T('auth.serverseitige_loeschung_fehlgeschlagen_status', { status: resp.status }));
         return;
       }
+      var evUid = sess.data.session.user && sess.data.session.user.id;
       try { await sb.auth.signOut(); } catch (e) {}
-      try { if (window.clearLocalUserData) window.clearLocalUserData(); } catch (e) {}
+      try { if (O.evidenceStore) await O.evidenceStore.dropLocal(evUid, true); } catch (e) {}   /* v8-485: Aufzeichnung liegt in IndexedDB */
+      try { if (window.orviaClearLocal) window.orviaClearLocal(); } catch (e) {}   /* v8-485: hiess hier clearLocalUserData und lief deshalb nie */
       try {
         localStorage.removeItem('orvia_profile_v1');
         localStorage.removeItem('gian_checkins_v2');

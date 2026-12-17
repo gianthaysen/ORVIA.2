@@ -36,7 +36,7 @@
      verwarf der Guard jede echte Aktivitaet und der Beleg 'harte Laeufe' war im
      Produktivpfad immer leer — die Leistungszonen stuetzten sich nur auf Tests und
      Zielzeit. Verhaltensaenderung, also neue Version. */
-  var VERSION = 'performance-resolver@9';
+  var VERSION = 'performance-resolver@10';
 
   /* Distanzangaben aus dem Profil sind Freitext („10 km", „half_marathon",
      „400m"). Sie werden hier EINMAL gedeutet, statt an jeder Auswertungsstelle
@@ -160,6 +160,10 @@
   }
   function runningInput(profile, opts) {
     var o = Object.assign({ profile: profile }, opts || {}), byId = {};
+    /* v8-485 · Das eigene Rennen zaehlt auch ohne die Markierung „Wettkampf“: am Zieltag, Zieldistanz (−2 bis +5 % wegen der GPS-Messung) und als
+       Ganzes hart. Vorher galt es nur als harter Trainingslauf, also als schwacher Beleg. Gewertet wird die amtliche Distanz, nicht die der Uhr. */
+    var RD = {}, KM = { run_5k: 5, run_10k: 10, half_marathon: 21.0975, marathon: 42.195 }; ((profile && profile.goals) || []).forEach(function (g) { if (g && KM[g.category] && /^\d{4}-\d\d-\d\d$/.test(String(g.targetDate))) RD[g.targetDate] = KM[g.category]; });
+    var RL = (profile && profile.performance && profile.performance.raceLog) || {}; Object.keys(RL).forEach(function (d) { if (RL[d] && RL[d].km > 0 && !RD[d]) RD[d] = RL[d].km; });
     (Array.isArray(o.activities) ? o.activities : []).forEach(function (a) { if (a) [a.id, a.clientRecordId, a.sourceRecordId].forEach(function (k) { if (k) byId[String(k)] = a; }); });
     var races = [], workouts = [], goalTarget = null;
 
@@ -222,6 +226,7 @@
       if (!(km > 0) || !(min > 0)) return;
       var day = a.startedAt ? String(a.startedAt).slice(0, 10) : (a.date || a.localDate || null);
       if (_isRace(a)) { races.push({ distanceKm: km, durationMin: min, date: day, kind: 'race' }); return; }
+      if (RD[day] && km >= RD[day] * 0.98 && km <= RD[day] * 1.05 && _wasHard(a, o, min * 60)) { races.push({ distanceKm: RD[day], durationMin: min, date: day, kind: 'race' }); return; }
       /* v8-479: die Anstrengung entscheidet, nicht der Name. Derselbe lockere 10er ergab als „Long Run“ oder „Tempo“ eine Prognose
          und als „Easy“ keine. Beleg ist nur ein Lauf, der als Ganzes hart war. */
       if (min >= 15 && _wasHard(a, o, min * 60)) { var hb = _hardBlock(a, o); workouts.push({ distanceKm: hb ? hb.km : km, durationMin: hb ? hb.min : min, date: day, type: 'tempo' }); }

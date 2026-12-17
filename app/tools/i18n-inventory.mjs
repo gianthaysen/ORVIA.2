@@ -28,7 +28,7 @@ export function scanFile(p) {
   });
   return out;
 }
-function walk(dir, acc) { readdirSync(dir).forEach(n => { const p = join(dir, n); const st = statSync(p); if (st.isDirectory()) { if (!/engine|knowledge|repos|metrics|node_modules/.test(n)) walk(p, acc); } else if (/\.js$/.test(n)) acc.push(p); }); return acc; }
+function walk(dir, acc) { readdirSync(dir).forEach(n => { const p = join(dir, n); const st = statSync(p); if (st.isDirectory()) { if (!/baseline|engine|knowledge|repos|metrics|node_modules/.test(n)) walk(p, acc); } else if (/\.js$/.test(n)) acc.push(p); }); return acc; }
 export function inventory() { const files = walk(join(APP, 'js'), []).concat([join(APP, 'index.html')]); return files.map(f => ({ file: f.slice(APP.length + 1), hits: scanFile(f) })); }
 if (process.argv[1] && /i18n-inventory\.mjs$/.test(process.argv[1])) {
 const files = walk(join(APP, 'js'), []).concat([join(APP, 'index.html')]);

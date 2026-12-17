@@ -114,9 +114,9 @@
     if (own) { var kd = {}, tz = 'UTC'; try { tz = O.profileStore.effectiveTimezone() || tz; } catch (_) { }   /* Vorbereitung in den acht Wochen vor dem damaligen Rennen */
       O.activityStore.listActivities().forEach(function (a) { var d = a && a.sportId === 'running' && a.summary && O.activityConfig.dayOfActLocal(a, tz), b = d ? diff(d, own.date) : 0; if (b > 0 && b <= 56) kd[d] = Math.max(kd[d] || 0, a.summary.distanceKm || 0); });
       var ds = Object.keys(kd); if (ds.length >= 4) { var ww = [0, 0, 0, 0, 0, 0, 0, 0], ll = 0; ds.forEach(function (d) { ww[Math.floor((diff(d, own.date) - 1) / 7)] += kd[d]; ll = Math.max(ll, kd[d]); }); own.ready = A.ready(Math.max.apply(null, ww), need, ll, nl); } }
-    var rt = function (p, r) { return A.raceTime(p, km, r, own); }, u = band / 200;
+    var rt = function (p, r) { return A.raceTime(p, km, r, own); }, u0 = band / 200, u = Math.sqrt(u0 * u0 + Math.pow(A.raceSpread(km), 2)), ux = u - u0;   /* v8-485: Unsicherheit der Form UND Tagesform des einzelnen Rennens */
     return { km: km, target: goal.targetMin || null, date: N != null ? goal.raceDate : null, pace: pace, weeks: weeks, proj: pr, trend: tr, obs: ob, epoch: cur, block: block, adherence: adh, check: ck, own: own, floor: !!(runPerf.reference && /hard_workout|long_run/.test(runPerf.reference.source)), band: band, gapDays: gap,
-      today: { mid: rt(pace, now), lo: rt(pace * (1 - u), now), hi: rt(pace * (1 + u), now) }, race: N != null ? { mid: rt(z.mid, end), lo: rt(z.lo, best), hi: rt(z.hi, Math.min(now, end)) } : null, ready: { now: now, end: end } };
+      today: { mid: rt(pace, now), lo: rt(pace * (1 - u), now), hi: rt(pace * (1 + u), now) }, race: N != null ? { mid: rt(z.mid, end), lo: rt(z.lo * (1 - ux), best), hi: rt(z.hi * (1 + ux), Math.min(now, end)) } : null, ready: { now: now, end: end } };
   }
   /* Woechentlich eine Vier-Wochen-Prognose ablegen; verglichen wird sie erst, wenn der Stichtag vorbei ist. */
   function logForecast(S, T) {
@@ -128,7 +128,7 @@
   }
 
   /* Inhalt, nicht Laenge: 54:30 → 50:00 ist gleich lang und muss trotzdem sofort wirken (v8-479). */
-  function perfKey() { var p = P() || {}, S = p.performance || {}; return JSON.stringify([S.personalBests || 0, S.tests || 0, S.epochs || 0, S.confirmedRefs || 0, S.ftp || 0 /* v8-483: eine neue FTP wirkte erst nach der naechsten Aktivitaet */, (p.sports || []).map(function (s) { return [s.sportId, s.level, s.fields || 0, s.ftp, s.thresholdHr, s.pace100]; })]); }
+  function perfKey() { var p = P() || {}, S = p.performance || {}; return JSON.stringify([S.personalBests || 0, S.tests || 0, S.epochs || 0, S.confirmedRefs || 0, S.raceLog || 0, S.ftp || 0 /* v8-483: eine neue FTP wirkte erst nach der naechsten Aktivitaet */, (p.sports || []).map(function (s) { return [s.sportId, s.level, s.fields || 0, s.ftp, s.thresholdHr, s.pace100]; })]); }
   /* Aktuelles Leistungsbild, ueberall dasselbe: nicht das vom letzten Zeichnen des Plans. */
   var _cp = null, _cpBusy = false;
   O.currentPerf = function (passive) {   /* passive (v8-481): nur lesen, Leistungsverlauf nicht fortschreiben */

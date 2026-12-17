@@ -632,7 +632,7 @@ function _planDayPut(log,occ,patch){
 var PLAN_JOURNAL_KEY='orvia_plan_journal_v1';
 function planJournal(){try{return JSON.parse(localStorage.getItem(PLAN_JOURNAL_KEY+'_'+((ORVIA.user&&ORVIA.user.id)||''))||'[]');}catch(_){return [];}}
 function _journalAdd(snap){
-  try{var u=ORVIA.user&&ORVIA.user.id;if(!u||!ORVIA.planJournal)return;var r=ORVIA.planJournal.next(planJournal(),snap);if(r.added)localStorage.setItem(PLAN_JOURNAL_KEY+'_'+u,JSON.stringify(r.log));}catch(_){ }
+  try{var u=ORVIA.user&&ORVIA.user.id;if(!u||!ORVIA.planJournal)return;var r=ORVIA.planJournal.next(planJournal(),snap);if(r.added){localStorage.setItem(PLAN_JOURNAL_KEY+'_'+u,JSON.stringify(r.log));if(ORVIA.evidenceLog)ORVIA.evidenceLog.note(r.log[r.log.length-1]);}}catch(_){ }
 }
 function _buildNo(){try{return document.querySelector('meta[name="orvia-build"]').content.replace('orvia-','');}catch(_){return '?';}}
 function _journalPlan(raw,out,w,ti){
@@ -647,6 +647,7 @@ function _journalDay(){
   try{var d=getDecision();if(!d||!d._r)return;var gr=Calc.readinessGrouped(d._r.parts);
     _journalAdd({kind:'day',t:new Date().toISOString(),build:_buildNo(),week:todayStr(),day:[d.score,d.dayState,(d.recommendedSession||{}).label||null].join(' · '),reasons:(d.triggers||[]).map(function(t){return t.title;}),basis:{why:null,readiness:d._r.score,grouped:gr&&gr.score,groups:gr&&gr.groups,parts:d._r.parts.map(function(p){return [p[0],Math.round(p[1]),p[2]];}),watchOnly:!!(d.basis&&d.basis.watchOnly)}});}catch(_){ }
   if(window.ORVIA&&ORVIA.testLog)ORVIA.testLog.note();
+  if(window.ORVIA&&ORVIA.evidenceLog)ORVIA.evidenceLog.tick();   /* v8-485: Gedaechtnis der Vorhersagen und Ergebnisse, liest nur */
 }
 /* Was kommt von der Uhr wirklich an? Reine Bestandsaufnahme, nichts wird veraendert. */
 function dataCheck(){
@@ -9589,17 +9590,23 @@ function gmWeekSumHTML(n,week){
 }
 /* Vorwaerts (was der Plan erreicht) gegen Rueckwaerts (was die Distanz ueblicherweise braucht). Aendert nie den Plan. */
 var GM_LONG_NEED={5:8,10:12,21:16,42:28};   /* Produktregel, km */
+/* v8-485: In den letzten drei Wochen (Tapering) laesst sich nichts mehr aufholen. Dann zaehlt das Gelaufene der letzten zwoelf Wochen, nicht der Plan.
+   Grenze wie im uebrigen Vergleich: 75 % des Ueblichen. Nur ein Hinweis, der Plan aendert sich nicht. */
+function _raceLate(d,need,needLong){
+  if(!(d>=0&&d<=21))return null;var H=_trainHistory(),long=_longestRunKm(84)||0,pk=Math.max.apply(null,((H&&H.weeksKm)||[]).slice(0,12).concat(0));
+  return pk>=need*0.75&&long>=needLong*0.75?null:{days:d,longKm:Math.round(long*10)/10,peakKm:Math.round(pk*10)/10};
+}
 function gmRaceGap(){
   var g=goalOf();if(!g||!g.raceDate||!g.distanceKm||!isRunDistanceGoal(g))return null;var d=daysTo(g.raceDate);if(!(d>=0))return null;
   var N=_weekOffOf(g.raceDate),pk=0,lg=0;for(var i=0;i<=Math.min(N,52);i++){var w=runWeek(i);if(!w)return null;pk=Math.max(pk,w.weekKm||0);lg=Math.max(lg,w.longKm||0);}
   var need=Calc.goalWeekKmNeed(0,g.distanceKm),k=Object.keys(GM_LONG_NEED).sort(function(a,b){return Math.abs(a-g.distanceKm)-Math.abs(b-g.distanceKm);})[0];
   for(var q=0;q<=20;q++)need=Math.max(need||0,Calc.goalWeekKmNeed(q*7,g.distanceKm)||0);
-  return {weeks:N+1,peakKm:pk,longKm:lg,needKm:need,needLong:GM_LONG_NEED[k],ok:pk>=need*0.75&&lg>=GM_LONG_NEED[k]*0.75,target:g.targetMin||null};
+  return {weeks:N+1,peakKm:pk,longKm:lg,needKm:need,needLong:GM_LONG_NEED[k],ok:pk>=need*0.75&&lg>=GM_LONG_NEED[k]*0.75,target:g.targetMin||null,late:_raceLate(d,need,GM_LONG_NEED[k])};
 }
 function gmRaceGapHTML(){
   try{var x=gmRaceGap();if(!x||!(x.needKm>0))return '';var r=function(l,a,b){return '<div><span>'+gmEsc(l)+'</span><b>'+gmEsc(fmtDe(a))+' km</b><b>'+gmEsc(fmtDe(b))+' km</b></div>';};
     return '<div class="card gap-card"><div class="ctitle"><div class="l">'+gmEsc(_uiT('ui.gap_titel'))+'</div></div><div class="gap-t"><div class="gap-h"><span></span><span>'+gmEsc(_uiT('ui.gap_plan'))+'</span><span>'+gmEsc(_uiT('ui.gap_ueblich'))+'</span></div>'+r(_uiT('ui.gap_woche'),x.peakKm,x.needKm)+r(_uiT('ui.gap_lang'),x.longKm,x.needLong)+'</div>'+
-      '<div class="mini-note" style="margin-top:10px">'+icon(x.ok?'check':'alert','xs')+'<div>'+gmEsc(_uiT(x.ok?'ui.gap_ok':'ui.gap_nein'))+'</div></div></div>';
+      '<div class="mini-note" style="margin-top:10px">'+icon(x.ok&&!x.late?'check':'alert','xs')+'<div>'+gmEsc(x.late?_uiT('ui.gap_spaet',{d:x.late.days,a:fmtDe(x.late.longKm),b:fmtDe(x.late.peakKm)}):_uiT(x.ok?'ui.gap_ok':'ui.gap_nein'))+'</div></div></div>';
   }catch(_){return '';}
 }
 /* Aktiver GM2-Pfad: renderPlan rendert NUR den GM-Aufbau — die unsichtbaren Legacy-
@@ -13589,6 +13596,7 @@ function renderGMProfile(){
     gmPRow('gear','Einstellungen','' + _uiT('ui.ansicht_training_datenschutz_und_konto') + '','',"gmOpenProfPage('settings')")+'</div>';
   h+='<div class="sectlabel" data-gm-slot="profile-performance">' + _uiT('ui.leistung_amp_fortschritt') + '</div><div class="setting-group">'+
     gmPRow('gauge','Leistungsdaten',(typeof gmPerfRowSub==='function'?gmPerfRowSub():'' + _uiT('ui.wettkampf_test_und_schwellenwerte') + ''),'',"gmOpenProfPage('performance')")+
+    (window.ORVIA&&ORVIA.evidenceView?gmPRow('gauge',_uiT('ev.titel'),_uiT('ev.zeile'),'',"gmOpenProfPage('evidence')"):'')+
     gmPRow('bolt','Bestzeiten','' + _uiT('ui.persoenliche_rekorde_je_distanz') + '','',"gmOpenProfPage('bestTimes')")+
     gmPRow('shield','Medaillen','' + _uiT('ui.erreichte_und_offene_auszeichnungen') + '','',"gmOpenProfPage('medals')")+
     gmPRow('target','Meilensteine','' + _uiT('ui.fortschritt_richtung_ziel') + '','',"gmOpenProfPage('milestones')")+
@@ -14753,6 +14761,7 @@ var GM_PROF_ROUTES={
   /* G1 (2026-08-07): Leistungsdaten. Ohne diese Seite bleiben Intensitaet,
      Zielprognose, Wochenkilometer und Tagesziele bei „—". */
   performance:function(){return gmProfPerformance();},
+  evidence:function(){return ORVIA.evidenceView?ORVIA.evidenceView.page():'';},   /* v8-485 */
   /* v8-448B: Leistungsentwicklung (Leistungsregister) — nur mit Flag performance_ledger erreichbar. */
   performanceLedger:function(){return gmProfPerformanceLedger();}
 };
