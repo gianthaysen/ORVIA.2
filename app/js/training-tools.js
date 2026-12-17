@@ -12,9 +12,12 @@
   /* ---------- Garmin-Saetze ---------- */
   var raw = {}, busy = false;   /* Rohantwort nur im Arbeitsspeicher */
   function map() { return PROFILE.garminExercises || {}; }
+  /* Gewichtseinheit und Auswertung sind ZWEI Freigaben des Nutzers. Ohne sie zeigt ORVIA die Saetze nur an. */
+  function gate() { return PROFILE && PROFILE.garminSets || {}; }
+  function unit() { return gate().unit === 1000 ? 1000 : null; }
   function edits(a) { var c = a.metrics && a.metrics.corrections && a.metrics.corrections.sets; return c && c.edits || {}; }
-  function parsed(a) { var r = raw[a.id]; return r && r.sets ? O.garminSets.parse(r.sets, { map: map(), edits: edits(a) }) : null; }
-  function store(a, p) { if (!p || !p.ok || a.linkedActivityId || (a.garminSets && a.garminSets.mark === p.mark)) return false; return O.activityStore.setGarminSets(a.id, O.garminSets.toSnapshot(p), { mark: p.mark, missing: p.missing, unitUnclear: p.unitUnclear, at: new Date().toISOString() }).ok; }
+  function parsed(a) { var r = raw[a.id]; return r && r.sets ? O.garminSets.parse(r.sets, { map: map(), edits: edits(a), unit: unit() }) : null; }
+  function store(a, p) { if (!p || !p.ok || !gate().use || !unit() || a.linkedActivityId || (a.garminSets && a.garminSets.mark === p.mark)) return false; return O.activityStore.setGarminSets(a.id, O.garminSets.toSnapshot(p), { mark: p.mark, missing: p.missing, at: new Date().toISOString() }).ok; }
   function load(a) {
     if (raw[a.id] && raw[a.id].done) return Promise.resolve(raw[a.id]); var repo = O.repos && O.repos.activity; if (!repo || !repo.fetchExt) return Promise.resolve(null);
     return Promise.resolve(repo.fetchExt(a.id)).then(function (r) { if (!r || !r.success) return null; return keep(a.id, r.data && r.data.ext); }).catch(function () { return null; });
@@ -25,13 +28,13 @@
   function take(rows) { var n = 0; rows.forEach(function (r) { if (!r || r.source !== 'garmin' || r.sport_id !== 'gym' || !r.metrics || !r.metrics.ext) return; keep(r.id, r.metrics.ext); var a = find(r.id); if (a && open(a) && store(a, parsed(a))) n++; }); return n; }
   /* Im Hintergrund: hoechstens zwoelf Abrufe je Lauf, neueste zuerst. Die letzten sieben Tage werden taeglich neu verglichen (Garmin-Korrekturen). */
   function sync() {
-    if (busy || !O.activityStore || !O.garminSets || !O.user || navigator.onLine === false) return Promise.resolve(0); busy = true; var t = Date.now(), n = 0;
+    if (busy || !gate().use || !O.activityStore || !O.garminSets || !O.user || navigator.onLine === false) return Promise.resolve(0); busy = true; var t = Date.now(), n = 0;
     var L = O.activityStore.listActivities().filter(function (a) { if (!open(a) || t - Date.parse(a.startedAt) > DAYS * 864e5) return false; var g = a.garminSets; return !g || (t - Date.parse(a.startedAt) < 7 * 864e5 && t - Date.parse(g.at) > 864e5); }).sort(function (p, q) { return String(p.startedAt) < String(q.startedAt) ? 1 : -1; }).slice(0, MAX_FETCH);
     return L.reduce(function (p, a) { return p.then(function () { delete raw[a.id]; return load(a); }).then(function () { if (store(a, parsed(a))) n++; }); }, Promise.resolve()).then(function () { busy = false; return n; }, function () { busy = false; return n; });
   }
   function again(aid) { var a = find(aid); if (a) store(a, parsed(a)); if (typeof gmActRedrawKeep === 'function') gmActRedrawKeep(); }
   function find(aid) { return O.activityStore.listActivities().filter(function (x) { return x.id === aid || x.clientRecordId === aid; })[0] || null; }
-  function setText(s) { var w = s.kg != null ? fmtDe(s.kg) + ' kg' : s.kgFrom === 'bodyweight' ? T('koerper') : T('kg_fehlt'); return w + ' <span class="gs-x">×</span> ' + (s.reps != null ? s.reps : T('wdh_fehlt')); }
+  function setText(s) { var w = s.kg != null ? fmtDe(s.kg) + ' kg' : s.kgFrom === 'bodyweight' ? T('koerper') : s.raw != null ? T('kg_roh', { r: fmtDe(s.raw) }) : T('kg_fehlt'); return w + ' <span class="gs-x">×</span> ' + (s.reps != null ? s.reps : T('wdh_fehlt')); }
   /* Anzeige auf der Aktivitaetsseite. null = nicht zustaendig, dann bleibt die bisherige Anzeige. */
   function gymHtml(a) {
     if (!a || a.source !== 'garmin' || a.sportId !== 'gym' || !O.garminSets) return null; var r = raw[a.id];
@@ -41,12 +44,31 @@
       var S = Array.isArray(r.summary) ? r.summary : [], h = S.map(function (x) { var q = O.garminSets.parse([{ setType: 'ACTIVE', exercises: [{ category: x.category, name: x.subCategory || x.name || null }] }]); return '<div class="gymset-row tt-sum"><b>' + E(q.ok ? q.exercises[0].name : x.category) + '</b><span>' + E([x.sets != null ? T('n_saetze', { n: x.sets }) : null, x.reps != null ? x.reps + ' ' + T('wdh') : null].filter(Boolean).join(' · ')) + '</span></div>'; }).join('');
       return h + '<p class="muted" style="margin-top:10px">' + E(T(r.state === 'empty' ? 'leer' : r.state === 'failed' ? 'fehler' : 'aus')) + '</p>';
     }
-    var m = p.missing, w = [p.unitUnclear ? T('einheit') : null, m.exercise ? T('x_uebung', { n: m.exercise }) : null, m.kg ? T('x_kg', { n: m.kg }) : null, m.reps ? T('x_wdh', { n: m.reps }) : null].filter(Boolean);
+    var m = p.missing, w = [ m.exercise ? T('x_uebung', { n: m.exercise }) : null, m.kg ? T('x_kg', { n: m.kg }) : null, m.reps ? T('x_wdh', { n: m.reps }) : null].filter(Boolean);
     return p.exercises.map(function (e) {
       var rows = e.sets.map(function (s, i) { return '<button type="button" class="gymset-row tt-set' + (s.dropped ? ' tt-off' : '') + '" onclick="ORVIA.trainingTools.editSet(\'' + id + '\',\'' + s.id + '\')"><span>' + E(T('satz', { n: i + 1 })) + '</span><strong>' + setText(s) + '</strong><em>' + E([s.durationS ? s.durationS + ' s' : null, s.restS ? T('pause', { s: gmAaClock(s.restS) }) : null, s.edited ? T('geaendert') : null].filter(Boolean).join(' · ')) + '</em></button>'; }).join('');
       var sup = e.supersetWith ? p.exercises.filter(function (x) { return x.key === e.supersetWith; })[0] : null;
       return '<div class="gymex"><div class="gymex-head"><b>' + E(e.name) + '</b><span>' + E([e.assisted ? T('hilfe') : null, e.singleSide ? T('seite') : null, sup ? T('supersatz', { n: sup.name }) : null].filter(Boolean).join(' · ')) + '</span></div>' + rows + (e.known ? '' : '<button type="button" class="btn sec tt-as" onclick="ORVIA.trainingTools.assign(\'' + id + '\',\'' + E(e.key) + '\')">' + E(T('zuordnen')) + '</button>') + '</div>';
-    }).join('') + (w.length ? '<p class="muted" style="margin-top:10px">' + E(w.join(' · ')) + '</p>' : '') + '<button type="button" class="btn sec" style="margin-top:12px" onclick="ORVIA.trainingTools.template(\'' + id + '\')">' + E(T('vorlage')) + '</button>';
+    }).join('') + gateHtml(p, id) + (w.length ? '<p class="muted" style="margin-top:10px">' + E(w.join(' · ')) + '</p>' : '') + '<button type="button" class="btn sec" style="margin-top:12px" onclick="ORVIA.trainingTools.template(\'' + id + '\')">' + E(T('vorlage')) + '</button>';
+  }
+  function gateHtml(p, id) {
+    var b = function (f, k, s) { return '<button type="button" class="btn' + (s ? ' sec' : '') + ' tt-as" onclick="ORVIA.trainingTools.' + f + '(\'' + id + '\')">' + E(T(k)) + '</button>'; }, t = function (k) { return '<p class="muted" style="margin-top:10px">' + E(T(k)) + '</p>'; };
+    if (p.unitOpen) return t('einheit_offen') + b('checkUnit', 'einheit_pruefen'); if (!unit()) return '';
+    return gate().use ? t('aus_an') + b('useSets', 'aus_stop', 1) : t('aus_aus') + b('useSets', 'aus_start');
+  }
+  /* Einheit belegen: der Nutzer liest die kg in Garmin Connect ab, ORVIA prueft den Faktor. Ein einziger Widerspruch verhindert die Freigabe. */
+  function checkUnit(aid) {
+    var a = find(aid), p = a && parsed(a), seen = {}, L = []; if (!p || !p.ok) return; p.exercises.forEach(function (e) { e.sets.forEach(function (s, i) { if (s.raw != null && !s.edited && !seen[s.raw] && L.length < 4) { seen[s.raw] = 1; L.push({ raw: s.raw, l: e.name + ', ' + T('satz', { n: i + 1 }) }); } }); });
+    openSheet({ id: '_ttUnit', title: E(T('einheit_pruefen')), body: '<p class="muted">' + E(T('einheit_t')) + '</p>' + L.map(function (x, i) { return '<div class="gm-field"><label for="tt_u' + i + '">' + E(x.l + ' (' + T('roh', { r: fmtDe(x.raw) }) + ')') + '</label><input id="tt_u' + i + '" inputmode="decimal" placeholder="kg"></div>'; }).join('') + '<p class="ob2-err" id="tt_er" role="alert"></p>', actions: '<button class="btn" id="tt_ok">' + E(T('speichern')) + '</button>' });
+    $('tt_ok').onclick = function () {
+      var P = L.map(function (x, i) { var v = $('tt_u' + i).value.trim().replace(',', '.'); return v === '' ? null : { raw: x.raw, kg: Number(v) }; }).filter(Boolean), all = (gate().pairs || []).concat(P), r = O.garminSets.unitCheck(all);
+      if (!r.ok && r.reason === 'mismatch') { $('tt_er').textContent = T('einheit_falsch', { r: fmtDe(r.bad[0].raw), k: fmtDe(r.bad[0].kg) }); return; }
+      PROFILE.garminSets = Object.assign({}, gate(), { pairs: all.slice(-12) }, r.ok ? { unit: 1000, unitAt: todayStr() } : {}); save(); if (!r.ok) { $('tt_er').textContent = T('einheit_mehr'); return; } _closeM('_ttUnit'); toast(T('einheit_ok')); again(aid);
+    };
+  }
+  function useSets(aid) {
+    var on = !gate().use; PROFILE.garminSets = Object.assign({}, gate(), { use: on, useAt: todayStr() }); save();
+    O.activityStore.listActivities().forEach(function (a) { if (!on && a.garminSets) O.activityStore.setGarminSets(a.id, null, null); else if (on && raw[a.id]) store(a, parsed(a)); }); again(aid);
   }
   function lib(cb) { gmExLibEnsure(function (L) { cb(Object.keys(L || {}).map(function (k) { return { exerciseId: k, name: L[k].name, slug: L[k].slug || null, movementPattern: L[k].movementPattern || L[k].movement_pattern || null }; }).filter(function (x) { return x.name; }).sort(function (a, b) { return a.name.localeCompare(b.name, 'de'); })); }); }
   function assign(aid, key) {
@@ -83,29 +105,31 @@
   function useTemplate(di, ii, id) { var t = (PROFILE.gymTemplates || []).filter(function (x) { return x.id === id; })[0]; if (!t) return; var l = []; t.exercises.forEach(function (e) { var r = O.strengthPlan.insertExercise(l, { exerciseId: e.exerciseId, sets: e.sets, minReps: e.minReps, maxReps: e.maxReps, targetWeightKg: e.targetWeightKg }); if (r.ok) l = r.exercises; }); _peCommit(di, ii, l); renderPlanEditor(); }
 
   /* ---------- FTP und Watt ---------- */
-  function ftpNow(place) {
+  function ftpNow(place, date) {
+    /* Vergangene Einheit: der DAMALS gueltige Wert, sonst keiner. Eine neue FTP schreibt die Vergangenheit nicht um. */
+    if (date && date < todayStr()) { var h = null; try { h = O.athleteModel.at(PROFILE.performance.epochs, 'cycling', date); } catch (_) { } return h && h.value > 0 && h.from <= date ? { w: Math.round(h.value), source: 'verlauf', date: h.from, place: null } : null; }
     var f = PROFILE && PROFILE.performance && PROFILE.performance.ftp || {}, c = null; try { c = O.currentPerf(true).sports.cycling; } catch (_) { }
     var sep = place === 'indoor' ? f.indoorWatts : place === 'outdoor' ? f.outdoorWatts : null; if (sep > 0) return { w: sep, source: f.source || 'manual', date: f.measuredAt || null, place: place };
     return c && c.ok && c.ftpWatts > 0 ? { w: c.ftpWatts, source: c.reference && c.reference.source === 'test' ? 'test' : f.valueWatts > 0 ? f.source || 'manual' : 'profile', date: c.reference && c.reference.date || f.measuredAt || null, place: null } : null;
   }
   function weight() { try { var w = PROFILE.performance && PROFILE.performance.body && PROFILE.performance.body.weight; return +(w && w.value) || +PROFILE.weightKg || null; } catch (_) { return null; } }
   function indoor() { return PROFILE.planWishes && PROFILE.planWishes.bikePlace === 'outdoor' ? 'outdoor' : 'indoor'; }
-  function bikePlan(it, total) {
-    if (!it || it.t !== 'Rad' || !O.bikePower) return null; var iv = /(\d+)\s*[×x]\s*(\d+)\s*min/.exec(String(it.d || '')), k = iv ? 'hard' : it.kind === 'bike_recovery' ? 'recovery' : it.kind === 'bike_long' ? 'long' : 'easy', f = ftpNow(indoor());
+  function bikePlan(it, total, date) {
+    if (!it || it.t !== 'Rad' || !O.bikePower) return null; var iv = /(\d+)\s*[×x]\s*(\d+)\s*min/.exec(String(it.d || '')), k = iv ? 'hard' : it.kind === 'bike_recovery' ? 'recovery' : it.kind === 'bike_long' ? 'long' : 'easy', f = ftpNow(indoor(), date);
     if (!iv && (it.kind === 'bike_hard' || !(total > 0))) return null; var p = O.bikePower.plan({ minutes: total, kind: k, reps: iv && +iv[1], repMin: iv && +iv[2], ftp: f && f.w }); if (p) p.from = f; return p;
   }
   function graph(p) {
     var F = O.bikePower.flat(p), W = 320, H = 92, x = 0, top = 125; var y = function (v) { return H - Math.min(v, top) / top * H; };
     return '<svg viewBox="0 0 ' + W + ' ' + H + '" class="tt-g" role="img" aria-label="' + E(T('verlauf')) + '"><line x1="0" x2="' + W + '" y1="' + y(100) + '" y2="' + y(100) + '" class="tt-ftp"/>' + F.map(function (s) { var w = s.min / p.total * W, a = s.ramp ? s.lo : (s.lo + s.hi) / 2, b = s.ramp ? s.hi : a, r = '<polygon class="' + (Math.max(s.lo, s.hi) > 90 ? 'tt-h' : 'tt-e') + '" points="' + [x, H, x, y(a).toFixed(1), (x + w - 1).toFixed(1), y(b).toFixed(1), (x + w - 1).toFixed(1), H].join(' ') + '"/>'; x += w; return r; }).join('') + '</svg>';
   }
-  function bikeHtml(it, total, ref) {
-    var p = bikePlan(it, total); if (!p) return null; var row = function (s, n) { var lo = Math.min(s.lo, s.hi), hi = Math.max(s.lo, s.hi); return '<div><b>' + E((n > 1 ? n + ' × ' : '') + s.min + ' min') + '</b><span>' + E(T('b_' + s.k)) + '<br><small>' + E([p.watts ? (s.ramp ? s.loW + ' → ' + s.hiW : s.loW + '–' + s.hiW) + ' W' : T('anstr', { r: s.rpe }), p.watts ? (s.ramp ? s.lo + ' → ' + s.hi : lo + '–' + hi) + ' % FTP' : null, s.cad ? s.cad + ' U/min' : null].filter(Boolean).join(' · ')) + '</small></span></div>'; };
+  function bikeHtml(it, total, ref, date) {
+    var p = bikePlan(it, total, date); if (!p) return null; var row = function (s, n) { var lo = Math.min(s.lo, s.hi), hi = Math.max(s.lo, s.hi); return '<div><b>' + E((n > 1 ? n + ' × ' : '') + s.min + ' min') + '</b><span>' + E(T('b_' + s.k)) + '<br><small>' + E([p.watts ? (s.ramp ? s.loW + ' → ' + s.hiW : s.loW + '–' + s.hiW) + ' W' : T('anstr', { r: s.rpe }), p.watts ? (s.ramp ? s.lo + ' → ' + s.hi : lo + '–' + hi) + ' % FTP' : null, s.cad ? s.cad + ' U/min' : null].filter(Boolean).join(' · ')) + '</small></span></div>'; };
     var f = p.from, h = '<div class="coach-card"><h3>' + E(_uiT('ui.so_ablauf')) + '</h3>' + graph(p) + '<div class="so-l">' + p.steps.map(function (s) { return row(s, s.reps) + (s.rest ? row(s.rest, s.reps - 1) : ''); }).join('') + '</div></div>';
-    h += '<div class="mini-note" style="margin:0 18px 14px">' + icon('info', 'xs') + '<div>' + E(p.watts ? T('ftp_basis', { w: f.w, s: T('q_' + f.source), d: f.date ? f.date.split('-').reverse().join('.') : T('datum_fehlt') }) : T('ftp_ohne')) + '</div></div>';
+    h += '<div class="mini-note" style="margin:0 18px 14px">' + icon('info', 'xs') + '<div>' + E(p.watts ? T('ftp_basis', { w: f.w, s: T('q_' + f.source), d: f.date ? f.date.split('-').reverse().join('.') : T('datum_fehlt') }) + ' ' + T('zw_mitte') : T(date && date < todayStr() ? 'ftp_damals' : 'ftp_ohne')) + '</div></div>';
     return h + '<div class="tt-acts"><button type="button" class="btn sec" onclick="ORVIA.trainingTools.ftp()">' + E(T(p.watts ? 'ftp_aendern' : 'ftp_neu')) + '</button>' + (p.watts ? '<button type="button" class="btn sec" onclick="ORVIA.trainingTools.zwift(' + ref + ')">' + E(T('zwift')) + '</button>' : '') + '</div>';
   }
-  var last = {}; function remember(it, total) { var k = Object.keys(last).length + 1; last[k] = { it: it, total: total }; return k; }
-  function zwift(k) { var x = last[k], p = x && bikePlan(x.it, x.total); if (!p) return; var n = 'ORVIA ' + x.it.l + ' ' + p.total + ' min', b = new Blob([O.bikePower.zwo(p, n, T('zwift_t', { w: p.ftp }))], { type: 'application/xml' }), u = URL.createObjectURL(b), a = document.createElement('a'); a.href = u; a.download = n.replace(/[^\wäöüÄÖÜß .-]/g, '').replace(/\s+/g, '-') + '.zwo'; a.click(); setTimeout(function () { URL.revokeObjectURL(u); }, 4000); toast(T('zwift_ok')); }
+  var last = {}; function remember(it, total, date) { var k = Object.keys(last).length + 1; last[k] = { it: it, total: total, date: date }; return k; }
+  function zwift(k) { var x = last[k], p = x && bikePlan(x.it, x.total, x.date); if (!p) return; var n = 'ORVIA ' + x.it.l + ' ' + p.total + ' min', b = new Blob([O.bikePower.zwo(p, n, T('zwift_t', { w: p.ftp }))], { type: 'application/xml' }), u = URL.createObjectURL(b), a = document.createElement('a'); a.href = u; a.download = n.replace(/[^\wäöüÄÖÜß .-]/g, '').replace(/\s+/g, '-') + '.zwo'; a.click(); setTimeout(function () { URL.revokeObjectURL(u); }, 4000); toast(T('zwift_ok')); }
   function ftp() {
     var P = PROFILE.performance = PROFILE.performance || {}, f = P.ftp || {}, n = ftpNow(), kg = weight(), g = null; try { var m = gmMetric('ftp_watts'); if (m && m.value >= 60) g = m; } catch (_) { }
     var L = Object.keys(P.epochs || {}).map(function (k) { return P.epochs[k]; }).filter(function (e) { return e.sport === 'cycling'; }).sort(function (a, b) { return a.from < b.from ? 1 : -1; }).slice(0, 8), src = ['zwift', 'garmin', 'test', 'manual'], cur = src.indexOf(f.source) >= 0 ? f.source : 'manual', i = function (id, l, v, t) { return '<div class="gm-field"><label for="' + id + '">' + E(l) + '</label><input id="' + id + '" type="' + (t || 'number') + '" value="' + E(v == null ? '' : v) + '"></div>'; };
@@ -130,7 +154,7 @@
   function arrange(days, cfg) { try { if (!O.weekWishes) return days; var c = ctx(cfg); if (!c.wishes.length) { if (PROFILE) delete PROFILE._planWishes; return days; } var r = O.weekWishes.apply(days, c); PROFILE._planWishes = { unmet: r.unmet }; return r.days; } catch (e) { console.warn('[ORVIA] Wunschtage', e); return days; } }
   var DN = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'], dn = function (l) { return l.map(function (i) { return DN[i]; }).join(', '); };
   function why(u) { return T(u.what === 'time' ? 'zeit' : 'nicht', { w: T('w_' + u.what), d: dn(u.days), g: u.why.map(function (k) { return T('g_' + k); }).join(', ') }); }
-  function unmetHtml() { var U = PROFILE && PROFILE._planWishes && PROFILE._planWishes.unmet || []; return U.length ? '<div class="mini-note" style="margin:0 18px 12px">' + icon('info', 'xs') + '<div>' + U.map(function (u) { return E(why(u)); }).join('<br>') + '</div></div>' : ''; }
+  function unmetHtml() { var U = PROFILE && PROFILE._planWishes && PROFILE._planWishes.unmet || []; U = U.filter(function (u) { return u.what !== 'time'; }); return U.length ? '<div class="mini-note" style="margin:0 18px 12px">' + icon('info', 'xs') + '<div>' + U.map(function (u) { return E(why(u)); }).join('<br>') + '</div></div>' : ''; }
   function wish() {
     var S = {}; wishes().forEach(function (x) { S[x.what] = { days: x.days.slice(), fixed: !!x.fixed }; });
     openSheet({ id: '_ttW', title: E(T('wunsch')), body: '<p class="muted">' + E(T('wunsch_t')) + '</p>' + WHAT.map(function (w) { var c = S[w] || { days: [] }; return '<div class="gm-field tt-w" data-w="' + w + '"><label>' + E(T('w_' + w)) + '</label><div class="gm-chips">' + DN.map(function (d, i) { return '<button type="button" class="gm-chip' + (c.days.indexOf(i) >= 0 ? ' on' : '') + '" aria-pressed="' + (c.days.indexOf(i) >= 0) + '" data-d="' + i + '">' + d + '</button>'; }).join('') + '</div><label class="tt-chk"><input type="checkbox"' + (c.fixed ? ' checked' : '') + '> ' + E(T('fest')) + '</label></div>'; }).join('') +
@@ -144,8 +168,50 @@
       save(); _closeM('_ttW'); if (typeof gmCloseSheets === 'function') gmCloseSheets(); if (it.length) { _planEdit = arrange(JSON.parse(JSON.stringify(rawWeekPlan())), cfg); savePlanEdit(); } else renderWeekPlan(); var U = PROFILE._planWishes && PROFILE._planWishes.unmet || []; toast(T(it.length && U.length ? 'wunsch_teil' : 'gespeichert'));
     };
   }
+  /* ---------- Zeit je Tag ---------- */
+  var fitNotes = {};
+  function easyPace() { try { var e = (O.currentPaceZones() || []).filter(function (q) { return q.k === 'Easy'; })[0]; return e ? (e.lo + e.hi) / 2 : null; } catch (_) { return null; } }
+  var SWIM = 150;   /* s je 100 m, Annahme ohne CSS */
+  function swimPace() { try { var s = O.currentPerf(true).sports.swimming; return s && s.ok && s.cssSecPer100 > 0 ? Math.round(s.cssSecPer100 * 1.15) : SWIM; } catch (_) { return SWIM; } }
+  function iv(it) { var m = /(\d+)\s*[×x]\s*(\d+)\s*min/.exec(String(it.d || '')); return m ? { n: +m[1], m: +m[2] } : null; }
+  function kindOf(it) { if (it.race) return 'race'; var k = unitKind(it), D = O.weekPlanDesigner; return k === 'interval' || k === 'tempo' ? 'hard' : k === 'bike' ? (iv(it) || it.kind === 'bike_hard' ? 'bike_hard' : 'bike') : k === 'gym' ? (D && D.isLegHeavy(it) ? 'gym_leg' : 'gym') : k; }
+  function minutesOf(it, off) {
+    if (it.race) return null; if (it.t === 'Laufen') { var k = runUnitKm(it, off), p = easyPace(); return k > 0 && p ? Math.round(k * p / 60) : null; }
+    var v = it.t === 'Rad' && iv(it); if (v) return 25 + v.n * v.m + (v.n - 1) * v.m; if (it.t === 'Schwimmen') { var m = /(\d{3,5})\s*m\b/.exec(String(it.d || '').replace(/(\d)\.(\d{3})/g, '$1$2')); return m ? Math.round(m[1] * swimPace() / 6000) + 5 : null; }
+    var d = /(\d+)\s*min/.exec(String(it.d || '')); return d && !/\d\s*[–-]\s*\d+\s*(h|min)/.test(it.d) ? +d[1] : null;
+  }
+  function shorten(it, n, off) {
+    if (it.t === 'Laufen') return Object.assign({}, it, { fitKm: Math.max(1, Math.floor(n * 60 / easyPace() * 10) / 10) });
+    if (it.t === 'Schwimmen') return Object.assign({}, it, { d: '~' + Math.max(200, Math.floor((n - 5) * 6000 / swimPace() / 50) * 50) + ' m' });
+    var v = it.t === 'Rad' && iv(it); if (v) { var r = Math.floor((n - 25 + v.m) / (2 * v.m)); return r >= 2 ? Object.assign({}, it, { d: r + '×' + v.m + ' min' }) : Object.assign({}, it, { l: 'Easy Z2', d: n + ' min', kind: 'bike' }); }
+    var o = Object.assign({}, it, { d: n + ' min' }); if (it.t === 'Gym' && it.plannedExercises && it.plannedExercises.length) o.plannedExercises = O.timeFit.trimGym(it.plannedExercises, n - 5, O.strengthPlan.estimateDurationMin); return o;
+  }
+  function fitWeek(days, off, ti, w, done) {
+    try {
+      delete fitNotes[off]; if (!O.timeFit || !O.weekWishes || !Array.isArray(days) || days.length !== 7) return days; var cfg = O.profileModel.effectiveTrainingConfig(PROFILE), c = ctx(cfg), X = PROFILE.timeDays || {}, lock = {}, limit = c.maxMin.map(function (m, i) { var k = dkey(i - ti + 7 * off); return X[k] != null ? X[k] : m; });
+      if (off === 0) for (var i = 0; i <= ti; i++) { var k = dkey(i - ti); if (i < ti || (days[i] || []).some(function (it) { return it && done && done['po:' + k + ':' + it.id]; })) lock[i] = 1; }
+      if (!limit.some(function (x) { return x > 0; })) return days; var W = { off: 5000, cap: 4000, same: 3000, two: 3000, gap: 2000, legs: 1500, chain: 1500 };
+      var r = O.timeFit.fit(days, { limit: limit, lock: lock, off: c.off, cap: c.cap, phase: w && w.phase, kind: kindOf, minutes: function (it) { return minutesOf(it, off); }, shorten: function (it, n) { return shorten(it, n, off); }, easyLabel: _uiT('ui.z2_dauerlauf'),
+        worse: function (a, b) { var x = O.weekWishes.rules(a, c), y = O.weekWishes.rules(b, c); return Object.keys(W).some(function (k) { return y[k] > x[k]; }); } });
+      fitNotes[off] = r.notes; return r.notes.length ? r.days : days;
+    } catch (e) { console.warn('[ORVIA] Tageszeit', e); return days; }
+  }
+  function fitLine(n) { return T('f_' + n.how, { d: DN[n.day], l: n.label, a: n.from, b: n.to, m: n.limit, z: n.to_day != null ? DN[n.to_day] : '', x: n.alt || '' }) + (n.key && n.how !== 'moved' ? ' ' + T('f_key') : ''); }
+  function fitHtml(off) { var N = fitNotes[off] || []; return N.length ? '<div class="mini-note" style="margin:0 18px 12px">' + icon('info', 'xs') + '<div>' + N.map(function (n) { return E(fitLine(n)); }).join('<br>') + '</div></div>' : ''; }
+  function fitUnitHtml(it, date) {
+    if (!date || date < todayStr() || it.race) return ''; var f = it.fit;
+    return (f ? '<div class="mini-note" style="margin:0 18px 14px">' + icon('info', 'xs') + '<div>' + E(T('u_' + f.how, { a: f.from, b: f.to, m: f.limit, d: f.day != null ? DN[f.day] : '', x: f.insteadOf || '' }) + (f.key ? ' ' + T('f_key') : '')) + '</div></div>' : '') + '<div class="tt-acts"><button type="button" class="btn sec" onclick="ORVIA.trainingTools.dayTime(\'' + E(date) + '\')">' + E(T('zeit_tag')) + '</button></div>';
+  }
+  function dayTime(date) {
+    var X = PROFILE.timeDays || {}, cur = X[date];
+    openSheet({ id: '_ttDay', title: E(T('zeit_tag')), body: '<p class="muted">' + E(T('zeit_t')) + '</p><div class="gm-field"><label for="tt_m">' + E(T('zeit_min')) + '</label><input id="tt_m" inputmode="numeric" value="' + (cur > 0 ? cur : '') + '"></div><p class="ob2-err" id="tt_er" role="alert"></p>',
+      actions: '<button class="btn" id="tt_ok">' + E(T('zeit_ok')) + '</button><button class="btn sec" id="tt_fr">' + E(T('zeit_frei')) + '</button><button class="btn sec" id="tt_ed">' + E(T('zeit_selbst')) + '</button>' });
+    var put = function (v) { var o = {}, old = dkey(-14); Object.keys(X).forEach(function (k) { if (k >= old) o[k] = X[k]; }); if (v == null) delete o[date]; else o[date] = v; PROFILE.timeDays = o; save(); _closeM('_ttDay'); if (typeof gmCloseSessionPage === 'function') gmCloseSessionPage(); try { invalidateDecision(); } catch (_) { } renderWeekPlan(); try { renderPlan(); } catch (_) { } toast(T('gespeichert')); };
+    $('tt_ok').onclick = function () { var v = $('tt_m').value.trim(), n = Number(v); if (v !== '' && !(n >= 10 && n <= 600)) { $('tt_er').textContent = T('zeit_falsch'); return; } put(v === '' ? null : Math.round(n)); };
+    $('tt_fr').onclick = function () { put(0); }; $('tt_ed').onclick = function () { _closeM('_ttDay'); if (typeof gmCloseSessionPage === 'function') gmCloseSessionPage(); openPlanEditor(); };
+  }
   /* Hinweis im Plan-Editor, wenn eine von Hand gewaehlte Lage gegen eine Belastungsregel steht. Nichts wird verboten. */
   function editNote(plan) { try { var c = ctx(O.profileModel.effectiveTrainingConfig(PROFILE)), k = O.weekWishes.check(plan, c).filter(function (x) { return x !== 'muscle'; }); return k.length ? '<div class="mini-note" role="status">' + icon('info', 'xs') + '<div>' + E(T('verschoben', { g: k.map(function (x) { return T('g_' + x); }).join(', ') })) + '</div></div>' : ''; } catch (_) { return ''; } }
 
-  O.trainingTools = { VERSION: 'training-tools@1', take: take, sync: sync, gymHtml: gymHtml, assign: assign, editSet: editSet, template: template, templateOf: templateOf, templateOptions: templateOptions, useTemplate: useTemplate, ftp: ftp, ftpNow: ftpNow, bikePlan: bikePlan, bikeHtml: bikeHtml, remember: remember, zwift: zwift, wish: wish, arrange: arrange, unmetHtml: unmetHtml, editNote: editNote, _raw: raw };
+  O.trainingTools = { VERSION: 'training-tools@2', checkUnit: checkUnit, useSets: useSets, fitWeek: fitWeek, fitHtml: fitHtml, fitUnitHtml: fitUnitHtml, dayTime: dayTime, take: take, sync: sync, gymHtml: gymHtml, assign: assign, editSet: editSet, template: template, templateOf: templateOf, templateOptions: templateOptions, useTemplate: useTemplate, ftp: ftp, ftpNow: ftpNow, bikePlan: bikePlan, bikeHtml: bikeHtml, remember: remember, zwift: zwift, wish: wish, arrange: arrange, unmetHtml: unmetHtml, editNote: editNote, _raw: raw };
 })();

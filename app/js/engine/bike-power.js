@@ -22,12 +22,12 @@
       if (T < 25) s = [st('main', T, p[0], p[1], p[2], p[3])];
       else { var a = T >= 90 ? 10 : 5, b = i.kind === 'recovery' ? 0 : 5; s = [st('warm', a, 45, 55, '2', '85–95', 1)]; if (b) s.push(st('build', b, 55, p[0], '3', '85–95', 1)); s.push(st('main', T - a - b - 5, p[0], p[1], p[2], p[3])); s.push(st('cool', 5, 50, 40, '1–2', null, 1)); }
     }
-    var f = +i.ftp > 0 ? +i.ftp : null, W = function (x) { if (!x) return x; x.loW = f ? Math.round(f * x.lo / 100) : null; x.hiW = f ? Math.round(f * x.hi / 100) : null; if (x.rest) W(x.rest); return x; };
+    var f = +i.ftp > 0 ? +i.ftp : null, W = function (x) { if (!x) return x; x.aimW = f ? Math.round(f * (x.lo + x.hi) / 200) : null; x.loW = f ? Math.round(f * x.lo / 100) : null; x.hiW = f ? Math.round(f * x.hi / 100) : null; if (x.rest) W(x.rest); return x; };
     s.forEach(W); return { total: flat({ steps: s }).reduce(function (n, x) { return n + x.min; }, 0), steps: s, watts: !!f, ftp: f };
   }
   /* In Fahrreihenfolge, Wiederholungen ausgeschrieben. */
   function flat(p) { var o = []; p.steps.forEach(function (x) { for (var r = 0; r < x.reps; r++) { o.push(x); if (x.rest && r < x.reps - 1) o.push(x.rest); } }); return o; }
-  var esc = function (s) { return String(s == null ? '' : s).replace(/[<>&"']/g, function (c) { return { '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;' }[c]; }); }, fr = function (p) { return (p / 100).toFixed(2); };
+  var esc = function (s) { return String(s == null ? '' : s).replace(/[<>&"']/g, function (c) { return { '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;' }[c]; }); }, fr = function (p) { return String(Math.round(p * 100) / 10000); };   /* 97,5 % muss 0.975 bleiben, zwei Stellen rundeten auf 0.97 */
   /* Zwift-Datei. Die Leistung steht relativ zur FTP: Zwift rechnet mit der DORT hinterlegten FTP. */
   function zwo(p, name, text) {
     var L = p.steps.map(function (x) {
@@ -40,7 +40,7 @@
     return '<?xml version="1.0" encoding="UTF-8"?>\n<workout_file>\n  <author>ORVIA</author>\n  <name>' + esc(name) + '</name>\n  <description>' + esc(text) + '</description>\n  <sportType>bike</sportType>\n  <tags/>\n  <workout>\n' + L.join('\n') + '\n  </workout>\n</workout_file>\n';
   }
   function wkg(w, kg) { return w > 0 && kg > 0 ? Math.round(w / kg * 100) / 100 : null; }
-  var api = { VERSION: 'bike-power@1', plan: plan, flat: flat, zwo: zwo, wkg: wkg };
+  var api = { VERSION: 'bike-power@2', plan: plan, flat: flat, zwo: zwo, wkg: wkg };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.ORVIA.bikePower = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

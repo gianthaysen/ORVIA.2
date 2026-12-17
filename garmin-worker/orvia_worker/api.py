@@ -81,6 +81,8 @@ def create_app(*, settings, db, crypto, provider_factory, registry=None) -> Fast
     # Fallback für Prozess-Neustarts.
     app.state.pending_mfa: dict[str, tuple[Any, float]] = {}
 
+    # Adressen sind nicht geheim; ohne diese Zeile war ein falscher Eintrag nirgends sichtbar.
+    logger.warning("CORS: freigegebene App-Adressen: %s", ", ".join(settings.allowed_origins) or "keine")
     if settings.allowed_origins:
         app.add_middleware(
             CORSMiddleware,

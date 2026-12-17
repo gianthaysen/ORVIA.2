@@ -8,15 +8,16 @@
      • Aktiver Satz und Pause werden nie vermischt: nur setType ACTIVE ist ein Satz, REST ist die Pause DANACH, alles andere wird gezaehlt, nicht gedeutet.
      • Fehlt Gewicht oder Wiederholung, bleibt der Wert null (unbekannt). Eine 0 von Garmin beim Gewicht heisst „nichts eingetragen“:
        bei Koerpergewichtsuebungen ist das Koerpergewicht, sonst unbekannt — nie 0 kg.
-     • Einheit: Garmin liefert Gramm (Annahme, Pruefung an echten Daten offen). Traegt keine Zahl der Einheit mindestens 1000, ist das nicht
-       erkennbar: dann bleiben die Gewichte leer und unitUnclear steht auf true.
+     • Einheit: wird NIE angenommen. Ohne belegten Faktor (o.unit = 1000: Rohwert ÷ 1000 = kg) bleibt das Gewicht leer (kgFrom 'unit_open'),
+       der Rohwert steht in raw. Den Beleg liefert der Vergleich mit Garmin Connect (unitCheck) oder scripts/satztest.py gegen die Uhrdatei.
+     • Auswertung: toSnapshot enthaelt nur vollstaendig geklaerte Saetze (Uebung, Wiederholungen, Last). Der Rest wird nur angezeigt.
      • Uebung: zuerst die eigene Zuordnung des Nutzers, dann eine feste Tabelle gleichbedeutender Namen. Nie nach Aehnlichkeit geraten.
      • Eigene Korrekturen haengen am Zeitstempel des Satzes und gewinnen immer, auch nach erneutem Abgleich.
    REIN: kein DOM, keine Uhr, kein Speicher.
    ============================================================ */
 (function (root) {
   root.ORVIA = root.ORVIA || {};
-  var VERSION = 'garmin-sets@1';
+  var VERSION = 'garmin-sets@2';
   /* Garmin-Name (FIT-Katalog) → [ORVIA-Slug | null, deutscher Name]. Ein Slug steht nur, wo dieselbe Uebung gemeint ist. */
   var T = {
     'pull_up/pull_up': ['pullup', 'Klimmzüge'], 'pull_up/wide_grip_pull_up': ['pullup', 'Klimmzüge weit'], 'pull_up/weighted_pull_up': ['pullup', 'Klimmzüge mit Zusatzgewicht'],
@@ -56,7 +57,7 @@
   function parse(raw, o) {
     o = o || {}; var L = list(raw); if (!L) return { ok: false, reason: 'no_sets' };
     L = L.map(function (s, i) { return { s: s, i: num(s.messageIndex) != null ? s.messageIndex : i, t: ms(s.startTime) }; }).sort(function (a, b) { return a.t != null && b.t != null && a.t !== b.t ? a.t - b.t : a.i - b.i; });
-    var seen = {}, kinds = { active: 0, rest: 0, other: 0 }, grams = L.some(function (x) { return num(x.s.weight) != null && x.s.weight >= 1000; }), anyKg = L.some(function (x) { return num(x.s.weight) > 0; });
+    var seen = {}, kinds = { active: 0, rest: 0, other: 0 }, unit = o.unit === 1000 ? 1000 : null, anyKg = L.some(function (x) { return num(x.s.weight) > 0; });
     var map = o.map || {}, edits = o.edits || {}, out = [], byKey = {}, prev = null, seq = [];
     L.forEach(function (x) {
       var s = x.s, type = String(s.setType || '').toUpperCase(), id = x.t != null ? String(x.t) : 'i' + x.i;
@@ -65,30 +66,37 @@
       if (seen[id]) return; seen[id] = 1; kinds.active++;
       var g = exerciseOf(s), gk = g ? g.category + '/' + (g.name || '') : 'unknown/', e = edits[id] || {}, key = e.key || gk, own = map[key], t = T[key], bw = BW.test(key), assist = ASSIST.test(key);
       var w = num(s.weight), kg = null, src = 'unknown';
-      if (w > 0 && grams) { kg = Math.round(w / 10) / 100; src = 'garmin'; } else if (w > 0) src = 'unit_unclear'; else if (bw) src = 'bodyweight';
+      if (w > 0 && unit) { kg = Math.round(w / unit * 100) / 100; src = 'garmin'; if (kg > 500) { kg = null; src = 'implausible'; } } else if (w > 0) src = 'unit_open'; else if (bw) src = 'bodyweight';
       var reps = num(s.repetitionCount); if (!(reps > 0)) reps = null;
       if (num(e.kg) != null) { kg = e.kg; src = 'manual'; } if (num(e.reps) != null) reps = e.reps;
       var E = byKey[key]; if (!E) { E = byKey[key] = { key: key, garmin: g, name: own && own.name || (e.key ? pretty({ category: key.split('/')[0], name: key.split('/')[1] || null }) : pretty(g)), slug: own ? own.slug || null : t ? t[0] : null, exerciseId: own && own.exerciseId || null, muscles: own && own.muscles || null, movementPattern: own && own.movementPattern || null, known: !!(own || (t && t[0])), mapped: own ? 'own' : t && t[0] ? 'table' : 'none', bodyweight: bw, assisted: assist, singleSide: SINGLE.test(key), sets: [] }; out.push(E); }
-      prev = { id: id, setNumber: E.sets.length + 1, reps: reps, kg: kg, kgFrom: src, durationS: num(s.duration) != null ? Math.round(s.duration) : null, restS: null, startedAt: x.t != null ? new Date(x.t).toISOString() : null, dropped: e.drop === true, edited: !!edits[id], order: kinds.active, probability: g ? g.probability : null };
+      prev = { id: id, setNumber: E.sets.length + 1, reps: reps, kg: kg, kgFrom: src, raw: w > 0 ? w : null, durationS: num(s.duration) != null ? Math.round(s.duration) : null, restS: null, startedAt: x.t != null ? new Date(x.t).toISOString() : null, dropped: e.drop === true, edited: !!edits[id], order: kinds.active, probability: g ? g.probability : null };
       E.sets.push(prev); seq.push(key);
     });
     if (!kinds.active) return { ok: false, reason: 'no_active_sets', counts: kinds };
     /* Supersatz nur als Vermutung: zwei Uebungen im direkten Wechsel, mindestens A B A B. */
     for (var i = 0; i + 3 < seq.length; i++) if (seq[i] !== seq[i + 1] && seq[i] === seq[i + 2] && seq[i + 1] === seq[i + 3]) { byKey[seq[i]].supersetWith = seq[i + 1]; byKey[seq[i + 1]].supersetWith = seq[i]; }
-    return { ok: true, version: VERSION, exercises: out, counts: kinds, unitUnclear: anyKg && !grams, missing: { kg: cnt(out, function (s, e) { return s.kg == null && s.kgFrom !== 'bodyweight'; }), reps: cnt(out, function (s) { return s.reps == null; }), exercise: out.filter(function (e) { return !e.known; }).length }, mark: mark(L, map, edits) };
+    return { ok: true, version: VERSION, exercises: out, counts: kinds, unitOpen: anyKg && !unit, missing: { kg: cnt(out, function (s, e) { return s.kg == null && s.kgFrom !== 'bodyweight'; }), reps: cnt(out, function (s) { return s.reps == null; }), exercise: out.filter(function (e) { return !e.known; }).length }, mark: mark(L, map, edits, unit) };
+  }
+  /* Vergleich mit Garmin Connect: pairs [{ raw, kg }]. Belegt erst bei zwei verschiedenen Gewichten ab 5 kg, die ALLE auf ÷ 1000 passen. */
+  function unitCheck(pairs) {
+    var g = (pairs || []).filter(function (p) { return p && num(p.raw) > 0 && num(p.kg) >= 5; }), bad = g.filter(function (p) { return Math.abs(p.raw / 1000 - p.kg) > 0.06 + 0.002 * p.kg; });
+    if (bad.length) return { ok: false, reason: 'mismatch', bad: bad }; var d = {}; g.forEach(function (p) { d[Math.round(p.kg * 2)] = 1; });
+    return Object.keys(d).length >= 2 ? { ok: true, unit: 1000, n: g.length } : { ok: false, reason: 'need_more', n: g.length };
   }
   function cnt(ex, f) { return ex.reduce(function (n, e) { return n + e.sets.filter(function (s) { return !s.dropped && f(s, e); }).length; }, 0); }
-  function mark(L, map, edits) { var s = JSON.stringify([VERSION, L.map(function (x) { return [x.t, x.s.setType, x.s.repetitionCount, x.s.weight, x.s.duration, (x.s.exercises || []).map(function (e) { return [e.category, e.name]; })]; }), map, edits]), h = 5381; for (var i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0; return h.toString(36) + '.' + s.length; }
+  function mark(L, map, edits, unit) { var s = JSON.stringify([VERSION, L.map(function (x) { return [x.t, x.s.setType, x.s.repetitionCount, x.s.weight, x.s.duration, (x.s.exercises || []).map(function (e) { return [e.category, e.name]; })]; }), map, edits, unit]), h = 5381; for (var i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0; return h.toString(36) + '.' + s.length; }
 
   /* Form von activity-store.snapshotExercises. Assistierte Saetze tragen kein Gewicht (die Hilfe ist keine Last), das steht in der Notiz. */
   function toSnapshot(p) {
     if (!p || !p.ok) return null;
-    return p.exercises.map(function (e, i) {
+    var klar = function (s) { return !s.dropped && s.reps != null && (s.kg != null || s.kgFrom === 'bodyweight'); };
+    return p.exercises.filter(function (e) { return e.known; }).map(function (e, i) {
       return { order: i, exerciseId: e.exerciseId, exerciseNameSnapshot: e.name, slug: e.slug, baseSlug: e.slug, movementPattern: e.movementPattern, muscles: e.muscles, supersetGroup: null, garminKey: e.key,
-        sets: e.sets.filter(function (s) { return !s.dropped; }).map(function (s, j) { return { setNumber: j + 1, setType: 'working', weight: e.assisted ? null : s.kg, reps: s.reps, rir: null, rpe: null, completed: true, note: e.assisted ? 'mit Unterstützung' : null, durationS: s.durationS, restS: s.restS, garminSet: s.id }; }) };
+        sets: (e.assisted ? e.sets.filter(function (s) { return !s.dropped && s.reps != null; }) : e.sets.filter(klar)).map(function (s, j) { return { setNumber: j + 1, setType: 'working', weight: e.assisted ? null : s.kg, reps: s.reps, rir: null, rpe: null, completed: true, note: e.assisted ? 'mit Unterstützung' : null, durationS: s.durationS, restS: s.restS, garminSet: s.id }; }) };
     }).filter(function (e) { return e.sets.length; });
   }
-  var api = { VERSION: VERSION, TABLE: T, parse: parse, toSnapshot: toSnapshot };
+  var api = { VERSION: VERSION, TABLE: T, parse: parse, toSnapshot: toSnapshot, unitCheck: unitCheck };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.ORVIA.garminSets = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

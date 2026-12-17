@@ -18,6 +18,7 @@ Importiert bewusst KEINE Settings beim Paket-Import (import-safe für Tests).
 # v8-454 · Lauf-/Radfelder je Runde (Kadenz, Leistung, Workout-Schritt); Intervall-Abruf (typed_splits) nur Laufen.
 # v8-476 · Endurance, Hill Score, Running Tolerance: richtige Abrufform; Schwellentempo in 10 m/s umgerechnet.
 # v8-480 · Aktivitaeten sieben Tage zurueck (spaet hochgeladen), nachtraegliche Garmin-Korrekturen, gleichzeitige Abgleiche.
-WORKER_BUILD = "v8-480"
+# v8-480.1 · Freigegebene App-Adressen (ALLOWED_ORIGINS) unabhaengig von der Schreibweise, beim Start protokolliert.
+WORKER_BUILD = "v8-480.1"
 
 __all__ = ["WORKER_BUILD"]

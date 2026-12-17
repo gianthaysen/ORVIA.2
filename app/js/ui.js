@@ -732,6 +732,8 @@ function applyRunVolumeToPlan(plan,off){
       if(off===0&&di===ti){var _hx=_trainHistory();if(_hx&&_hx.runDays.indexOf(k)>=0){if(log.d[occ])p=log.d[occ];}else _planDayPut(log,occ,p||{});}
       return p?Object.assign({},it,p):it;});});
     out=easeStreak(out,w,off,ti);if(window.ORVIA&&ORVIA.sessionDose)out=ORVIA.sessionDose.alignPlan(out,false);
+    /* v8-482: zuletzt die Zeit je Tag, immer und unabhaengig von Wunschtagen. Vergangenes und heute Erledigtes bleibt. */
+    if(!_rawPlan&&window.ORVIA&&ORVIA.trainingTools&&ORVIA.trainingTools.fitWeek)out=ORVIA.trainingTools.fitWeek(out,off,ti,w,done);
     if(off===0)_journalPlan(plan,out,w,ti);
     return out;
   }catch(_){return plan;}
@@ -3830,7 +3832,8 @@ function runWeek(ahead){
   finally{_runWeekBusy=false;}
 }
 /* Geplante Kilometer EINER Einheit — null, wenn das Modell sie nicht kennt. */
-function runUnitKm(item,ahead){if(item&&item.race)return item.km||null;var w=(item&&item.t==='Laufen'&&item.id)?runWeek(ahead||0):null;return (w&&w.byId&&w.byId[item.id]!=null)?w.byId[item.id]:(w&&w.past&&w.past[item.id]!=null?w.past[item.id]:null);}   /* past: was fuer Verpasstes geplant war — steht auf der Karte, zaehlt nicht zur Woche */
+function runUnitKm(item,ahead){if(item&&item.race)return item.km||null;if(item&&item.fitKm>0)return item.fitKm;   /* v8-482: auf die Zeit des Tages gekuerzt */
+  var w=(item&&item.t==='Laufen'&&item.id)?runWeek(ahead||0):null;return (w&&w.byId&&w.byId[item.id]!=null)?w.byId[item.id]:(w&&w.past&&w.past[item.id]!=null?w.past[item.id]:null);}   /* past: was fuer Verpasstes geplant war — steht auf der Karte, zaehlt nicht zur Woche */
 if(typeof Calc!=='undefined'&&Calc.setRunWeekProvider)Calc.setRunWeekProvider(runWeek);
 function lrKm(wk){
   // Nur echtes Lauf-Distanzziel mit Renndatum → Runna-Long-Run-Progression.
@@ -9334,7 +9337,7 @@ function renderGMPlan(){
     }
     cards+=_extraOf(k);
   }
-  h+=gmWeekSumHTML(_wOff,week);if(_wOff===0&&typeof gmWeekFitHTML==='function')h+=gmWeekFitHTML();if(_wOff>=0&&window.ORVIA&&ORVIA.trainingTools)h+=ORVIA.trainingTools.unmetHtml();
+  h+=gmWeekSumHTML(_wOff,week);if(_wOff===0&&typeof gmWeekFitHTML==='function')h+=gmWeekFitHTML();if(_wOff>=0&&window.ORVIA&&ORVIA.trainingTools)h+=ORVIA.trainingTools.unmetHtml()+ORVIA.trainingTools.fitHtml(_wOff);
   h+=_wOff>5&&!week.some(function(d){return (d||[]).some(function(x){return x&&x.race;});})?'<details class="hz-more"><summary>'+_uiT('ui.hz_beispiel')+'</summary><div class="plan-list">'+cards+'</div></details>':'<div class="plan-list">'+cards+'</div>';
   /* S3a (v14): Kernreiz-Notiz — nur mit echter Einstufung und nur mit echten Tagen. */
   if(_keyDays.length){
@@ -9543,11 +9546,12 @@ function gmUnitDetailHTML(it,dIso){
   var hf=off<2&&!it.race&&(it.t==='Laufen'||(k==='bike'&&!hardBike))?unitHF(k):null;if(it.race){rpe=null;o=null;}
   var h='<div class="plan-hero"><div class="plan-kicker">'+gmEsc(it.t)+'</div><h2>'+gmEsc(_unitTitle(it,x.km))+'</h2><div class="week-progress" style="margin-top:12px">'+cell(size,_uiT('ui.umfang'))+cell(rpe,_uiT('ui.so_rpe'))+cell(hf,_uiT('ui.so_puls'))+(gd?cell(gd.setRpe,_uiT('ui.so_satz'))+cell(gd.rir,_uiT('ui.so_reserve')):'')+'</div></div>';
   if(gd)h+='<div class="mini-note" style="margin:0 18px 14px">'+icon('info','xs')+'<div>'+gmEsc(_uiT(gd.level==='easy'?'ui.so_gym_leicht':'ui.so_gym_normal'))+'</div></div>';
-  var bk=k==='bike'&&window.ORVIA&&ORVIA.trainingTools?ORVIA.trainingTools.bikeHtml(it,o&&o.total,ORVIA.trainingTools.remember(it,o&&o.total)):null;if(bk)h+=bk;
+  var bk=k==='bike'&&window.ORVIA&&ORVIA.trainingTools?ORVIA.trainingTools.bikeHtml(it,o&&o.total,ORVIA.trainingTools.remember(it,o&&o.total,dIso),dIso):null;if(bk)h+=bk;
   else if(o)h+='<div class="coach-card"><h3>'+gmEsc(_uiT('ui.so_ablauf'))+'</h3><div class="so-l">'+o.steps.map(function(s){return '<div><b>'+gmEsc((s.reps>1?s.reps+' × ':'')+U(s.n,s.u))+'</b><span>'+gmEsc(_uiT('ui.so_'+s.k))+'</span></div>';}).join('')+'</div></div>';
   if(off>1&&!it.race&&(it.t==='Laufen'||it.t==='Rad'||it.t==='Schwimmen'))h+='<div class="mini-note" style="margin:0 18px 14px">'+icon('info','xs')+'<div>'+gmEsc(_uiT('ui.hz_pace'))+'</div></div>';
   var why=it.volumeAdjusted?_uiT('ui.so_umfang',{l:it.insteadOf}):it.intensityAdjusted?_uiT('ui.statt_intensitaet',{l:it.insteadOf,g:_uiT('ui.ig_'+it.intensityAdjusted)}):null;
   if(why)h+='<div class="mini-note" style="margin:0 18px 14px">'+icon('info','xs')+'<div>'+gmEsc(why.charAt(0).toUpperCase()+why.slice(1))+'</div></div>';
+  if(window.ORVIA&&ORVIA.trainingTools&&ORVIA.trainingTools.fitUnitHtml)h+=ORVIA.trainingTools.fitUnitHtml(it,dIso);
   return h;
 }
 /* v8-476 · Wochensumme = Summe der Karten. Laufende Woche: Gelaufenes und Offenes getrennt vom Ziel. */
