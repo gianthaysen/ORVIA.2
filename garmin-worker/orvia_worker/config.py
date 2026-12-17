@@ -66,6 +66,30 @@ def _parse_legacy_keys(raw: str) -> dict[int, str]:
     return out
 
 
+def _origins_env(raw: str) -> tuple[str, ...]:
+    """ALLOWED_ORIGINS -> genaue Origins (Schema + Host + Port), wie der Browser sie sendet.
+
+    v8-480.1: Die Live-App wurde abgewiesen, obwohl die Freigabe gesetzt war. Ein Eintrag mit
+    Schraegstrich, Pfad, Anfuehrungszeichen oder Grossbuchstaben trifft nie. Hier wird nur die
+    SCHREIBWEISE bereinigt, keine Adresse ergaenzt. '*' und Eintraege ohne http(s) werden verworfen.
+    """
+    from urllib.parse import urlsplit
+
+    out: list[str] = []
+    for part in raw.split(","):
+        u = urlsplit(part.strip().strip("\"'").strip())
+        try:
+            port = u.port
+        except ValueError:
+            continue
+        if u.scheme.lower() not in ("http", "https") or not u.hostname or "*" in u.hostname:
+            continue
+        o = f"{u.scheme.lower()}://{u.hostname}" + (f":{port}" if port and port != {"http": 80, "https": 443}[u.scheme.lower()] else "")
+        if o not in out:
+            out.append(o)
+    return tuple(out)
+
+
 @dataclass(frozen=True)
 class Settings:
     supabase_url: str
@@ -136,11 +160,7 @@ class Settings:
             raise ConfigError(
                 "Fehlende Pflicht-Umgebungsvariablen: " + ", ".join(missing)
             )
-        origins = tuple(
-            o.strip()
-            for o in (env.get("ALLOWED_ORIGINS") or "").split(",")
-            if o.strip()
-        )
+        origins = _origins_env(env.get("ALLOWED_ORIGINS") or "")
         return cls(
             supabase_url=env["SUPABASE_URL"].strip().rstrip("/"),
             supabase_service_role_key=env["SUPABASE_SERVICE_ROLE_KEY"].strip(),
