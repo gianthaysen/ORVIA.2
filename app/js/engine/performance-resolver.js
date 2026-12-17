@@ -36,7 +36,7 @@
      verwarf der Guard jede echte Aktivitaet und der Beleg 'harte Laeufe' war im
      Produktivpfad immer leer — die Leistungszonen stuetzten sich nur auf Tests und
      Zielzeit. Verhaltensaenderung, also neue Version. */
-  var VERSION = 'performance-resolver@7';
+  var VERSION = 'performance-resolver@8';
 
   /* Distanzangaben aus dem Profil sind Freitext („10 km", „half_marathon",
      „400m"). Sie werden hier EINMAL gedeutet, statt an jeder Auswertungsstelle
@@ -230,7 +230,8 @@
     var tests = ((profile && profile.performance && profile.performance.tests) || [])
       .filter(function (t) { return t && String(t.sportId || '').toLowerCase() === 'cycling'; });
     var latest = tests.sort(function (a, b) { return String(b.date || '').localeCompare(String(a.date || '')); })[0] || null;
-    var ftp = null; var n = parseFloat(f.ftp); if (n > 0) ftp = n;
+    /* v8-482: die im Profil unter Ausdauerwerte gespeicherte FTP hatte keinen Leser und blieb wirkungslos. Sie gilt vor dem alten Sportfeld. */
+    var ftp = null, own = profile && profile.performance && profile.performance.ftp; var n = parseFloat(own && own.valueWatts) || parseFloat(f.ftp); if (n > 0) ftp = n;
     return { today: o.today || null, test: latest, ftpWatts: ftp,
       thresholdHr: parseFloat(f.thresholdHr) > 0 ? parseFloat(f.thresholdHr) : null,
       level: f.level || null };

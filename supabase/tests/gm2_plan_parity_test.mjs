@@ -48,6 +48,7 @@ if(blk){
      liefert ihm die Kernreiz-Einstufung. */
   _req(new URL(APPPFX+'js/engine/load-profile.js', import.meta.url).pathname);
   _req(new URL(APPPFX+'js/engine/plan-variants.js', import.meta.url).pathname);
+  _req(new URL(APPPFX+'js/engine/session-dose.js', import.meta.url).pathname);   /* v8-482: Anstrengung je Einheit */
   globalThis.escH=x=>String(x==null?'':x).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
   globalThis.gmEsc=globalThis.escH;globalThis.esc=globalThis.escH;
   globalThis.icon=()=>'<svg class="ic"></svg>';globalThis.SC={};globalThis.TINT={};

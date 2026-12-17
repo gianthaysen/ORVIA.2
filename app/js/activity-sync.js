@@ -130,6 +130,7 @@
       var r = await repo.list({ limit: opts.limit || 200 });
       if (!r || !r.success) return { ok: false, error: (r && r.error && r.error.code) || 'list_failed' };
       var res = store.mergeServerActivities(r.data || []);
+      try { if (O.trainingTools) O.trainingTools.take(r.data || []); } catch (e) { console.warn('[ORVIA] Garmin-Saetze', e); }   /* v8-482: Saetze liegen schon in der Antwort */
       _pulledAt = Date.now();
       if (res.merged || res.updated) {
         try { if (typeof window !== 'undefined' && window.orviaGoalCacheInvalidate) window.orviaGoalCacheInvalidate(); } catch (e) {}
