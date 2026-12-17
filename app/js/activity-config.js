@@ -728,6 +728,9 @@
         var _m = (u._a && u._a.metrics) || {}, _ri = runIntensity({ durSec: u._a && u._a.durationSeconds > 0 ? u._a.durationSeconds : u.minutes * 60, dist: hrDistribution(_m.streams), zones: u._a ? _zonesOf(u._a) : null,
           avgHr: u._a ? (u._a.summary && u._a.summary.avgHr) : u._hrAvg, rpe: u.rpe, hardPlanned: /interval|tempo|schwelle/i.test(String((u._a && (u._a.title || (u._a.summary && u._a.summary.name))) || '')) }, { hrMax: _hrOn(u._a), lthr: O.lthrAt ? O.lthrAt(_dayOf(u._a)) : (O.lthrBpm || null) });
         if (_ri) out.runIntensity = _ri;
+      } else if (u.minutes > 0 && u._a && (u.sportId === 'cycling' || u.sportId === 'swimming')) {   // v8-484: nur fuer den Schattenbetrieb (load-dimensions); die Laufschwelle gilt hier nicht
+        var _c = runIntensity({ durSec: u._a.durationSeconds > 0 ? u._a.durationSeconds : u.minutes * 60, dist: hrDistribution((u._a.metrics || {}).streams), zones: _zonesOf(u._a), avgHr: null, rpe: u.rpe }, { hrMax: _hrOn(u._a) });
+        if (_c) out.cardioIntensity = _c;
       }
       out.startedAt = (u._a && u._a.startedAt) || null; out.durationSeconds = (u._a && u._a.durationSeconds) || null;
       return out;

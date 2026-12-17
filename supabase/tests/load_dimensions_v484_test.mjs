@@ -1,0 +1,24 @@
+/* v8-484 · Getrennte Belastungen im Schatten: Einheiten bleiben getrennt, Unbekanntes bleibt unbekannt, nichts davon wirkt auf den Plan. */
+import { createRequire } from 'node:module'; import fs from 'node:fs'; import { join, dirname } from 'node:path'; import { fileURLToPath } from 'node:url';
+const R = createRequire(import.meta.url), F = join(dirname(fileURLToPath(import.meta.url)), '..', '..'), APP = [F, join(F, 'app')].find(p => fs.existsSync(join(p, 'js/engine/load-dimensions.js')));
+R(join(APP, 'js/engine/load-profile.js')); const L = R(join(APP, 'js/engine/load-dimensions.js')); let pass = 0, fail = 0; const ok = (n, c, i) => { console.log((c ? '✅' : '❌') + ' ' + n + (i != null ? '  — ' + i : '')); c ? pass++ : fail++; };
+const hr = (k, h) => ({ knownMin: k, hardMin: h, basis: 'hr_stream_lthr' }), D = (...u) => L.day({ units: u });
+const bike = D({ sportId: 'cycling', minutes: 180, distKm: 80, rpe: 4, hard: hr(180, 5) }), run = D({ sportId: 'running', minutes: 60, distKm: 10, rpe: 4, hard: hr(60, 0) }), swim = D({ sportId: 'swimming', minutes: 45, distKm: 1.8, rpe: 7, hard: hr(45, 20) });
+const legs = D({ sportId: 'gym', minutes: 60, rpe: 8, sets: [{ muscles: { quads: 1, glutes: 0.5 }, n: 5, nearFailure: 2, effortKnown: 5 }] });
+ok('D1 Rad: viel Herz-Kreislauf, kein Stoss', bike.cardio.min === 180 && bike.impact.km === 0 && bike.impact.basis === 'measured');
+ok('D2 Laufen: Stoss in Kilometern', run.impact.km === 10 && run.cardio.min === 60);
+ok('D3 Schwimmen: harte Minuten, kein Stoss, keine Beine', swim.cardio.hardMin === 20 && swim.impact.km === 0 && !swim.muscle.enduranceMin.quads);
+ok('D4 schwere Beine: Saetze je Muskel, kein Herz-Kreislauf, kein Stoss', legs.muscle.sets.quads === 5 && legs.muscle.sets.glutes === 2.5 && legs.cardio.min === 0 && legs.impact.km === 0 && legs.neuro.nearFailure === 2);
+ok('D5 Saetze und Ausdauerminuten werden nie addiert', bike.muscle.sets.quads === undefined && bike.muscle.enduranceMin.quads > 0);
+const g = D({ sportId: 'gym', minutes: 60 }); ok('D6 Krafttraining ohne Saetze: unbekannt, nicht 0', g.muscle.sets === null && g.muscle.basis === 'unknown' && L.scalar(g, 'legs') === null && g.subjective.srpe === null);
+const noHr = D({ sportId: 'running', minutes: 50, distKm: 8 }); ok('D7 Lauf ohne Puls: Minuten bekannt, harte Minuten unbekannt', noHr.cardio.min === 50 && noHr.cardio.hardMin === null && noHr.cardio.basis === 'unknown');
+ok('D8 geschaetzte Intensitaet heisst geschaetzt', D({ sportId: 'running', minutes: 50, distKm: 8, hard: { knownMin: 50, hardMin: 20, basis: 'rpe' } }).cardio.basis === 'estimated');
+ok('D9 leerer Tag ist bekannt null', L.day({}).cardio.min === 0 && L.day({}).pain.max === null);
+const iso = n => new Date(Date.UTC(2026, 0, 1 + n)).toISOString().slice(0, 10), days = {}; for (let n = 0; n < 35; n++) days[iso(n)] = D({ sportId: 'running', minutes: 40, distKm: n >= 28 ? 9 : 6, hard: hr(40, 0), rpe: 4 });
+const s = L.summary({ today: iso(34), days }); ok('S1 Stoss ueber jeder der vier Wochen, Herz-Kreislauf wie gewohnt', s.dims.impact.state === 'above_all' && s.dims.cardio.state === 'usual' && s.shadow === true, JSON.stringify(s.dims.impact));
+delete days[iso(30)]; ok('S2 fehlender Tag → unbekannt statt „weniger“', L.summary({ today: iso(34), days }).dims.impact.state === 'unknown'); ok('S3 ohne Verlauf keine Aussage', L.summary({ today: iso(6), days }).dims.impact.state === 'no_history');
+/* Unabhaengige Probe: das Befinden wird aus den Beinsaetzen des Vortags erzeugt — das Modul muss genau diese Dimension finden. */
+let z = 5; const rnd = () => (z = (z * 16807) % 2147483647) / 2147483647, dd = {}, y = {}; for (let n = 0; n < 90; n++) { const q = Math.floor(rnd() * 8), km = Math.round(rnd() * 12); dd[iso(n)] = D({ sportId: 'gym', minutes: 45, rpe: 1 + Math.floor(rnd() * 9), sets: [{ muscles: { quads: 1 }, n: q, effortKnown: q, nearFailure: 0 }] }, { sportId: 'running', minutes: 10 + km * 6, distKm: km, hard: hr(10, 0), rpe: 4 }); y[iso(n + 1)] = 10 - q + rnd() * 2; }
+const e = L.evaluate({ days: dd, outcome: y }).dims; ok('E1 findet die wirksame Dimension und nur sie', e.legs.rho < -0.85 && Math.abs(e.impact.rho) < 0.3, JSON.stringify(e)); ok('E2 unter 30 Tagen keine Aussage', L.evaluate({ days: Object.fromEntries(Object.entries(dd).slice(0, 20)), outcome: y }).dims.legs.rho === null);
+const users = fs.readdirSync(join(APP, 'js/engine')).filter(f => f.endsWith('.js') && f !== 'load-dimensions.js' && /loadDimensions|loadShadow/.test(fs.readFileSync(join(APP, 'js/engine', f), 'utf8'))); ok('X1 Schatten: kein Planungsmodul liest das Modul', users.length === 0 && !/loadDimensions|loadShadow/.test(fs.readFileSync(join(APP, 'js/ui.js'), 'latin1')), users.join());
+console.log('\nload_dimensions_v484: ' + pass + ' bestanden, ' + fail + ' fehlgeschlagen'); process.exit(fail ? 1 : 0);

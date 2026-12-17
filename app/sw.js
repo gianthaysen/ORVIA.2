@@ -1,4 +1,4 @@
-const C = 'orvia-v8-482';   /* CACHE-INTEGRITAET (2026-10-16) · eingefuehrt mit v8-450:
+const C = 'orvia-v8-484';   /* CACHE-INTEGRITAET (2026-10-16) · eingefuehrt mit v8-450:
 
    BEFUND (nachgewiesen an origin/main): zwei verschiedene Auslieferungen trugen dieselbe Kennung
    v8-449 — „Deploy v8-449" 5933b20 (v8-448C, performance-ledger.js mit ledger@1) und
@@ -4329,7 +4329,7 @@ const C = 'orvia-v8-482';   /* CACHE-INTEGRITAET (2026-10-16) · eingefuehrt mit
    Stelle. Neu: supabase/tests/run-all.mjs wertet den Exit-Code aus statt Text zu durchsuchen.
    Zuvor v8-251: Wochenplan-Projektion (Phase 8.1/8.2). */
 /* v8-450 · Inhaltskennung der ausgelieferten Dateien — NICHT von Hand aendern: node app/tools/gen-sw-rev.mjs */
-const REV = 'd7fff3e50e7f';
+const REV = 'cfff79fae8c6';
 const CACHE = C + '-' + REV;
 try { console.log('[ORVIA SW]', CACHE); } catch (e) {}
 const ASSETS = ['./','./index.html','./styles.css','./manifest.webmanifest',
@@ -4348,7 +4348,7 @@ const ASSETS = ['./','./index.html','./styles.css','./manifest.webmanifest',
      strength_plan_contract_test.mjs (S15) haelt die Luecke ab jetzt zu. */
   './js/engine/plan-quality.js','./js/engine/strength-plan.js','./js/engine/garmin-exercise-map.js','./js/engine/garmin-workout-export.js',
   /* Phase B, Gym-Strang (v8-364): Superset/Alternativen/Scheiben/Progression + Player-Anbindung. */
-  './js/engine/superset-model.js','./js/engine/exercise-alternatives.js','./js/engine/plate-calculator.js','./js/engine/strength-progression.js','./js/engine/gym-adapters.js','./js/workout-gym.js','./js/i18n.js','./locales/de.js',
+  './js/engine/load-dimensions.js','./js/engine/superset-model.js','./js/engine/exercise-alternatives.js','./js/engine/plate-calculator.js','./js/engine/strength-progression.js','./js/engine/gym-adapters.js','./js/workout-gym.js','./js/i18n.js','./locales/de.js',
   './js/metrics/metric-registry.js','./js/metrics/metric-resolver.js','./js/metrics/profile-metric-resolver.js','./js/metrics/metric-envelope.js','./js/metrics/source-contract.js','./js/repos/metricsRepository.js',
   './js/checkin-fields.js','./js/checkin-field-resolver.js',
   './js/metrics/energy-expenditure-resolver.js','./js/repos/energyRepository.js'];
