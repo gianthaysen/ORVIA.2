@@ -48,9 +48,10 @@
   var _tickKey = null;
   function tick() {
     try {
-      var S = perfStore(); if (!S || !M() || !O.performanceResolver || !O.user || !O.user.id) return false;
-      var key = [O.user.id, _storeRev(), todayStr(), JSON.stringify(S.personalBests || 0).length, JSON.stringify(S.tests || 0).length, Object.keys(S.epochs || {}).length, (gmMetric('lactate_threshold_pace') || {}).metricDate].join('|'); if (key === _tickKey) return false;
-      var T = todayStr(), ch = noteWatch(S, 'lactate_threshold_pace'); ch = noteWatch(S, 'lactate_threshold_hr') || ch;
+      var S = perfStore(), gk = ''; try { gk = _runGoals().map(function (g) { return g.raceDate; }).join() + (O.sourceContract.hfMax(P()) || {}).value; } catch (_) { } if (!S || !M() || !O.performanceResolver || !O.user || !O.user.id) return false;
+      var key = [O.user.id, _storeRev(), todayStr(), gk, JSON.stringify(S.personalBests || 0).length, JSON.stringify(S.tests || 0).length, Object.keys(S.epochs || {}).length, (gmMetric('lactate_threshold_pace') || {}).metricDate].join('|'); if (key === _tickKey) return false;
+      var T = todayStr(), ch = noteWatch(S, 'lactate_threshold_pace'); ch = noteWatch(S, 'lactate_threshold_hr') || ch; ch = noteRaces(S, T) || ch;
+      var hx = null; try { hx = O.sourceContract.hfMax(P()).value; } catch (_) { } var h0 = M().at(S.epochs, 'hfmax', T); if (hx > 120 && (!h0 || h0.value !== hx)) { put(S, { sport: 'hfmax', value: hx, from: T, made: T, why: 'profile' }); ch = true; }
       /* ohne Verlauf, also die reine Messung */
       var raw = O.performanceResolver.resolveAll(Object.assign({}, P(), { performance: Object.assign({}, S, { epochs: null }) }), { today: T, activities: O.activityStore.listActivities() }).sports;
       var ref = { running: raw.running.ok && raw.running.reference.source !== 'self_report' ? { value: raw.running.thresholdPaceSecPerKm, date: raw.running.reference.date, strong: raw.running.confidence === 'strong' } : null,
@@ -75,7 +76,14 @@
     } catch (e) { console.warn('[ORVIA] Leistungsverlauf nicht fortgeschrieben', e); return false; }
   }
   /* Schwellenpuls, der an diesem Tag galt; null = kein Verlauf. Aelter als 180 Tage: lieber HFmax (dieselbe Regel wie bisher). */
-  O.lthrAt = function (date) { try { var S = (P() || {}).performance, e = S && S.epochs ? M().at(S.epochs, 'lthr', date || todayStr()) : null, t = e && date && M().sorted(S.epochs, 'lthr')[0] === e && e.from > date; return e && (t || diff(e.from, date || todayStr()) <= 180) ? e.value : null; } catch (_) { return null; } };
+  O.lthrAt = function (date) { try { var S = (P() || {}).performance, d = date || todayStr(); if (S && S.epochs && M().sorted(S.epochs, 'lthr').length) { var e = M().at(S.epochs, 'lthr', d); return e && diff(e.from, d) <= 180 ? e.value : null; }
+    return O.lthrBpm && (!O.lthrFrom || d >= O.lthrFrom) ? O.lthrBpm : null; } catch (_) { return null; } };   /* vor der ersten Messung: unbekannt, dann gilt HFmax */
+  O.hfMaxAt = function (date) { try { var S = (P() || {}).performance, l = S && S.epochs ? M().sorted(S.epochs, 'hfmax') : []; if (!l.length || !date) return null; return (M().at(S.epochs, 'hfmax', date) || l[0]).value; } catch (_) { return null; } };
+  /* Rennen merken (14 Tage vorher bis 21 Tage danach). Verschobene kuenftige Termine verschwinden, vergangene bleiben. */
+  function noteRaces(S, T) {
+    var L = S.raceLog = S.raceLog || {}, c = false, g = _runGoals(), on = {}; g.forEach(function (x) { on[x.raceDate] = 1; var a = diff(T, x.raceDate); if (a <= 14 && a >= -21 && !L[x.raceDate]) { L[x.raceDate] = { date: x.raceDate, km: x.distanceKm }; c = true; } });
+    Object.keys(L).forEach(function (d) { if (d > T && !on[d]) { delete L[d]; c = true; } }); return c;
+  }
 
   /* Stand an einem Tag aus den Laeufen der 28 Tage davor — ungeglaettet, nur mit drei belastbaren Laeufen. */
   function measuredAt(S, d) {
@@ -95,8 +103,8 @@
     var G = O.intensityGate, C = H && G && G.complaints ? G.complaints({ today: T, pain: H.pain, constraints: H.constraints }) : null, ill = _illnessNow(), last = H && H.runDays.length ? H.runDays.slice().sort().pop() : null, gap = last ? diff(last, T) : 99;
     var block = ill ? 'ill' : C && (C.lock || C.recent) ? 'pain' : gap > 14 ? 'pause' : null;
     var ck = A.check(S.forecastLog, 'running', T, function (d) { return measuredAt(S, d); });
-    var band = runPerf.confidence === 'strong' ? 4 : runPerf.confidence === 'moderate' ? 5 : 8; if (runPerf.ageRatio > 1) band += 2; if (tr.status === 'unknown') band += 2; if (gap > 14) band += 2;
-    var pr = A.project({ pace: pace, level: _runLevel(), weeks: weeks, adherence: adh, response: ck.response, blocked: !!block, declined: tr.status === 'declined', bandPct: band });
+    var band = runPerf.confidence === 'strong' ? 4 : runPerf.confidence === 'moderate' ? 5 : 8; if (runPerf.ageRatio > 1) band += 2; if (tr.status === 'unknown' || !tr.confident) band += 2; if (gap > 14) band += 2;
+    var pr = A.project({ pace: pace, level: _runLevel(), weeks: weeks, adherence: adh, response: ck.response, blocked: !!block, declined: tr.confident && tr.status === 'declined', bandPct: band });
     var now = A.ready(Math.max.apply(null, wk.slice(0, 4).concat(0)), need, long, nl), end = A.ready(Math.max(Math.max.apply(null, wk.slice(0, 4).concat(0)), pk * Math.max(adh, 0.5)), need, Math.max(long, lg * Math.max(adh, 0.5)), nl), best = A.ready(pk, need, lg, nl), z = pr[pr.length - 1];
     if (own) { var kd = {}, tz = 'UTC'; try { tz = O.profileStore.effectiveTimezone() || tz; } catch (_) { }   /* Vorbereitung in den acht Wochen vor dem damaligen Rennen */
       O.activityStore.listActivities().forEach(function (a) { var d = a && a.sportId === 'running' && a.summary && O.activityConfig.dayOfActLocal(a, tz), b = d ? diff(d, own.date) : 0; if (b > 0 && b <= 56) kd[d] = Math.max(kd[d] || 0, a.summary.distanceKm || 0); });
@@ -113,6 +121,13 @@
     var r = function (v) { return Math.round(v * 10) / 10; }, m0 = measuredAt(S, T), k = m0 / x.pace; S.forecastLog[T] = { sport: 'running', made: T, due: addD(T, 28), from: r(m0), lo: r(f.lo * k), mid: r(f.mid * k), hi: r(f.hi * k) };
     while (ks.length > 51) delete S.forecastLog[ks.shift()]; return true;
   }
+
+  /* Trainingszonen aus der gemessenen Leistung (Form wie Calc.paceZones). null = keine Messung, dann keine Pace. */
+  var _pz = null;
+  O.currentPaceZones = function () {
+    try { var key = [_storeRev(), todayStr(), JSON.stringify((P() || {}).performance || 0).length].join('|'); if (_pz && _pz.key === key) return _pz.v;
+      var r = O.performanceResolver.resolveAll(P(), { today: todayStr(), activities: O.activityStore.listActivities() }).sports.running; _pz = { key: key, v: r && r.ok && r.halfMarathonEquivalentMin > 0 ? Calc.paceZones(21.0975, r.halfMarathonEquivalentMin) : null }; return _pz.v; } catch (_) { return null; }
+  };
 
   var t = function (k, v) { return gmEsc(_uiT('ui.' + k, v)); }, hm = function (min) { return gmGoalForecastMin(min); }, pc = function (s) { s = Math.round(s); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }, dm = function (d) { return d.slice(8) + '.' + d.slice(5, 7) + '.'; };
   function chart(x) {
@@ -132,7 +147,7 @@
     var x = null; try { x = outlook(goal, runPerf); } catch (e) { console.warn('[ORVIA] Leistungsausblick', e); } if (!x || !x.proj || !(x.today.mid > 0)) return '';
     var row = function (l, b, s, c) { return '<div class="am-r' + (c ? ' ' + c : '') + '"><span>' + l + '</span><b>' + b + '</b><small>' + s + '</small></div>'; }, tr = M().trend(x.obs.list, { today: todayStr() }), sp = function (a) { return t('am_spanne', { a: hm(a.lo), b: hm(a.hi) }); };
     var wish = x.target ? row(t('am_wunsch'), gmEsc(hm(x.target)), x.race ? t(x.target >= x.race.mid ? 'am_w_drin' : x.target >= x.race.lo ? 'am_w_rand' : 'am_w_weit') : '') : '';
-    var form = tr.status === 'unknown' ? t('am_f_unknown', { n: Math.min(tr.n, M().MIN_N), m: M().MIN_N }) : t('am_f_' + tr.status, { p: fmtDe(Math.abs(Math.round(tr.change * 1000) / 10)), n: tr.n }), unsure = x.gapDays > 14 ? 'pause' : tr.status === 'unknown' || !x.obs.c ? 'wenig' : runPerf.ageRatio > 1 ? 'alt' : null;
+    var nh = x.obs.list.filter(function (o) { return o.q === 'high' && diff(o.date, todayStr()) < 28; }).length, weak = tr.status !== 'unknown' && !tr.confident, form = weak ? t('am_f_hinweis', { n: Math.min(nh, M().MIN_N), m: M().MIN_N }) : tr.status === 'unknown' ? t('am_f_unknown', { n: Math.min(nh, M().MIN_N), m: M().MIN_N }) : t('am_f_' + tr.status, { p: fmtDe(Math.abs(Math.round(tr.change * 1000) / 10)), n: tr.n }), unsure = x.gapDays > 14 ? 'pause' : tr.status === 'unknown' || weak || !x.obs.c ? 'wenig' : runPerf.ageRatio > 1 ? 'alt' : null;
     var E = M().sorted(perfStore().epochs, 'running').filter(function (e) { return e.why !== 'anchor'; }).slice(-5).reverse(), ck = x.check;
     var det = [t('am_d_heute', { p: pc(x.pace) }), x.own ? t('am_d_eigen', { a: fmtDe(x.own.short), b: fmtDe(Math.round(x.own.long * 10) / 10) }) : t('am_d_ausdauer'), t('am_d_termin'), ck.done ? t('am_d_check', { n: ck.done, k: ck.inside }) : t('am_d_check0')];
     return '<div class="card am-card"><div class="ctitle"><div class="l">' + t('am_titel', { km: fmtDe(Math.round(x.km * 10) / 10) }) + '</div></div><div class="am-t">' + row(t('am_heute_l'), gmEsc(hm(x.today.mid)), sp(x.today)) + (x.race ? row(t('am_termin_l', { d: dm(x.date) }), gmEsc(hm(x.race.mid)), sp(x.race), 'am-hi') : '') + wish + '</div>' +

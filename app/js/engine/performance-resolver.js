@@ -36,7 +36,7 @@
      verwarf der Guard jede echte Aktivitaet und der Beleg 'harte Laeufe' war im
      Produktivpfad immer leer — die Leistungszonen stuetzten sich nur auf Tests und
      Zielzeit. Verhaltensaenderung, also neue Version. */
-  var VERSION = 'performance-resolver@4';
+  var VERSION = 'performance-resolver@5';
 
   /* Distanzangaben aus dem Profil sind Freitext („10 km", „half_marathon",
      „400m"). Sie werden hier EINMAL gedeutet, statt an jeder Auswertungsstelle
@@ -199,7 +199,9 @@
     var AM = O.athleteModel, PZ = O.performanceZones; if (!AM || !epochs || !o.today) return;
     var day = o.at || o.today, age = function (e) { return Math.max(0, Math.round((Date.parse(o.today + 'T12:00Z') - Date.parse(e.from + 'T12:00Z')) / 864e5)); };
     ['running', 'cycling', 'swimming'].forEach(function (s) {
-      var e = AM.at(epochs, s, day), now = AM.at(epochs, s, o.today), x; if (!e || (!e.adj && e === now)) return;
+      var e = AM.at(epochs, s, day), now = AM.at(epochs, s, o.today), x;
+      if (!e && now && day < o.today) { out.sports[s] = { ok: false, sportId: s, confidence: 'unknown', reason: 'before_first_value', version: VERSION, references: [] }; return; }   /* damals war noch nichts bekannt */
+      if (!e || (!e.adj && e === now)) return;
       var rf = out.sports[s] && out.sports[s].confidence === 'strong' && out.sports[s].reference; if (e === now && rf && rf.date && rf.date > e.from) return;   /* eben eingetragene Messung geht vor */
       if (s === 'running') x = PZ.resolve({ today: o.today, races: [{ distanceKm: 3600 / e.value, durationMin: 60, date: e.from, kind: 'test' }] });
       else x = PZ.resolveFor(s, s === 'cycling' ? { today: o.today, date: e.from, ftpWatts: e.value, thresholdHr: (out.sports[s] || {}).thresholdHr } : { today: o.today, date: e.from, cssSecPer100: e.value });
@@ -217,7 +219,8 @@
     var PZ = O.performanceZones;
     if (!PZ) return { ok: false, reason: 'performance_zones_missing', version: VERSION, sports: {} };
     var out = { ok: true, version: VERSION, sports: {} };
-    out.sports.running = PZ.resolve(runningInput(profile, o));
+    /* v8-478: die Wunschzeit ist kein Leistungsbeleg. Ohne Rennen, Test oder harten Lauf ist die Leistung unbekannt. */
+    out.sports.running = PZ.resolve(Object.assign(runningInput(profile, o), { goalTarget: null }));
     out.sports.cycling = PZ.resolveFor('cycling', cyclingInput(profile, o));
     out.sports.swimming = PZ.resolveFor('swimming', swimmingInput(profile, o));
     _applyEpochs(out, (profile && profile.performance && profile.performance.epochs) || null, o);

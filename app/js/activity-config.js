@@ -595,7 +595,8 @@
     sessions = (sessions && typeof sessions === 'object') ? sessions : {};
     var canonRefs = {};
     activities.forEach(function (a) { if (a) activityKeys(a).forEach(function (k) { canonRefs[k] = true; }); });
-    var excluded = [], _hrM = _profileHrMax();
+    /* v8-478: jede Einheit mit den Werten, die an ihrem Tag galten. */
+    var excluded = [], _hrM = _profileHrMax(), _dayOf = function (a) { return a && a.startedAt ? String(a.startedAt).slice(0, 10) : null; }, _hrOn = function (a) { return (O.hfMaxAt && a && O.hfMaxAt(_dayOf(a))) || _hrM; };
     // Kanonische Beiträge vorbereiten (P2: Liste ist über activityKeys eindeutig).
     var canonUnits = activities.filter(Boolean).map(function (a) {
       var sp = normSport(a.sportId);
@@ -606,7 +607,7 @@
         minutes: min, durationUnit: 'min',
         rpe: rpe, rpeSource: rpe != null ? 'measured' : null,
         distKm: _distKmOf(sp, a.summary && a.summary.distanceKm, a.summary && a.summary.distanceM),
-        hr: rpe == null ? hrIntensity(a, sp, _hrM) : null,
+        hr: rpe == null ? hrIntensity(a, sp, _hrOn(a)) : null,
         _a: a
       };
     });
@@ -697,7 +698,7 @@
       out.distM = u.distM != null ? u.distM : null;
       if (u.sportId === 'running' && u.minutes > 0) {                                  // v8-470/471: 80-%-Regel
         var _m = (u._a && u._a.metrics) || {}, _ri = runIntensity({ durSec: u._a && u._a.durationSeconds > 0 ? u._a.durationSeconds : u.minutes * 60, dist: hrDistribution(_m.streams), zones: u._a ? _zonesOf(u._a) : null,
-          avgHr: u._a ? (u._a.summary && u._a.summary.avgHr) : u._hrAvg, rpe: u.rpe, hardPlanned: /interval|tempo|schwelle/i.test(String((u._a && (u._a.title || (u._a.summary && u._a.summary.name))) || '')) }, { hrMax: _hrM, lthr: (O.lthrAt && O.lthrAt(u._a && u._a.startedAt ? String(u._a.startedAt).slice(0, 10) : null)) || O.lthrBpm || null });
+          avgHr: u._a ? (u._a.summary && u._a.summary.avgHr) : u._hrAvg, rpe: u.rpe, hardPlanned: /interval|tempo|schwelle/i.test(String((u._a && (u._a.title || (u._a.summary && u._a.summary.name))) || '')) }, { hrMax: _hrOn(u._a), lthr: O.lthrAt ? O.lthrAt(_dayOf(u._a)) : (O.lthrBpm || null) });
         if (_ri) out.runIntensity = _ri;
       }
       out.startedAt = (u._a && u._a.startedAt) || null; out.durationSeconds = (u._a && u._a.durationSeconds) || null;

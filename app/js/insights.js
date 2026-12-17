@@ -62,7 +62,7 @@ function insInterference() {
 /* ---- Lauf-Effizienz: Easy Runs zu schnell ---- */
 function insEasyPace() {
   var g = (typeof goalOf === 'function') ? goalOf() : null;
-  var zones = (g && g.targetMin && Calc.paceZones) ? Calc.paceZones(g.distanceKm, g.targetMin) : null;
+  var zones = (window.ORVIA && ORVIA.currentPaceZones) ? ORVIA.currentPaceZones() : null;   /* v8-478: gemessene Leistung, nicht die Wunschzeit */
   if (!zones) return null;
   var easy = zones.find(function (z) { return z.k === 'Easy'; }); if (!easy) return null;
   var over = [];

@@ -24,7 +24,7 @@
    ============================================================ */
 (function (root) {
   root.ORVIA = root.ORVIA || {};
-  var O = root.ORVIA, VERSION = 'intensity-gate@3';
+  var O = root.ORVIA, VERSION = 'intensity-gate@4';
   var LOWER = { knee: 1, hip: 1, shin: 1, ankle: 1, foot: 1, thigh: 1, lower_leg: 1 };   /* v8-472: Oberschenkel (ITBS) und Unterschenkel fehlten */
   var KM_NONE = 10, KM_ONE = 20, EASY_MIN = 0.8, CLEAR_DAYS = 7, CLEAR_CHECKS = 2;
   var HARD = { interval: 1, tempo: 1 };
@@ -142,6 +142,7 @@
     else if (C.recent) out.why = 'pain_recent';
     else if (R.bad) out.why = 'reaction';
     else if (i.illness && i.illness.active) out.why = 'illness';
+    else if (i.phase === 'recovery') out.why = 'recovery';   /* v8-478: nach dem Wettkampf nichts Hartes */
     else if (i.loadSpike) out.why = 'load';   /* Lastsprung ueber ALLE Sportarten (Calc.loadWindow, Schwelle der Tagesentscheidung) */
     else if (cap < KM_NONE) out.why = 'below_10';
     else if (!stable) out.why = 'not_stable';

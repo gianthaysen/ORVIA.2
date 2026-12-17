@@ -22,7 +22,7 @@
    ============================================================ */
 (function (root) {
   root.ORVIA = root.ORVIA || {};
-  var VERSION = 'athlete-model@1';
+  var VERSION = 'athlete-model@2';
   var WARM = 360, BLOCK = 300, MIN_N = 3, MIN_CHANGE = 0.02, DAMP = 0.7, MAX_STEP = 0.04, GAP_DAYS = 21, HR_BAND = 15;
   var RIEGEL = 1.06, ENDURANCE = 0.06;
   /* Prozent Schwellenleistung je 12 Wochen normalen, steigenden Trainings — dieselben Spannen wie goal-feasibility. */
@@ -71,7 +71,7 @@
   /* obs:[{date,v,q}] · o:{ today, eff (Stand der Epoche) , since } → { status:'improved'|'declined'|'stable'|'unknown', change, n, nBase, noise, confident } */
   function trend(obs, o) {
     var T = day(o.today), list = (obs || []).filter(function (x) { return x && x.v > 0; }), hi = list.filter(function (x) { return x.q === 'high'; }), use = hi.length >= MIN_N ? hi : list, conf = use === hi;
-    var rec = use.filter(function (x) { var a = T - day(x.date); return a >= 0 && a < 28; }), base = use.filter(function (x) { var a = T - day(x.date); return a >= 28 && a < 112; });
+    var rec = use.filter(function (x) { var a = T - day(x.date); return a >= 0 && a < 28 && (!o.since || x.date > o.since); }), base = use.filter(function (x) { var a = T - day(x.date); return a >= 28 && a < 112; });
     var out = { status: 'unknown', change: null, n: rec.length, nBase: base.length, noise: null, confident: false, now: rec.length >= MIN_N ? r3(med(rec.map(function (x) { return x.v; }))) : null };
     var bv = num(o.eff), bn = 0;
     if (bv == null) { if (base.length < MIN_N) return out; var b = base.map(function (x) { return x.v; }); bv = med(b); bn = mad(b) / bv / Math.sqrt(b.length); }
@@ -84,8 +84,8 @@
   }
 
   function sorted(E, sport) { return (Array.isArray(E) ? E : Object.keys(E || {}).map(function (k) { return E[k]; })).filter(function (e) { return e && e.sport === sport && e.from && e.value > 0; }).sort(function (a, b) { return a.from < b.from ? -1 : a.from > b.from ? 1 : (a.seq || 0) - (b.seq || 0); }); }
-  /* Gueltiger Wert an einem Tag. Vor der ersten Epoche gilt deren Wert: aeltere Einheiten werden nie mit NEUEREN Werten umgestuft. */
-  function at(E, sport, date) { var l = sorted(E, sport), r = null; l.forEach(function (e) { if (e.from <= date) r = e; }); return r || l[0] || null; }
+  /* Gueltiger Wert an einem Tag. Vor der ersten Epoche war nichts bekannt: null, nie der spaetere Wert (v8-478). */
+  function at(E, sport, date) { var l = sorted(E, sport), r = null; l.forEach(function (e) { if (e.from <= date) r = e; }); return r; }
 
   /* i: { sport, today, epochs, ref:{value,date,strong}, watch:[{value,date}], obs, faster:'low'|'high' } → neue Epoche | null
      faster 'low' = kleiner ist besser (Pace), 'high' = groesser ist besser (Watt). */
@@ -105,7 +105,8 @@
     if (cur.eff == null) {   /* Bezugspunkt fehlt: erst festhalten, ab dann vergleichen. Der Wert bleibt. */
       var t0 = trend(obs, { today: T }); return t0.now && obs.filter(function (o) { return o.q === 'high' && day(T) - day(o.date) < 28; }).length >= MIN_N ? mk(cur.value, T, 'anchor', { eff: t0.now, q: 'moderate', seq: (cur.seq || 0) + 1 }) : null;
     }
-    var t = trend(obs, { today: T, eff: cur.eff }); if (!t.confident || (t.status !== 'improved' && t.status !== 'declined')) return null;
+    /* v8-478: jede weitere Anpassung braucht eigene Belege. Laeufe, die schon in die letzte Anpassung eingingen, zaehlen nicht noch einmal. */
+    var t = trend(obs, { today: T, eff: cur.eff, since: cur.why === 'test' || cur.why === 'reference' ? cur.from : cur.made }); if (!t.confident || (t.status !== 'improved' && t.status !== 'declined')) return null;
     var step = Math.max(-MAX_STEP, Math.min(MAX_STEP, t.change * DAMP));
     return mk(low ? cur.value / (1 + step) : cur.value * (1 + step), T, t.status, { eff: r3(cur.eff * (1 + step / DAMP)), q: 'moderate', change: r3(step), n: t.n, seq: (cur.seq || 0) + 1 });
 

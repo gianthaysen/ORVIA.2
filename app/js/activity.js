@@ -90,7 +90,8 @@ function rateActivity(typ, s) {
   if (!zones) {
     return { badge: 'erfasst', cls: 'y', txt: '' + _actT('act.pace') + '' + Calc.fmtPace(pace) + '' + _actT('act.km_lege_eine_zielzeit_fest') + '', next: '' };
   }
-  var easy = zones.find(function (z) { return z.k === 'Easy'; });
+  var _now = (window.ORVIA && ORVIA.currentPaceZones) ? ORVIA.currentPaceZones() : null;   /* v8-478: locker misst sich an der heutigen Leistung, nur die Zielpace am Ziel */
+  var easy = _now ? _now.find(function (z) { return z.k === 'Easy'; }) : null;
   var tgt = zones.find(function (z) { return z.k === 'Zielpace'; });
   // Heuristik: lange/langsame Läufe = Easy-Vergleich
   if (pace < easy.lo - 25) return { badge: 'stark / schnell', cls: 'g', txt: '' + _actT('act.deutlich_schneller_als_easy') + '' + Calc.fmtPace(easy.lo) + '–' + Calc.fmtPace(easy.hi) + '' + _actT('act.das_war_eine_qualitaets_oder') + '', next: '' + _actT('act.auf_einen_leichten_tag_danach') + '' };

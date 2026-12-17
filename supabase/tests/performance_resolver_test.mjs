@@ -101,7 +101,7 @@ sec('4 · Nur belastbare Quellen werden hochgestuft');
 {
   const nurZiel = { sports: [{ sportId: 'running', fields: { distance: 'Halbmarathon', targetTime: '1:50' } }] };
   const r = PR.resolveAll(nurZiel, { today: T }).sports.running;
-  ok('eine bloße Zielzeit ergibt höchstens „weak"', r.ok === true && r.confidence === 'weak', r.confidence);
+  ok('v8-478: eine bloße Zielzeit ergibt KEIN Leistungsbild (vorher „weak")', r.ok === false && r.confidence === 'unknown', r.confidence);
 }
 {
   const mitLauf = { sports: [{ sportId: 'running', fields: {} }] };
