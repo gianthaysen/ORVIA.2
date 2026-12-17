@@ -115,7 +115,7 @@
       if (_has(src, f)) out[f] = _clone(src[f]); else if (_has(other, f)) out[f] = _clone(other[f]); else delete out[f];
     });
     /* v8-477: Leistungsverlauf ist ein Protokoll — Eintraege beider Geraete bleiben, bei gleichem Schluessel gewinnt der lokale. */
-    ['epochs', 'forecastLog', 'watchLog', 'raceLog'].forEach(function (k) {
+    ['epochs', 'forecastLog', 'watchLog', 'raceLog', 'confirmedRefs'].forEach(function (k) {
       var a = _obj(l.performance) && l.performance[k], b = _obj(r.performance) && r.performance[k]; if (!_obj(a) || !_obj(b)) return;
       out.performance = _obj(out.performance) ? out.performance : {}; out.performance[k] = _clone(Object.assign({}, b, a));
     });

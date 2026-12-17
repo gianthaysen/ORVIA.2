@@ -24,7 +24,7 @@
    ============================================================ */
 (function (root) {
   root.ORVIA = root.ORVIA || {};
-  var O = root.ORVIA, VERSION = 'intensity-gate@5';
+  var O = root.ORVIA, VERSION = 'intensity-gate@6';
   var LOWER = { knee: 1, hip: 1, shin: 1, ankle: 1, foot: 1, thigh: 1, lower_leg: 1 };   /* v8-472: Oberschenkel (ITBS) und Unterschenkel fehlten */
   var KM_NONE = 10, KM_ONE = 20, EASY_MIN = 0.8, CLEAR_DAYS = 7, CLEAR_CHECKS = 2;
   var HARD = { interval: 1, tempo: 1 };
@@ -151,7 +151,7 @@
       if (cap >= KM_ONE) { out.second = _second(i, { weeks: weeks, C: C, R: R, E: E, done: done, reentry: reentry, t: t }); if (!out.second.length) out.maxHard = 2; }
     }
     var others = (i.others || []).filter(function (o) { return o && o.date; }).map(function (o) { return { d: day(o.date), type: o.type, done: !!o.done, endH: o.endH, maybe: !!o.maybe }; });
-    var illUntil = i.illness && i.illness.until ? day(i.illness.until) : null;
+    var illUntil = i.illness && i.illness.until ? day(i.illness.until) : null, quietUntil = i.quietUntil ? day(i.quietUntil) : null;
     var wk = open.length ? (function () { var d = day(open[0].date), m = d - ((d + 3) % 7); return [m, m + 6]; })() : [t, t];   /* 1970-01-01 war Donnerstag */
     var seen = {}, total = others.filter(function (o) { var k = o.d + o.type; if (o.maybe || o.d < wk[0] || o.d > wk[1] || seen[k]) return false; return (seen[k] = true); }).length;   /* geplant UND absolviert = eine */
     /* v8-471: Stunden statt Kalendertage. Fehlt die Uhrzeit, gilt fuer Absolviertes der spaeteste Zeitpunkt (Mitternacht). */
@@ -181,6 +181,7 @@
       if (left <= 0) return note || 'max';
       if (r.fixed) return 'illness';                                            /* von Krankheit/Verletzung gelockert: nie wieder verschaerfen */
       if (illUntil != null && day(r.date) <= illUntil) return 'illness';
+      if (quietUntil != null && day(r.date) <= quietUntil) return 'recovery';   /* v8-480: Pause endet an einem Tag, nicht am Wochenende */
       var f = fits(day(r.date)); if (f) return f;
       var k = taken.length ? (taken[0].kind === 'tempo' && !cautious && !C.anyIn28 ? 'interval' : 'tempo') : kind1;
       var hm = (r.hardMin && r.hardMin[k]) || 0;

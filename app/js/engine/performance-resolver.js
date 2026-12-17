@@ -36,7 +36,7 @@
      verwarf der Guard jede echte Aktivitaet und der Beleg 'harte Laeufe' war im
      Produktivpfad immer leer — die Leistungszonen stuetzten sich nur auf Tests und
      Zielzeit. Verhaltensaenderung, also neue Version. */
-  var VERSION = 'performance-resolver@6';
+  var VERSION = 'performance-resolver@7';
 
   /* Distanzangaben aus dem Profil sind Freitext („10 km", „half_marathon",
      „400m"). Sie werden hier EINMAL gedeutet, statt an jeder Auswertungsstelle
@@ -103,7 +103,13 @@
     var sm = a.summary || {}, day = a.startedAt ? String(a.startedAt).slice(0, 10) : (a.date || null), hx = o.hrMax || null, lt = null;
     try { if (!hx && O.hfMaxAt) hx = O.hfMaxAt(day) || null; if (!hx && O.sourceContract) hx = (O.sourceContract.hfMax(o.profile) || {}).value || null; } catch (e) {}
     try { lt = O.lthrAt ? O.lthrAt(day) : null; } catch (e) {}
-    var avg = sm.avgHr != null ? sm.avgHr : a.avgHr, rpe = sm.rpe != null ? sm.rpe : a.rpe;
+    var avg = sm.avgHr != null ? sm.avgHr : a.avgHr, rpe = sm.rpe != null ? sm.rpe : a.rpe, km = sm.distanceKm || a.distanceKm || 0, up = sm.elevationM || 0;
+    /* v8-480: hoher Puls allein genuegt nicht. Gegenbelege: leicht empfunden, viele Hoehenmeter, Laufband, krank, lange Unterbrechungen. */
+    if (rpe > 0 && rpe <= 5) return false;
+    if (km > 0 && up / (km * 1000) > 0.015) return false;
+    if (/treadmill|indoor_running|laufband/i.test(String((a.metrics && a.metrics.garmin && a.metrics.garmin.type_key) || '') + ' ' + String(sm.name || a.title || ''))) return false;
+    try { if (typeof DB !== 'undefined' && DB && DB[day] && DB[day].morning && DB[day].morning.ill) return false; } catch (e) {}
+    var st0 = a.metrics && a.metrics.streams && a.metrics.streams.time; if (Array.isArray(st0) && st0.length > 10) { var gap = 0; for (var g = 1; g < st0.length; g++) if (st0[g] - st0[g - 1] > 45) gap += st0[g] - st0[g - 1]; if (gap > (a.durationSeconds || st0[st0.length - 1]) * 0.1) return false; }
     if (avg > 40 && (hx > 100 || lt > 100)) {
       if (hx > 100 && avg > hx * 1.03) return false;   /* unmoeglich: Messfehler */
       if (avg >= (lt > 100 ? Math.min(lt * 0.95, hx > 100 ? hx * 0.88 : Infinity) : hx * 0.85)) return true;
@@ -114,6 +120,28 @@
       return h >= needSec * 0.5;
     }
     return !(avg > 40) && rpe >= 8;
+  }
+  /* v8-480 · PLAUSIBILITAET, bevor eine Leistung Zonen aendert.
+       schneller als rund Weltklasse                                  → verworfen (GPS- oder Tippfehler)
+       aus einer Aktivitaet, ueber 6 % schneller als alles andere     → wartet, bis eine zweite Leistung (3 %) sie stuetzt
+       von Hand, ueber 12 % schneller als jedes andere Rennen         → wartet auf Bestaetigung (confirmedRefs)
+       harter Lauf, ueber 6 % langsamer als eine Leistung der letzten 180 Tage → kein Beleg (Hitze, Muedigkeit, nicht ausbelastet) */
+  function _plausible(races, workouts, today, okRefs) {
+    var eq = function (r) { return r.durationMin * Math.pow(10 / r.distanceKm, 1.06); }, key = function (r) { return [r.date || '', Math.round(r.distanceKm * 10) / 10, Math.round(r.durationMin * 60)].join('|'); };
+    var age = function (r) { return r.date && today ? (Date.parse(today) - Date.parse(r.date)) / 864e5 : 999; }, pending = [], all = races.concat(workouts).filter(function (r) { return eq(r) >= 26; });
+    var keep = function (r, train) {
+      if (eq(r) < 26) return false; if (r.confirmed || okRefs[key(r)]) return true;
+      var oth = all.filter(function (x) { return x !== r && (train || r.auto || races.indexOf(x) >= 0) && !(x.date === r.date && Math.abs(x.distanceKm - r.distanceKm) < 0.6) && age(x) <= 400; }); if (!oth.length) return true;
+      /* Ueber verschiedene Distanzen ist der Abfall individuell (Exponent 1,06 bis 1,25): verglichen wird mit dem jeweils noch Moeglichen. */
+      var fast = function (x) { return x.durationMin * Math.pow(r.distanceKm / x.distanceKm, r.distanceKm < x.distanceKm ? 1.25 : 1.06); }, slow = function (x) { return x.durationMin * Math.pow(r.distanceKm / x.distanceKm, r.distanceKm < x.distanceKm ? 1.06 : 1.25); };
+      var lim = train || r.auto ? 0.94 : 0.88;
+      if (r.durationMin < Math.min.apply(null, oth.map(fast)) * lim) { pending.push({ distanceKm: r.distanceKm, durationMin: r.durationMin, date: r.date, key: key(r) }); return false; }
+      if (train) { var rec = oth.filter(function (x) { return age(x) <= 180; }).map(slow); if (rec.length && r.durationMin > Math.min.apply(null, rec) * 1.06) return false; }
+      return true;
+    };
+    /* Zwei auffaellige Leistungen stuetzen sich gegenseitig: dann ist base schon schnell genug und beide zaehlen. */
+    var R1 = races.filter(function (r) { return keep(r, false); }), W1 = workouts.filter(function (r) { return keep(r, true); });
+    return { races: R1, workouts: W1, pending: pending };
   }
   function runningInput(profile, opts) {
     var o = Object.assign({ profile: profile }, opts || {}), byId = {};
@@ -139,7 +167,7 @@
         else if (act && !_wasHard(act, o, min * 60)) return;
         else if (!act) { workouts.push({ distanceKm: km, durationMin: min, date: b.measuredAt || null, type: 'tempo' }); return; }
       }
-      races.push({ distanceKm: km, durationMin: min, date: b.measuredAt || null,
+      races.push({ distanceKm: km, durationMin: min, date: b.measuredAt || null, auto: b.source === 'activity', confirmed: b.confirmed === true,
         kind: /wettkampf|race|rennen/.test(ctx) ? 'race' : 'test' });
     });
 
@@ -184,13 +212,15 @@
       if (min >= 15 && _wasHard(a, o, min * 60)) workouts.push({ distanceKm: km, durationMin: min, date: day, type: 'tempo' });
     });
 
+    var sane = _plausible(races, workouts, o.today, (profile && profile.performance && profile.performance.confirmedRefs) || {}); races = sane.races; workouts = sane.workouts;
+
     /* Zielzeit — der schwächste Beleg, aber besser als gar keiner. */
     var run = _fields(_sportEntry(profile, 'running'));
     var tKm = distanceKmOf(run.distance) || distanceKmOf((profile && profile.primaryGoal) || null);
     var tMin = minutesOf(run.targetTime, tKm);
     if (tKm > 0 && tMin > 0) goalTarget = { distanceKm: tKm, targetMin: tMin };
 
-    return { today: o.today || null, races: races, workouts: workouts, goalTarget: goalTarget,
+    return { today: o.today || null, races: races, workouts: workouts, goalTarget: goalTarget, pending: sane.pending,
       level: run.level || (profile && profile.level) || null };
   }
 
@@ -234,6 +264,7 @@
       if (s === 'running') x = PZ.resolve({ today: o.today, races: [{ distanceKm: 3600 / e.value, durationMin: 60, date: e.from, kind: 'test' }] });
       else x = PZ.resolveFor(s, s === 'cycling' ? { today: o.today, date: e.from, ftpWatts: e.value, thresholdHr: (out.sports[s] || {}).thresholdHr } : { today: o.today, date: e.from, cssSecPer100: e.value });
       if (!x || !x.ok) return;
+      if (s === 'running') x.pending = (out.sports[s] || {}).pending || [];
       x.confidence = e.adj ? 'moderate' : (out.sports[s] || {}).confidence || 'moderate'; x.ageDays = age(e); x.epoch = { value: e.value, from: e.from, why: e.why };
       if (e.adj && x.reference) x.reference.source = e.why === 'watch' ? 'watch' : 'trend';
       if (s === 'running') { x.references = (out.sports[s] || {}).references || x.references; x.agreement = (out.sports[s] || {}).agreement || null; }
@@ -250,9 +281,10 @@
     if (!PZ) return { ok: false, reason: 'performance_zones_missing', version: VERSION, sports: {} };
     var out = { ok: true, version: VERSION, sports: {} };
     /* v8-478: die Wunschzeit ist kein Leistungsbeleg. Ohne Rennen, Test oder harten Lauf ist die Leistung unbekannt. */
-    out.sports.running = PZ.resolve(Object.assign(runningInput(profile, o), { goalTarget: null }));
+    var _ri = runningInput(profile, o), _pend = _ri.pending; out.sports.running = PZ.resolve(Object.assign(_ri, { goalTarget: null }));
     out.sports.cycling = PZ.resolveFor('cycling', cyclingInput(profile, o));
     out.sports.swimming = PZ.resolveFor('swimming', swimmingInput(profile, o));
+    out.sports.running.pending = _pend;
     _applyEpochs(out, (profile && profile.performance && profile.performance.epochs) || null, o);
     /* Übersicht: wofür gibt es Zonen, wofür nicht — und was fehlt jeweils. */
     out.summary = ['running', 'cycling', 'swimming'].map(function (s) {

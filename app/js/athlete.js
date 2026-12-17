@@ -128,7 +128,7 @@
   }
 
   /* Inhalt, nicht Laenge: 54:30 → 50:00 ist gleich lang und muss trotzdem sofort wirken (v8-479). */
-  function perfKey() { var p = P() || {}, S = p.performance || {}; return JSON.stringify([S.personalBests || 0, S.tests || 0, S.epochs || 0, (p.sports || []).map(function (s) { return [s.sportId, s.level, s.fields || 0, s.ftp, s.thresholdHr, s.pace100]; })]); }
+  function perfKey() { var p = P() || {}, S = p.performance || {}; return JSON.stringify([S.personalBests || 0, S.tests || 0, S.epochs || 0, S.confirmedRefs || 0, (p.sports || []).map(function (s) { return [s.sportId, s.level, s.fields || 0, s.ftp, s.thresholdHr, s.pace100]; })]); }
   /* Aktuelles Leistungsbild, ueberall dasselbe: nicht das vom letzten Zeichnen des Plans. */
   var _cp = null, _cpBusy = false;
   O.currentPerf = function () {
@@ -164,7 +164,7 @@
     var det = [t('am_d_heute', { p: pc(x.pace) }), x.own ? t('am_d_eigen', { a: fmtDe(x.own.short), b: fmtDe(Math.round(x.own.long * 10) / 10) }) : t('am_d_ausdauer'), t('am_d_termin'), ck.done ? t('am_d_check', { n: ck.done, k: ck.inside }) : t('am_d_check0')];
     return '<div class="card am-card"><div class="ctitle"><div class="l">' + t('am_titel', { km: fmtDe(Math.round(x.km * 10) / 10) }) + '</div></div><div class="am-t">' + row(t('am_heute_l'), gmEsc(hm(x.today.mid)), sp(x.today)) + (x.race ? row(t('am_termin_l', { d: dm(x.date) }), gmEsc(hm(x.race.mid)), sp(x.race), 'am-hi') : '') + wish + '</div>' +
       '<div class="am-c">' + t('am_chart') + '</div>' + chart(x) + '<div class="am-k"><span><i class="k1"></i>' + t('am_k_mess') + '</span><span><i class="k2"></i>' + t('am_k_prog') + '</span><span><i class="k3"></i>' + t('am_k_span') + '</span></div>' +
-      '<div class="am-s"><b>' + t('am_form') + '</b> ' + form + '</div>' + (x.block ? '<div class="am-s am-b">' + t('am_block_' + x.block) + '</div>' : '') + (unsure && x.block !== 'pause' ? '<div class="am-s">' + t('am_unsicher_' + unsure) + '</div>' : '') + (extra || '') +
+      (runPerf.pending || []).slice(0, 1).map(function (q) { return '<div class="am-s am-b">' + t('ref_offen', { km: fmtDe(Math.round(q.distanceKm * 10) / 10), t: gmFmtSecHMS(q.durationMin * 60), d: q.date ? dm(q.date) : '—' }) + ' <span class="edit" role="button" tabindex="0" data-ref="' + gmEsc(q.key) + '" onclick="ORVIA.athlete.confirmRef(this.dataset.ref)" onkeydown="if(event.key===\'Enter\')this.click()">' + t('ref_ok') + '</span></div>'; }).join('') + '<div class="am-s"><b>' + t('am_form') + '</b> ' + form + '</div>' + (x.block ? '<div class="am-s am-b">' + t('am_block_' + x.block) + '</div>' : '') + (unsure && x.block !== 'pause' ? '<div class="am-s">' + t('am_unsicher_' + unsure) + '</div>' : '') + (extra || '') +
       '<details class="fc-more"><summary>' + t('so_rechnung') + '</summary><div>' + det.map(function (s) { return '<p>' + s + '</p>'; }).join('') + (E.length ? '<p><b>' + t('am_verlauf') + '</b></p>' + E.map(function (e) { return '<p>' + t('am_ab', { d: dm(e.from) + e.from.slice(2, 4), p: pc(e.value), w: _uiT('ui.am_why_' + e.why) }) + '</p>'; }).join('') : '') + '</div></details></div>';
   }
   /* Vorlaeufiger Bereich der Schwellenpace in Planwoche n — nur Text, keine Vorgabe. */
@@ -174,5 +174,7 @@
   /* Leistungsbild, das an einem Tag galt — fuer bereits Absolviertes. */
   function perfAt(date) { try { return O.performanceResolver.resolveAll(P(), { today: todayStr(), at: date, activities: O.activityStore.listActivities() }).sports; } catch (_) { return null; } }
 
-  O.athlete = { tick: tick, outlook: outlook, card: card, observations: observations, perfAt: perfAt, weekPace: weekPace, measuredAt: function (d) { return measuredAt(perfStore(), d); } };
+  function confirmRef(k) { var S = perfStore(); if (!S || !k) return; S.confirmedRefs = S.confirmedRefs || {}; S.confirmedRefs[k] = todayStr(); if (typeof saveProfile === 'function') saveProfile(); _tickKey = null; try { renderGMPlan(); } catch (_) { } }
+
+  O.athlete = { confirmRef: confirmRef, tick: tick, outlook: outlook, card: card, observations: observations, perfAt: perfAt, weekPace: weekPace, measuredAt: function (d) { return measuredAt(perfStore(), d); } };
 })();

@@ -3974,11 +3974,11 @@ body.profile-open #tab-mehr{max-width:430px;margin:0 auto}
      v8-441 (Karte V2): Bis v8-440 lag hinter dem Kopf ein fast deckendes dunkles Band (v8-436: ein
      Ortsname stand quer hinter der Datumszeile). Durch das Band schimmerten Kartenlinien noch mit ~8 %
      durch, und es verdeckte die Stimmung der Sportart. Jetzt ist die Karte hinter dem Kopf ganz
-     ausgeblendet (bis 88 px unter dem sicheren Rand — der Kopf sitzt in px, nicht in Prozent der
+     ausgeblendet (bis 91 px — v8-480: der Kopf endet bei 90, zwei Pixel Karte schienen durch — unter dem sicheren Rand — der Kopf sitzt in px, nicht in Prozent der
      Kartenhoehe) und ab 124 px voll da — dort beginnt die Strecke; unten derselbe Auslauf wie im
      Kartenfeld der Seite. */
-  -webkit-mask-image:linear-gradient(180deg,transparent 0,transparent calc(var(--sat,0px) + 88px),#000 calc(var(--sat,0px) + 124px),rgba(0,0,0,.96) 52%,rgba(0,0,0,.70) 68%,rgba(0,0,0,.30) 85%,transparent 100%);
-  mask-image:linear-gradient(180deg,transparent 0,transparent calc(var(--sat,0px) + 88px),#000 calc(var(--sat,0px) + 124px),rgba(0,0,0,.96) 52%,rgba(0,0,0,.70) 68%,rgba(0,0,0,.30) 85%,transparent 100%)}
+  -webkit-mask-image:linear-gradient(180deg,transparent 0,transparent calc(var(--sat,0px) + 91px),#000 calc(var(--sat,0px) + 124px),rgba(0,0,0,.96) 52%,rgba(0,0,0,.70) 68%,rgba(0,0,0,.30) 85%,transparent 100%);
+  mask-image:linear-gradient(180deg,transparent 0,transparent calc(var(--sat,0px) + 91px),#000 calc(var(--sat,0px) + 124px),rgba(0,0,0,.96) 52%,rgba(0,0,0,.70) 68%,rgba(0,0,0,.30) 85%,transparent 100%)}
 /* derselbe Goldhauch im auslaufenden Teil der Karte wie im Kartenfeld (liegt unter der Karte, endet am Rand bei null) */
 .gm-story .wst-mapbg::before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(70% 18% at 50% 82%,var(--map-gold-under),transparent 100%)}
 /* v8-456: Zeichendauer je Strecke (Standard 2 s/km, --st-draw vom Aufrufer), gleichmaessig — Tempo des Strichs = Streckenlaenge */

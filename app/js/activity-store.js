@@ -469,7 +469,7 @@
      Funktion und sehen damit genau EINE Einheit. filters.includeLinked = true liefert
      die Rohliste (Diagnose). Faellt activityConfig aus, bleibt die Rohliste. */
   function attachRec(list) {
-    try { var AC = O.activityConfig; if (AC && typeof AC.attachRecordings === 'function') return AC.attachRecordings(list); } catch (e) {}
+    try { var AC = O.activityConfig; if (AC && typeof AC.attachRecordings === 'function') { list = AC.attachRecordings(list); return AC.foldManual ? AC.foldManual(list, AC.tzNow()) : list; } } catch (e) {}
     return list;
   }
   /* S2c: Aufzeichnung zu einem Primaerdatensatz (fuer Einzelaufloesung, z. B. Detailseite). */

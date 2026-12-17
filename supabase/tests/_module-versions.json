@@ -32,8 +32,8 @@
     "contentHash": "5aa39adb"
   },
   "resolver": {
-    "version": "performance-resolver@6",
-    "contentHash": "cb2a03bb"
+    "version": "performance-resolver@7",
+    "contentHash": "3ee6a8aa"
   },
   "perfInput": {
     "version": "performance-input@3",

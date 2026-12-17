@@ -123,7 +123,7 @@ def test_root_cause_detail_backfill_creates_block_without_type_and_time_and_wind
     api = _DatedApi()
     res = _run(fake_db, test_crypto, test_settings, api, today=date(2026, 10, 15))
     lists = [c for c in api.calls if c[0] == "get_activities_by_date"]
-    assert lists == [("get_activities_by_date", "2026-10-13", "2026-10-15")]        # Dauerbetrieb: nur die letzten Tage
+    assert lists == [("get_activities_by_date", "2026-10-08", "2026-10-15")]        # v8-480: ein Abruf, sieben Tage zurueck
     rows = fake_db.tables["activities"]
     for r in rows:
         assert r["metrics"]["detailsVersion"] == 3                                   # Details nachgeladen …

@@ -230,6 +230,7 @@
     if (a.clientRecordId) ks.push('crid:' + a.clientRecordId);
     if (a.source && a.sourceRecordId) ks.push('src:' + a.source + '|' + a.sourceRecordId);
     if (a.workoutSessionId) ks.push('wsid:' + a.workoutSessionId);
+    if (a.twinKeys) ks = ks.concat(a.twinKeys);   /* v8-480: steht auch fuer den Handeintrag derselben Einheit */
     return ks;
   }
   function dayOfAct(a) { return (a && a.startedAt) ? a.startedAt.slice(0, 10) : (a && a._legacy && a._legacy.date) || null; }
@@ -238,6 +239,7 @@
      timeZone wird injiziert (deterministisch/testbar); ungültige Zone oder
      fehlendes Intl ⇒ dokumentierter UTC-Fallback (Bestandsverhalten). */
   var _dtfCache = {};
+  function _tzNow() { try { return (O.profileStore && O.profileStore.effectiveTimezone && O.profileStore.effectiveTimezone()) || undefined; } catch (e) { return undefined; } }
   function dayOfActLocal(a, timeZone) {
     var iso = a && a.startedAt;
     if (!iso) return (a && a._legacy && a._legacy.date) || null;
@@ -296,7 +298,7 @@
     var nonEmptyDay = {};
     out.forEach(function (a) { if (!isEmptyActivity(a)) { var k = normSport(a.sportId) + '|' + dayOfAct(a); nonEmptyDay[k] = true; } });
     out = out.filter(function (a) { if (!isEmptyActivity(a)) return true; return !nonEmptyDay[normSport(a.sportId) + '|' + dayOfAct(a)]; });
-    out = attachRecordings(out);
+    out = foldManual(attachRecordings(out), _tzNow());
     out.sort(function (a, b) { return String(b.startedAt || b.createdAt || '').localeCompare(String(a.startedAt || a.createdAt || '')); });
     return out;
   }
@@ -323,6 +325,31 @@
       out.push(a);
     });
     return out;
+  }
+
+  /* v8-480: dieselbe Einheit von Hand eingetragen und spaeter von der Uhr geliefert zaehlte doppelt (16 statt 8 km). Gleiche Sportart,
+     gleicher Ortstag, Distanz hoechstens 12 % und Dauer hoechstens 20 % auseinander ⇒ eine Einheit: die Messung bleibt, Angaben des
+     Nutzers (Wettkampf, RPE, Notiz) kommen dazu. Je Messung ein Handeintrag; „getrennt behalten“ (metrics.keepSeparate) gilt. REIN, nichts
+     wird geloescht: verschwindet die Messung, steht der Handeintrag wieder da. */
+  function foldManual(list, timeZone) {
+    list = Array.isArray(list) ? list : []; var used = {}, gone = {};
+    var dist = function (a) { var s = a.summary || {}; return s.distanceM || (s.distanceKm || 0) * 1000 || null; }, near = function (a, b, p) { return Math.abs(a / b - 1) <= p; };
+    list.forEach(function (m, i) {
+      if (!m || m.source !== 'manual' || (m.metrics && m.metrics.keepSeparate)) return; var d = dayOfActLocal(m, timeZone), best = -1, bs = 9;
+      list.forEach(function (g, j) {
+        if (!g || used[j] || !g.source || g.source === 'manual' || g.source === 'orvia_workout' || g._legacy || normSport(g.sportId) !== normSport(m.sportId) || dayOfActLocal(g, timeZone) !== d) return;
+        var dm = dist(m), dg = dist(g), tm = m.durationSeconds, tg = g.durationSeconds, hasD = dm > 0 && dg > 0, hasT = tm > 0 && tg > 0;
+        if (!hasD && !hasT) return; if (hasD && !near(dm, dg, 0.12)) return; if (hasT && !near(tm, tg, 0.2)) return;
+        var s = (hasD ? Math.abs(dm / dg - 1) : 0.12) + (hasT ? Math.abs(tm / tg - 1) : 0.2); if (s < bs) { bs = s; best = j; }
+      });
+      if (best >= 0) { used[best] = m; gone[i] = 1; }
+    });
+    if (!Object.keys(gone).length) return list;
+    return list.map(function (a, i) {
+      if (!used[i]) return a; var m = used[i], mm = {}, sm = Object.assign({}, a.summary);
+      Object.keys(m.metrics || {}).forEach(function (k) { if (/Type$/.test(k) || k === 'result') mm[k] = m.metrics[k]; }); if (sm.rpe == null && m.summary && m.summary.rpe != null) sm.rpe = m.summary.rpe;
+      return Object.assign({}, a, { summary: sm, metrics: Object.assign({}, a.metrics, mm), twinKeys: activityKeys(m) });
+    }).filter(function (a, i) { return !gone[i]; });
   }
 
   // Sportartspezifische Zusammenfassungszeile (kein universelles Distanz/Pace für alle).
@@ -972,7 +999,7 @@
     normalizeServerActivity: normalizeServerActivity, mergeAllActivities: mergeAllActivities, attachRecordings: attachRecordings, activityKeys: activityKeys,
     stripForeignFields: stripForeignFields, sportLabel: sportLabel, sportIcon: sportIcon, userSportTiles: userSportTiles, activeSportTilesFromProfile: activeSportTilesFromProfile,
     legacySessionToActivity: legacySessionToActivity, legacySessionKey: legacySessionKey, mergeActivities: mergeActivities, summaryLine: summaryLine,
-    dayOfAct: dayOfAct, dayOfActLocal: dayOfActLocal, hrIntensity: hrIntensity, runIntensity: runIntensity, hrDistribution: hrDistribution, dailyLoadUnits: dailyLoadUnits, dailyLoadSeries: dailyLoadSeries, weeklyActivityTotals: weeklyActivityTotals, groupActivitySessions: groupActivitySessions,
+    dayOfAct: dayOfAct, dayOfActLocal: dayOfActLocal, foldManual: foldManual, tzNow: _tzNow, hrIntensity: hrIntensity, runIntensity: runIntensity, hrDistribution: hrDistribution, dailyLoadUnits: dailyLoadUnits, dailyLoadSeries: dailyLoadSeries, weeklyActivityTotals: weeklyActivityTotals, groupActivitySessions: groupActivitySessions,
     LONG_SESSION_RULES: LONG_SESSION_RULES
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

@@ -1148,12 +1148,13 @@ function showCrossSourceDuplicate(date, typ, act) {
   wrap.innerHTML = '<div class="orvia-modal goal-modal"><h3>' + _actT('act.bereits_synchronisiert') + '</h3>' +
     '<p class="modtext" style="margin:0 0 12px">' + _actT('act.dup_aktivitaet_hinweis', { typ: '<b>' + escH(typ) + '</b>', date: escH(date), src: escH(src) }) + '</p>' +
     '<button class="btn sec" onclick="_closeCrossDup()">' + _actT('act.abbrechen') + '</button>' +
-    '<button class="btn" style="margin-top:10px" onclick="_crossDupForceSave()">' + _actT('act.trotzdem_speichern') + '</button></div>';
+    '<button class="btn" style="margin-top:10px" onclick="_crossDupForceSave()">' + _actT('act.angaben_uebernehmen') + '</button>' +
+    '<button class="btn sec" style="margin-top:10px" onclick="_crossDupForceSave(true)">' + _actT('act.als_eigene_einheit') + '</button></div>';
   document.body.appendChild(wrap);
   wrap.addEventListener('click', function (ev) { if (ev.target === wrap) _closeCrossDup(); });
 }
 function _closeCrossDup() { if (window._maCrossDup) { try { window._maCrossDup.remove(); } catch (e) {} window._maCrossDup = null; } }
-function _crossDupForceSave() { _closeCrossDup(); window._maForce = true; saveManualActivity(); }
+function _crossDupForceSave(keep) { _closeCrossDup(); window._maForce = true; window._maKeep = keep === true; saveManualActivity(); }
 function dupOpenExisting(date, typ) { _closeDup(); closeManualActivity(); if (typeof openWorkoutCard === 'function') openWorkoutCard(date, typ); }
 function dupMerge() { _closeDup(); window._maForce = true; saveManualActivity(); }        // Felder feldweise mergen
 function dupReplace(date, typ) { _closeDup(); try { var e = entry(date); if (e.sessions) delete e.sessions[typ]; } catch (e2) {} window._maForce = true; saveManualActivity(); } // Slot ersetzen
@@ -1218,6 +1219,7 @@ function saveManualActivity() {
       var metrics = {};
       ['environment', 'poolLengthM', 'stroke', 'sessionKind', 'format', 'role', 'result', 'avgSpeedKmh', 'avgPowerW', 'triType', 'discipline', 'name', 'time'].forEach(function (k) { if (vals[k] != null && vals[k] !== '') metrics[k] = vals[k]; });
       kinds.forEach(function (k) { metrics[k] = vals[k]; });
+      if (window._maKeep) metrics.keepSeparate = true; window._maKeep = false;
       var startedAt = date + 'T' + ((vals.time && /^\d{2}:\d{2}/.test(vals.time)) ? vals.time.slice(0, 5) : '00:00') + ':00';
       var ar = ORVIA.activityStore.upsertManualActivity({
         sportId: sportId, source: 'manual', sourceRecordId: 'manual:' + date + ':' + sportId,

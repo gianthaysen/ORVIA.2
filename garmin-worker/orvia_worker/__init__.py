@@ -17,6 +17,7 @@ Importiert bewusst KEINE Settings beim Paket-Import (import-safe für Tests).
 # v8-452.1 · Zusatzabrufe je Sportart eingrenzbar (DETAIL_EXTRAS_SPORTS); Runden anderer Quelle werden nie ersetzt.
 # v8-454 · Lauf-/Radfelder je Runde (Kadenz, Leistung, Workout-Schritt); Intervall-Abruf (typed_splits) nur Laufen.
 # v8-476 · Endurance, Hill Score, Running Tolerance: richtige Abrufform; Schwellentempo in 10 m/s umgerechnet.
-WORKER_BUILD = "v8-476"
+# v8-480 · Aktivitaeten sieben Tage zurueck (spaet hochgeladen), nachtraegliche Garmin-Korrekturen, gleichzeitige Abgleiche.
+WORKER_BUILD = "v8-480"
 
 __all__ = ["WORKER_BUILD"]

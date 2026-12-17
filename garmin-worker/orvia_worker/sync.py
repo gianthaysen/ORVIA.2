@@ -101,6 +101,59 @@ def _target_dates(today, last_successful_sync_at, *, tz_name: str,
     return [today - timedelta(days=i) for i in range(span, -1, -1)]
 
 
+ACTIVITY_LOOKBACK_DAYS = 7
+
+
+def _activity_window(date_strs: list[str]) -> tuple[str, str]:
+    """v8-480: Aktivitaeten eine Woche zurueck, in EINEM Listenabruf.
+
+    Das Tagesfenster (gestern, heute) haengt am letzten Erfolg des Workers. Laedt die Uhr einen Lauf
+    erst Tage spaeter hoch oder wird er in Garmin Connect nachtraeglich korrigiert, lag er davor und
+    kam nie an.
+    """
+    end = date.fromisoformat(date_strs[-1])
+    start = min(date.fromisoformat(date_strs[0]), end - timedelta(days=ACTIVITY_LOOKBACK_DAYS))
+    return start.isoformat(), end.isoformat()
+
+
+def _utc(value: Any) -> datetime | None:
+    try:
+        d = datetime.fromisoformat(str(value).strip().replace(" ", "T").replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return d if d.tzinfo else d.replace(tzinfo=timezone.utc)
+
+
+def _correction_patch(row: dict, act: NormalizedActivity) -> dict:
+    """Was Garmin seit dem Import geaendert hat; leer = nichts zu schreiben.
+
+    Nur Kennzahlen der Liste. metrics (Verlaeufe, Planverknuepfung, Korrekturen) bleibt unberuehrt. Hat der Nutzer
+    in ORVIA selbst korrigiert, gewinnt er. Fehlende Werte loeschen nie vorhandene.
+    """
+    metrics = row.get("metrics") if isinstance(row.get("metrics"), dict) else {}
+    if metrics.get("corrections") or metrics.get("durationCorrection"):
+        return {}
+    old = row.get("summary") if isinstance(row.get("summary"), dict) else {}
+
+    def same(a: Any, b: Any) -> bool:
+        if isinstance(a, (int, float)) and isinstance(b, (int, float)):
+            return abs(a - b) <= max(0.5, abs(a) * 0.001)
+        return a == b
+
+    changed = {k: v for k, v in (act.summary or {}).items() if v is not None and not same(v, old.get(k))}
+    patch: dict[str, Any] = {}
+    if changed:
+        patch["summary"] = {**old, **changed}
+    if act.duration_seconds is not None and not same(round(act.duration_seconds), row.get("duration_seconds")):
+        patch["duration_seconds"] = round(act.duration_seconds)
+        patch["ended_at"] = _ended_at_from(act)
+    new_start, old_start = _utc(act.started_at), _utc(row.get("started_at"))
+    if new_start and old_start and abs((new_start - old_start).total_seconds()) >= 60:
+        patch["started_at"] = act.started_at
+        patch["ended_at"] = _ended_at_from(act)
+    return patch
+
+
 def _ended_at_from(activity: NormalizedActivity) -> str | None:
     """ended_at = started_at + duration, wenn beides vorhanden und parsebar."""
     if not activity.started_at or not activity.duration_seconds:
@@ -417,9 +470,10 @@ async def sync_user(
     prov_abort = None
     try:
         acts = await asyncio.to_thread(
-            provider.get_activities, date_strs[0], date_strs[-1]
+            provider.get_activities, *_activity_window(date_strs)
         )
         new_count = 0
+        corrected = 0
         linked_count = 0
         known: list = []
         for act in acts:
@@ -436,6 +490,10 @@ async def sync_user(
             )
             if existing:
                 known.append(act)       # v8-447: Herkunftsblock ggf. nachtragen (unten)
+                patch = _correction_patch(existing[0], act)
+                if patch:
+                    await db.update("activities", {"id": existing[0]["id"], "user_id": user_id}, patch)
+                    corrected += 1
                 continue
             # duration_seconds ist in der DB eine Ganzzahl-Spalte; Garmin
             # liefert Sekunden mit Nachkommastellen (z.B. 3475.136962890625).
@@ -444,7 +502,7 @@ async def sync_user(
             duration_int = (
                 round(act.duration_seconds) if act.duration_seconds is not None else None
             )
-            inserted = await db.insert("activities", [{
+            new_row = {
                 "user_id": user_id,
                 "sport_id": act.sport_id,
                 "source": "garmin",
@@ -459,7 +517,16 @@ async def sync_user(
                 "status": "completed",
                 "summary": act.summary,
                 "metrics": act.metrics,
-            }], returning=True)
+            }
+            try:
+                inserted = await db.insert("activities", [new_row], returning=True)
+            except Exception:
+                # v8-480: zwei Abgleiche gleichzeitig — der andere war schneller (activities_source_uniq).
+                # Nur dann weiter; jeder andere Fehler bleibt ein Fehler.
+                if await db.select("activities", {"user_id": user_id, "source": "garmin", "source_record_id": act.source_record_id}, limit=1):
+                    known.append(act)
+                    continue
+                raise
             new_count += 1
             # S2c (0048): Kraft-Aufzeichnung an ein zeitgleiches ORVIA-Workout
             # koppeln, damit die Einheit nur einmal zaehlt. Bonus-Schritt: wirft
@@ -474,7 +541,7 @@ async def sync_user(
         # (Workout kam erst nach dem Import in die Cloud). Wirft nie.
         relinked = await retry_recent_links(db, user_id)
         linked_count += relinked
-        result["steps"]["activities"] = f"ok:{new_count}/{len(acts)}" + (f" linked:{linked_count}" if linked_count else "")
+        result["steps"]["activities"] = f"ok:{new_count}/{len(acts)}" + (f" linked:{linked_count}" if linked_count else "") + (f" corrected:{corrected}" if corrected else "")
         # v8-447 · Herkunft (Garmin-Typ, Ortszeit, Rohfelder) fuer schon importierte
         # Aktivitaeten nachtragen. Aus dem Listenabruf von eben — kein weiterer Abruf.
         # Optional ein EINMALIGER weiter Rueckblick (ACTIVITY_PROVENANCE_BACKFILL_DAYS):
