@@ -636,7 +636,8 @@ function dataCheck(){
   var w=dayWatch(todayStr()),y=dayWatch(dkey(-1)),miss=['hrv_ms','sleep_score','sleep_duration_min','resting_hr','body_battery'].filter(function(k){return w[k]==null;});if(y.stress_avg==null)miss.push('stress_avg');
   var only=runs.filter(function(r){return r.sport==='running';}),G=ORVIA.intensityGate,e=G?G.easyShare(H.done,todayStr(),28):null,lt=null;try{lt=JSON.parse(localStorage.getItem('orvia_lthr_v1')||'null');}catch(_){ }
   var size=0;try{Object.keys(localStorage).forEach(function(k){size+=k.length+(localStorage.getItem(k)||'').length;});}catch(_){ }
-  return {build:_buildNo(),at:new Date().toISOString(),device:String(navigator.userAgent||'').slice(0,160),standalone:!!(navigator.standalone||(window.matchMedia&&matchMedia('(display-mode: standalone)').matches)),online:navigator.onLine,timezone:tz,
+  var gr=null;try{var _g=goalOf();if(_g&&_g.raceDate){var _d=daysTo(_g.raceDate);gr={date:_g.raceDate,type:_g.type||null,days:_d,weeksToRace:_d==null?null:Math.floor((_d+(new Date(todayStr()+'T12:00').getDay()+6)%7)/7)+1};}}catch(_){ }
+  return {build:_buildNo(),at:new Date().toISOString(),race:gr,outcomes:testOutcomes(),device:String(navigator.userAgent||'').slice(0,160),standalone:!!(navigator.standalone||(window.matchMedia&&matchMedia('(display-mode: standalone)').matches)),online:navigator.onLine,timezone:tz,
     runs28:only.length,runsWithStream:only.filter(function(r){return r.hrStream>=10;}).length,runsWithZones:only.filter(function(r){return r.hrZones;}).length,runsLinked:only.filter(function(r){return r.linked;}).length,lastActivity:runs.length?runs[0].date:null,
     hrMax:(function(){try{return ORVIA.sourceContract.hfMax(PROFILE).value;}catch(_){return null;}})(),lthr:lt&&lt.u===((ORVIA.user&&ORVIA.user.id)||'')?{bpm:lt.v,date:lt.d||null}:null,coverage:e?e.coverage:null,easyShare:e&&e.ok?e.share:null,basis:e?e.basis:null,implausible:H.implausible||0,conflicts:H.done.filter(function(r){return r.conflict;}).length,
     missingToday:miss,pending:(function(){try{return st.pendingActivities().length;}catch(_){return null;}})(),storageKB:Math.round(size/1024),activities:runs};
@@ -645,10 +646,43 @@ function openTestReport(){
   var c=dataCheck(),J=planJournal(),row=function(l,v,ok){return '<div class="ci-w"><span>'+gmEsc(l)+'</span><b style="color:var(--'+(ok===false?'attention':'text')+')">'+gmEsc(String(v))+'</b></div>';},N={hrv_ms:'HRV',sleep_score:'Schlaf-Score',sleep_duration_min:'Schlafdauer',resting_hr:'Ruhepuls',body_battery:'Body Battery',stress_avg:'Stress gestern'};
   var log=J.slice(-12).reverse().map(function(e){var t=new Date(e.t),h=t.toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit'})+' '+t.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'});
     var tx=e.kind==='day'?e.day:(e.changes.length?e.changes.map(function(x){return x.from+' → '+(x.to||_uiT('ui.tb_entfaellt'));}).join(', '):_uiT('ui.tb_plan_neu',{km:fmtDe(e.basis.maxKm)}))+(e.basis.why?' · '+_uiT('ui.ig_'+e.basis.why):'');return '<div class="tb-e"><small>'+gmEsc(h)+'</small><div>'+gmEsc(tx)+'</div></div>';}).join('');
-  openSheet({id:'_testRep',title:_uiT('ui.tb_titel'),body:'<div class="ci-wg">'+row(_uiT('ui.tb_laeufe'),c.runs28)+row(_uiT('ui.tb_verlauf'),c.runsWithStream+' / '+c.runs28,c.runsWithStream===c.runs28)+row(_uiT('ui.tb_zonen'),c.runsWithZones+' / '+c.runs28)+row(_uiT('ui.tb_zugeordnet'),c.runsLinked+' / '+c.runs28)+row(_uiT('ui.tb_schwelle'),c.lthr?c.lthr.bpm+' bpm':_uiT('ui.tb_fehlt'),!!c.lthr)+row(_uiT('ui.tb_gemessen'),c.coverage!=null?Math.round(c.coverage*100)+' %':'—',c.coverage>=0.6)+row(_uiT('ui.tb_heute_fehlt'),c.missingToday.length?c.missingToday.map(function(k){return N[k];}).join(', '):_uiT('ui.tb_nichts'),!c.missingToday.length)+row(_uiT('ui.tb_offen'),c.pending||0,!c.pending)+'</div>'+
+  openSheet({id:'_testRep',title:_uiT('ui.tb_titel'),body:'<div class="ci-wg">'+row(_uiT('ui.tb_rennen'),c.race?c.race.date.split('-').reverse().join('.')+' · '+_uiT('ui.tb_tage',{n:c.race.days}):_uiT('ui.tb_fehlt'),!!c.race)+row(_uiT('ui.tb_rueck'),c.outcomes.filter(function(o){return o.complete;}).length+' / '+c.outcomes.length)+row(_uiT('ui.tb_laeufe'),c.runs28)+row(_uiT('ui.tb_verlauf'),c.runsWithStream+' / '+c.runs28,c.runsWithStream===c.runs28)+row(_uiT('ui.tb_zonen'),c.runsWithZones+' / '+c.runs28)+row(_uiT('ui.tb_zugeordnet'),c.runsLinked+' / '+c.runs28)+row(_uiT('ui.tb_schwelle'),c.lthr?c.lthr.bpm+' bpm':_uiT('ui.tb_fehlt'),!!c.lthr)+row(_uiT('ui.tb_gemessen'),c.coverage!=null?Math.round(c.coverage*100)+' %':'—',c.coverage>=0.6)+row(_uiT('ui.tb_heute_fehlt'),c.missingToday.length?c.missingToday.map(function(k){return N[k];}).join(', '):_uiT('ui.tb_nichts'),!c.missingToday.length)+row(_uiT('ui.tb_offen'),c.pending||0,!c.pending)+'</div>'+
     '<div class="sectlabel" style="padding-left:0">'+gmEsc(_uiT('ui.tb_protokoll'))+'</div>'+(log||'<p class="muted">'+gmEsc(_uiT('ui.tb_leer'))+'</p>')+'<p class="muted" style="margin-top:14px">'+gmEsc(_uiT('ui.tb_hinweis'))+'</p>',
     actions:'<button class="btn sec" onclick="exportTestBackup()">'+gmEsc(_uiT('ui.tb_sichern'))+'</button><button class="btn" onclick="copyTestReport()">'+gmEsc(_uiT('ui.tb_kopieren'))+'</button>'});
 }
+/* v8-474 · Trainingsreaktion zum Vergleich der beiden Score-Fassungen. Nur Protokoll: nichts davon fliesst in Score, Last oder Plan
+   (Ausnahme: Beschwerden, die ohnehin zaehlen). Gefragt wird nur im Testbetrieb (Rolle owner), 16 Tage ab dem ersten Start. */
+function _testOn(){
+  try{var u=ORVIA.user&&ORVIA.user.id;if(!u||!ORVIA.accessProfile||ORVIA.accessProfile.role!=='owner')return false;var k='orvia_test_start_'+u,s=localStorage.getItem(k);if(!s){s=todayStr();localStorage.setItem(k,s);}return s>=dkey(-15);}catch(_){return false;}
+}
+function _painOfDay(k){
+  var e=DB[k];if(!e)return null;var v=null,add=function(x){x=Number(x);if(isFinite(x))v=Math.max(v==null?0:v,x);},ask=e.painAsk||{};
+  Object.keys(e.issues||{}).forEach(function(r){if(e.issues[r]>0||ask[r])add(e.issues[r]);});
+  if(e.morning&&e.morning.knee!=null&&(e.morning.knee>0||e.morning.kneeSet))add(e.morning.knee);
+  if(e.runReaction&&e.runReaction.v!=null)add(e.runReaction.v);return v;
+}
+function _testSessions(days){
+  var AC=ORVIA.activityConfig,st=ORVIA.activityStore,tz='UTC',out=[],from=dkey(-days);try{tz=ORVIA.profileStore.effectiveTimezone()||tz;}catch(_){ }
+  st.listActivities().forEach(function(a){if(!a||(st.isTombstoned&&st.isTombstoned(a)))return;var d=AC.dayOfActLocal(a,tz);if(d<from||d>todayStr()||!(a.durationSeconds>=600))return;
+    var s=a.summary||{},km=s.distanceKm||null,e=DB[d]||{},id=a.sourceRecordId||a.clientRecordId||a.id,rpe=s.rpe>0?s.rpe:null,src=rpe!=null?'activity':null;
+    if(rpe==null)try{var l=st.planLinkOf&&st.planLinkOf(a),r=l&&gmDbRecordFor(l);if(r&&r.rpe>0){rpe=r.rpe;src='debrief';}}catch(_){ }
+    if(rpe==null&&e.trainRpe&&e.trainRpe[id]){rpe=e.trainRpe[id].v;src='question';}
+    out.push({id:String(id),date:d,start:a.startedAt||null,sport:a.sportId,min:Math.round(a.durationSeconds/60),km:km?Math.round(km*10)/10:null,paceSec:km&&a.sportId==='running'?Math.round(a.durationSeconds/km):null,avgHr:s.avgHr||null,rpe:rpe,rpeFrom:src});});
+  return out.sort(function(a,b){return String(a.start||a.date)<String(b.start||b.date)?-1:1;});
+}
+function testOutcomes(){
+  try{var daily={};for(var i=-16;i<=0;i++){var k=dkey(i),e=DB[k]||{};daily[k]={feel:e.testFeel?e.testFeel.v:(e.morning&&e.morning.feel!=null?e.morning.feel:null),feelFrom:e.testFeel?'question':(e.morning&&e.morning.feel!=null?'checkin':null),pain:_painOfDay(k)};}
+    return ORVIA.planJournal.outcomes({today:todayStr(),sessions:_testSessions(16),daily:daily,log:planJournal()});}catch(_){return [];}
+}
+function _testAsk(b){
+  if(!_testOn())return;var e=DB[todayStr()]||{},S=_testSessions(1),now=S.filter(function(s){return s.date===todayStr();}),open=S.filter(function(s){return s.rpe==null&&!S.some(function(x){return x.rpe!=null&&x.date===s.date&&x.sport===s.sport;});}).pop(),q=null,fn=null;
+  if(!now.length&&!e.testFeel){q=_uiT('ui.ta_gefuehl');fn='answerTestFeel(';}
+  else if(open){q=_uiT('ui.ta_rpe',{s:(function(){var L={running:'Laufen',cycling:'Rad',swimming:'Schwimmen',gym:'Krafttraining'};return L[open.sport]||_uiT('ui.ta_einheit');})(),t:_uiT(open.date===todayStr()?'ui.ta_heute':'ui.ta_gestern')});fn='answerTestRpe(\''+open.date+'\',\''+String(open.id).replace(/[^\w:.-]/g,'')+'\',';}
+  if(!q)return;var h='';for(var i=1;i<=10;i++)h+='<button type="button" class="db-rpe-b" onclick="'+fn+i+')">'+i+'</button>';
+  b.innerHTML='<div class="rr-q">'+gmEsc(q)+'</div><div class="db-rpe" style="margin:0">'+h+'</div><div class="ta-s"><span>'+gmEsc(_uiT(fn==='answerTestFeel('?'ui.ta_g1':'ui.ta_r1'))+'</span><span>'+gmEsc(_uiT(fn==='answerTestFeel('?'ui.ta_g10':'ui.ta_r10'))+'</span></div>';b.style.display='';
+}
+function answerTestFeel(v){if(cur!==todayStr())return;entry(todayStr()).testFeel={v:v,ts:Date.now()};save();renderRunReaction();}
+function answerTestRpe(d,id,v){var e=entry(d);e.trainRpe=e.trainRpe||{};e.trainRpe[id]={v:v,ts:Date.now()};save();renderRunReaction();}
 function copyTestReport(){
   var txt=JSON.stringify({check:dataCheck(),journal:planJournal().slice(-60)});
   var done=function(){toast(_uiT('ui.tb_kopiert'));},alt=function(){var ta=document.createElement('textarea');ta.value=txt;document.body.appendChild(ta);ta.select();try{document.execCommand('copy');done();}catch(_){ }ta.remove();};
@@ -3591,7 +3625,8 @@ function runWeek(ahead){
     var _wn=[];for(var _b=n-1;_b>=0;_b--){_wb.push((_runWeekMemo[_b]&&_runWeekMemo[_b].weekKm)||0);_wn.push((_runWeekMemo[_b]&&_runWeekMemo[_b].count)||0);}_wb=_wb.concat(hist);
     /* Haeufigkeit steigt getrennt: hoechstens ein Lauf mehr als in der staerkeren der zwei Wochen davor, mindestens zwei. */
     var _maxN=_taper||!H?null:Math.max(2,Math.max.apply(null,_wn.concat(H.weeksN).slice(0,2))+1);   /* geplante Wochen vor dieser, dann die gelaufenen */
-    var _max=_taper?vol.km:Math.min(vol.km,M.limit({weeksKm:_wb}));
+    /* v8-474: gilt auch im Taper. Vorher hob ein naher Renntermin nach zwei Wochen Pause den Umfang von 6 auf 34 km. */
+    var _max=Math.min(vol.km,M.limit({weeksKm:_wb}));
     /* v8-470/471: erst die Intensitaet entscheiden, dann EINMAL verteilen. distribute() hat das letzte Wort und bleibt unter _max. */
     if(G&&H){
       var _pre=M.distribute({maxKm:_max,longCapKm:lk,maxRuns:_maxN,runs:runs}),_pc=H.paceMin||6.5,_pl=[];
@@ -3603,7 +3638,7 @@ function runWeek(ahead){
       /* Umfang und Intensitaet nicht in derselben Woche steigern. */
       for(var _h=n-1;_h>=0;_h--){var _hw=_runWeekMemo[_h];if(_hw&&_hw.intensity&&_hw.intensity.hard>0)gate.holdVolume=false;}   /* Vorschau: gehalten wird nur die Woche der Einfuehrung */
       /* … und bei Beschwerden oder schlechter Reaktion auch ohne Intensitaet nicht. */
-      if((gate.holdVolume||gate.lock||gate.recentPain||gate.badReaction||gate.why==='load'||gate.why==='illness')&&!_taper)_max=Math.min(_max,M.limit({weeksKm:_wb,held:true}));
+      if((gate.holdVolume||gate.lock||gate.recentPain||gate.badReaction||gate.why==='load'||gate.why==='illness'))_max=Math.min(_max,M.limit({weeksKm:_wb,held:true}));
       var _lgP=0;for(var _q=n-1;_q>=0;_q--)_lgP=Math.max(_lgP,(_runWeekMemo[_q]&&_runWeekMemo[_q].longKm)||0);var _lg0=Math.max(H.longest30,_lgP);   /* Vorschau: geplante lange Laeufe zaehlen mit */
       var _lr=G.longRun({longest30:_lg0,wantKm:lk,ahead:_lgP>H.longest30?0:n,gate:gate});
       gate.longCheck=_lr;if(_lr.capKm>0)lk=_lr.capKm;
@@ -8823,10 +8858,11 @@ function gmIntensityHTML(){
 function renderRunReaction(){
   var b=document.getElementById('runReaction');if(!b)return;b.innerHTML='';b.style.display='none';
   try{
-    if(cur!==todayStr())return;var H=_trainHistory(),w=runWeek(0),g=w&&w.intensity,e=DB[todayStr()]||{};if(!H||!g)return;
+    if(cur!==todayStr())return;var H=_trainHistory(),w=runWeek(0),g=w&&w.intensity,e=DB[todayStr()]||{};if(!H||!g){_testAsk(b);return;}
     var reg=g.lock&&g.lock.kind==='recurring'?g.lock.region:null,asked=reg?(reg==='knee'?(e.morning&&e.morning.knee!=null)||(e.issues&&e.issues.knee!=null):(e.issues&&e.issues[reg]!=null)):!!e.runReaction;
-    if(asked||(!reg&&H.runDays.indexOf(dkey(-1))<0))return;
-    var q=reg?_uiT('ui.rr_frage_region',{r:(ORVIA_MODULES[reg]||{}).label||reg}):_uiT('ui.rr_frage');
+    var _g1=H.runDays.indexOf(dkey(-1))>=0,_g2=!_g1&&_testOn()&&H.runDays.indexOf(dkey(-2))>=0;   /* v8-474: im Testbetrieb auch am zweiten Tag (48 h) */
+    if(asked||(!reg&&!_g1&&!_g2)){_testAsk(b);return;}
+    var q=reg?_uiT('ui.rr_frage_region',{r:(ORVIA_MODULES[reg]||{}).label||reg}):_uiT(_g1?'ui.rr_frage':'ui.rr_frage2');
     b.innerHTML='<div class="rr-q">'+gmEsc(q)+'</div><div class="rr-b">'+[[0,'ui.rr_nichts'],[2,'ui.rr_leicht'],[5,'ui.rr_deutlich']].map(function(o){return '<button type="button" class="btn sec" onclick="answerRunReaction('+o[0]+','+(reg?'\''+reg+'\'':'null')+')">'+gmEsc(_uiT(o[1]))+'</button>';}).join('')+'</div>';
     b.style.display='';
   }catch(_){ }

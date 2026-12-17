@@ -5913,7 +5913,7 @@ html[data-swipe-dir="prev"] [id^="tab-"]:not(.hide){animation:tabInPrev .34s cub
 .ig-card summary>span:nth-child(2){flex:1;min-width:0}
 .ig-card b{display:block;font-size:15px}.ig-card small{display:block;color:var(--muted);font-size:12.5px;line-height:1.4;margin-top:2px}
 .ig-card[open] summary>svg{transform:rotate(90deg)}
-.rr-q{font-weight:700;font-size:15px;margin-bottom:10px}.rr-b{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.rr-b .btn{margin:0;padding:12px 6px;font-size:14px}
+.ta-s{display:flex;justify-content:space-between;margin-top:8px;font-size:12px;color:var(--muted)}.rr-q{font-weight:700;font-size:15px;margin-bottom:10px}.rr-b{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.rr-b .btn{margin:0;padding:12px 6px;font-size:14px}
 .ig-card small::first-letter{text-transform:uppercase}
 
 /* v8-473: Protokoll */

@@ -32,7 +32,20 @@ function raceModeData() {
   else if (d <= 6) { win = '' + _raceT('race.race_week') + ''; head = _raceT('race.race_week_noch_n', { n: d }); tips = ['' + _raceT('race.umfang_deutlich_runter_40_50') + '', '' + _raceT('race.kohlenhydrat_fokus_aufbauen_fluessigkeit_elektrolyte') + '', '' + _raceT('race.erholung_steht_ueber_training_schlaf') + '']; }
   else if (d <= 13) { win = 'Taper'; head = _raceT('race.taper_noch_n', { n: d }); tips = ['' + _raceT('race.volumen_schrittweise_senken_etwas_intensitaet') + '', '' + _raceT('race.keine_neuen_belastungsspitzen_mehr_form') + '', '' + _raceT('race.beschwerden_jetzt_ernst_nehmen_nichts') + '']; }
   else { win = '' + _raceT('race.vor_dem_taper') + ''; head = _raceT('race.noch_n_tage_bis', { n: d, label: label }); tips = ['' + _raceT('race.letzte_schluessel_einheiten_in_sauberer') + '', '' + _raceT('race.zielpace_verinnerlichen_sie_soll_sich') + '']; }
-  return { d: d, label: label, win: win, head: head, tips: tips, raceDay: d === 0 };
+  /* v8-474: Der Termin ueberstimmt nie Beschwerden oder Krankheit. Vorher stand am Renntag auch bei Knie 5/10 „Vertrau dem Plan" samt Pace-Plan. */
+  var stop = raceHold();
+  if (stop) { head = d === 0 ? _raceT('race.heute_ist_dein_label_kurz', { label: label }) : _raceT('race.noch_n_tage_bis', { n: d, label: label }); tips = [_raceT(stop === 'red' ? 'race.stop_rot' : 'race.stop_schmerz'), _raceT('race.stop_arzt')]; }
+  return { d: d, label: label, win: win, head: head, tips: tips, raceDay: d === 0, hold: stop };
+}
+/* 'red' = heute kein Training vertretbar, 'pain' = Beschwerden oder eingeschraenkter Tag, null = frei. */
+function raceHold() {
+  try {
+    var q = typeof getDecision === 'function' ? getDecision() : null, e = (typeof DB !== 'undefined' && DB && DB[todayStr()]) || {};
+    if ((q && q.dayState === 'RED') || (e.morning && e.morning.ill)) return 'red';
+    var w = typeof runWeek === 'function' ? runWeek(0) : null, g = w && w.intensity;
+    if ((q && q.dayState === 'ORANGE') || (g && (g.lock || g.recentPain || g.why === 'illness' || g.why === 'pain_recent'))) return 'pain';
+  } catch (_) { }
+  return null;
 }
 function renderRaceMode() {
   var el = document.getElementById('raceModeBox'); if (!el) return;

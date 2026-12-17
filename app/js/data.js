@@ -304,7 +304,9 @@ var ORVIA_CLOUD_EXPORT_TABLES=[
   'user_metrics','user_metric_series','profile_metric_settings',
   /* v8-463: personenbezogene Tabellen, die im Export fehlten */
   'profiles','user_feature_flags','engine_decision_log','goal_shadow_log','onboarding_step_log','strength_workout_exports',
-  'daily_energy_expenditure','metric_anomalies','user_week_plans','orvia_migrations'
+  'daily_energy_expenditure','metric_anomalies','user_week_plans','orvia_migrations',
+  /* v8-474: Bestzeiten-Register (0051) fehlte */
+  'performance_ledger_entries','performance_record_events','performance_milestones','performance_ledger_log','performance_ledger_dirty'
 ];
 async function exportCloudData(){
   var sb=(window.ORVIA&&ORVIA.sb)||null;
@@ -348,6 +350,8 @@ async function exportCloudData(){
       out._manifest.errors.push({table:t,error:String((e&&e.message)||e)});
     }
   }
+  /* v8-474: was nur auf diesem Geraet liegt (Protokoll, Schwellenpuls, Tagesfassungen), ohne Anmeldedaten */
+  try{if(typeof testBackupData==='function')out.device=testBackupData();}catch(_d){out._manifest.errors.push({table:'device',error:String(_d)});}
   var blob=new Blob([JSON.stringify(out,null,2)],{type:'application/json'});
   var url=URL.createObjectURL(blob);var a=document.createElement('a');
   a.href=url;a.download='orvia-cloud-export-'+todayStr()+'.json';a.click();URL.revokeObjectURL(url);

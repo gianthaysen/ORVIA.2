@@ -9,7 +9,7 @@
    ============================================================ */
 (function (root) {
   root.ORVIA = root.ORVIA || {};
-  var MAX = 200;
+  var MAX = 400;
   function _sig(s) { return JSON.stringify([s.week, s.units, s.basis && s.basis.why, s.basis && s.basis.lock, s.basis && s.basis.maxKm, s.day || null]); }
   function next(log, snap) {
     var L = Array.isArray(log) ? log : [], prev = null;
@@ -25,7 +25,23 @@
     var e = Object.assign({}, snap, { changes: ch }), out = L.concat([e]);
     return { log: out.length > MAX ? out.slice(out.length - MAX) : out, added: true };
   }
-  var api = { VERSION: 'plan-journal@1', MAX: MAX, next: next };
+  /* outcomes({ today, sessions:[{ id, date, start, sport, min, km, paceSec, avgHr, rpe }], daily:{ ISO:{ feel, pain } }, log }) → je Einheit:
+     beide Score-Fassungen VOR dem Training, Befinden, Anstrengung, Schmerz davor und die hoechste Meldung der zwei Tage danach.
+     null heisst „nicht gemeldet", nie 0. complete: alles da und das 48-h-Fenster ist vorbei. */
+  function _plus(iso, n) { return new Date(Date.parse(iso + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10); }
+  function outcomes(i) {
+    var D = i.daily || {}, days = (i.log || []).filter(function (e) { return e && e.kind === 'day' && e.basis && e.basis.readiness != null; });
+    var pain = function (k) { return D[k] && D[k].pain != null ? D[k].pain : null; };
+    return (i.sessions || []).map(function (s) {
+      var own = days.filter(function (e) { return e.week === s.date; }), before = own.filter(function (e) { return s.start && Date.parse(e.t) <= Date.parse(s.start); });
+      var sc = before.length ? before[before.length - 1] : null, d1 = pain(_plus(s.date, 1)), d2 = pain(_plus(s.date, 2)), over = _plus(s.date, 2) <= i.today;
+      var feel = D[s.date] && D[s.date].feel != null ? D[s.date].feel : null;
+      return Object.assign({}, s, { scoreBefore: sc ? sc.basis.readiness : null, groupedBefore: sc ? sc.basis.grouped : null, feel: feel, feelFrom: feel != null ? D[s.date].feelFrom || null : null,
+        pain0: pain(s.date), pain24: d1, pain48: d2, painMax48: d1 == null && d2 == null ? null : Math.max(d1 || 0, d2 || 0), window: over ? 'closed' : 'open',
+        complete: over && sc != null && feel != null && s.rpe != null && d1 != null && d2 != null });
+    });
+  }
+  var api = { VERSION: 'plan-journal@2', MAX: MAX, next: next, outcomes: outcomes };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.ORVIA.planJournal = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
