@@ -125,6 +125,18 @@ sec('D · B-08 Vorschlag');
   ok('D4 ohne Historie: Flaeche leer (keine Erfindung)', ELS.woSuggest.innerHTML === '', ELS.woSuggest.innerHTML.slice(0, 80));
   G.renderSuggestion({ workoutExercise: {} }, { date: 'x', sets: [] });
   ok('D5 ohne history-Feld (altes Repo): Flaeche leer, kein Absturz', ELS.woSuggest.innerHTML === '');
+  /* v8-483: Vorgaben je Uebung, Geraetewechsel, Ausdauerverlauf */
+  const hst = (d, w, r, rir) => ({ session: { local_date: d, status: 'completed' }, workout_sets: [{ set_number: 1, weight: w, reps: r, rir, completed: true, set_type: 'working' }] });
+  const cx = { workoutExercise: { exercise_id: 'ex7' }, exercise: { name_de: 'Beinpresse' } }, pv = { date: 'x', sets: [], history: [hst('2026-09-01', 100, 10, 2), hst('2026-08-28', 100, 10, 2), hst('2026-08-25', 100, 10, 2)] };
+  global.PROFILE = { strengthPrefs: {} }; let saved = 0; global.saveProfile = () => { saved++; };
+  G.renderSuggestion(cx, pv); ok('D6 drei gute gleiche Einheiten am oberen Rand: Steigerung statt Reduktion', ELS.woSuggest.innerHTML.indexOf('_take(102.5,') >= 0, ELS.woSuggest.innerHTML.slice(0, 200));
+  G._tune('step', 5); ok('D7 eigener Schritt 5 kg wirkt und wird gespeichert', ELS.woSuggest.innerHTML.indexOf('_take(105,') >= 0 && PROFILE.strengthPrefs.ex7.step === 5 && saved === 1);
+  G._tune('hold', true); ok('D8 festgehalten gewinnt', ELS.woSuggest.innerHTML.indexOf('_take(100,10)') >= 0);
+  G._tune('hold', null); G._tune('resetAt', 'today'); ok('D9 anderes Geraet: alte Saetze zaehlen nicht, Daten bleiben', ELS.woSuggest.innerHTML.indexOf('_take(') < 0 && pv.history.length === 3);
+  G._tune('resetAt', null); G._tune('step', null); ok('D10 alles zurueckgenommen: kein Rest im Profil', !PROFILE.strengthPrefs.ex7);
+  const ac = (d, m, sp) => ({ sportId: sp || 'running', startedAt: d + 'T10:00:00Z', durationSeconds: m * 60, status: 'completed' }), four = x => [ac('2026-09-02', x), ac('2026-08-25', 60, 'cycling'), ac('2026-08-18', 60), ac('2026-08-12', 60)];
+  ok('D11 Ausdauer +50 % erkannt, gleich = ruhig, Luecke = keine Aussage, Kraft zaehlt nicht', G.enduranceTrend(four(90), '2026-09-03') === 'up' && G.enduranceTrend(four(60), '2026-09-03') === 'steady' && G.enduranceTrend(four(90).slice(0, 3), '2026-09-03') === null && G.enduranceTrend([ac('2026-09-02', 90, 'gym')], '2026-09-03') === null);
+  ok('D12 unterstuetzter Klimmzug und Koerpergewicht erkannt', G.kindOf({ name_de: 'Klimmzug unterstützt' }) === 'assisted' && G.kindOf({ name_de: 'Klimmzug', bodyweight: true }) === 'bodyweight' && G.kindOf({ name_de: 'Beinpresse' }) === 'loaded');
 }
 
 sec('E · B-07 Scheiben');

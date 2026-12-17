@@ -1936,6 +1936,7 @@ html,body{overflow-x:hidden;max-width:100%}
 .wo-mini{background:#1e293b;border:0;color:#cbd5e1;border-radius:7px;padding:5px 8px;font-size:13px}
 .wo-mini.danger{color:#fb7185}
 .wo-mini.on{background:#2563eb;color:#fff}
+.wo-tune{flex-wrap:wrap;margin-bottom:18px}.wo-tune .wo-mini{min-height:42px;padding:8px 13px;font-size:14px}
 /* Phase B · Gym-Strang (v8-364) */
 .wo-ssb{font-size:9px;font-weight:800;margin-left:1px;color:#93c5fd;vertical-align:top;position:relative;top:-6px}
 .wo-exchip.on .wo-ssb{color:#dbeafe}

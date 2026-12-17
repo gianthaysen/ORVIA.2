@@ -115,7 +115,7 @@
       O.activityStore.listActivities().forEach(function (a) { var d = a && a.sportId === 'running' && a.summary && O.activityConfig.dayOfActLocal(a, tz), b = d ? diff(d, own.date) : 0; if (b > 0 && b <= 56) kd[d] = Math.max(kd[d] || 0, a.summary.distanceKm || 0); });
       var ds = Object.keys(kd); if (ds.length >= 4) { var ww = [0, 0, 0, 0, 0, 0, 0, 0], ll = 0; ds.forEach(function (d) { ww[Math.floor((diff(d, own.date) - 1) / 7)] += kd[d]; ll = Math.max(ll, kd[d]); }); own.ready = A.ready(Math.max.apply(null, ww), need, ll, nl); } }
     var rt = function (p, r) { return A.raceTime(p, km, r, own); }, u = band / 200;
-    return { km: km, target: goal.targetMin || null, date: N != null ? goal.raceDate : null, pace: pace, weeks: weeks, proj: pr, trend: tr, obs: ob, epoch: cur, block: block, adherence: adh, check: ck, own: own, band: band, gapDays: gap,
+    return { km: km, target: goal.targetMin || null, date: N != null ? goal.raceDate : null, pace: pace, weeks: weeks, proj: pr, trend: tr, obs: ob, epoch: cur, block: block, adherence: adh, check: ck, own: own, floor: !!(runPerf.reference && /hard_workout|long_run/.test(runPerf.reference.source)), band: band, gapDays: gap,
       today: { mid: rt(pace, now), lo: rt(pace * (1 - u), now), hi: rt(pace * (1 + u), now) }, race: N != null ? { mid: rt(z.mid, end), lo: rt(z.lo, best), hi: rt(z.hi, Math.min(now, end)) } : null, ready: { now: now, end: end } };
   }
   /* Woechentlich eine Vier-Wochen-Prognose ablegen; verglichen wird sie erst, wenn der Stichtag vorbei ist. */
@@ -128,7 +128,7 @@
   }
 
   /* Inhalt, nicht Laenge: 54:30 → 50:00 ist gleich lang und muss trotzdem sofort wirken (v8-479). */
-  function perfKey() { var p = P() || {}, S = p.performance || {}; return JSON.stringify([S.personalBests || 0, S.tests || 0, S.epochs || 0, S.confirmedRefs || 0, (p.sports || []).map(function (s) { return [s.sportId, s.level, s.fields || 0, s.ftp, s.thresholdHr, s.pace100]; })]); }
+  function perfKey() { var p = P() || {}, S = p.performance || {}; return JSON.stringify([S.personalBests || 0, S.tests || 0, S.epochs || 0, S.confirmedRefs || 0, S.ftp || 0 /* v8-483: eine neue FTP wirkte erst nach der naechsten Aktivitaet */, (p.sports || []).map(function (s) { return [s.sportId, s.level, s.fields || 0, s.ftp, s.thresholdHr, s.pace100]; })]); }
   /* Aktuelles Leistungsbild, ueberall dasselbe: nicht das vom letzten Zeichnen des Plans. */
   var _cp = null, _cpBusy = false;
   O.currentPerf = function (passive) {   /* passive (v8-481): nur lesen, Leistungsverlauf nicht fortschreiben */
@@ -164,7 +164,7 @@
     var det = [t('am_d_heute', { p: pc(x.pace) }), x.own ? t('am_d_eigen', { a: fmtDe(x.own.short), b: fmtDe(Math.round(x.own.long * 10) / 10) }) : t('am_d_ausdauer'), t('am_d_termin'), ck.done ? t('am_d_check', { n: ck.done, k: ck.inside }) : t('am_d_check0')];
     return '<div class="card am-card"><div class="ctitle"><div class="l">' + t('am_titel', { km: fmtDe(Math.round(x.km * 10) / 10) }) + '</div></div><div class="am-t">' + row(t('am_heute_l'), gmEsc(hm(x.today.mid)), sp(x.today)) + (x.race ? row(t('am_termin_l', { d: dm(x.date) }), gmEsc(hm(x.race.mid)), sp(x.race), 'am-hi') : '') + wish + '</div>' +
       '<div class="am-c">' + t('am_chart') + '</div>' + chart(x) + '<div class="am-k"><span><i class="k1"></i>' + t('am_k_mess') + '</span><span><i class="k2"></i>' + t('am_k_prog') + '</span><span><i class="k3"></i>' + t('am_k_span') + '</span></div>' +
-      (runPerf.pending || []).slice(0, 1).map(function (q) { return '<div class="am-s am-b">' + t('ref_offen', { km: fmtDe(Math.round(q.distanceKm * 10) / 10), t: gmFmtSecHMS(q.durationMin * 60), d: q.date ? dm(q.date) : '—' }) + ' <span class="edit" role="button" tabindex="0" data-ref="' + gmEsc(q.key) + '" onclick="ORVIA.athlete.confirmRef(this.dataset.ref)" onkeydown="if(event.key===\'Enter\')this.click()">' + t('ref_ok') + '</span></div>'; }).join('') + '<div class="am-s"><b>' + t('am_form') + '</b> ' + form + '</div>' + (x.block ? '<div class="am-s am-b">' + t('am_block_' + x.block) + '</div>' : '') + (unsure && x.block !== 'pause' ? '<div class="am-s">' + t('am_unsicher_' + unsure) + '</div>' : '') + (extra || '') +
+      (runPerf.pending || []).slice(0, 1).map(function (q) { return '<div class="am-s am-b">' + t('ref_offen', { km: fmtDe(Math.round(q.distanceKm * 10) / 10), t: gmFmtSecHMS(q.durationMin * 60), d: q.date ? dm(q.date) : '—' }) + ' <span class="edit" role="button" tabindex="0" data-ref="' + gmEsc(q.key) + '" onclick="ORVIA.athlete.confirmRef(this.dataset.ref)" onkeydown="if(event.key===\'Enter\')this.click()">' + t('ref_ok') + '</span></div>'; }).join('') + (x.floor ? '<div class="am-s">' + t('am_floor') + '</div>' : '') + '<div class="am-s"><b>' + t('am_form') + '</b> ' + form + '</div>' + (x.block ? '<div class="am-s am-b">' + t('am_block_' + x.block) + '</div>' : '') + (unsure && x.block !== 'pause' ? '<div class="am-s">' + t('am_unsicher_' + unsure) + '</div>' : '') + (extra || '') +
       '<details class="fc-more"><summary>' + t('so_rechnung') + '</summary><div>' + det.map(function (s) { return '<p>' + s + '</p>'; }).join('') + (E.length ? '<p><b>' + t('am_verlauf') + '</b></p>' + E.map(function (e) { return '<p>' + t('am_ab', { d: dm(e.from) + e.from.slice(2, 4), p: pc(e.value), w: _uiT('ui.am_why_' + e.why) }) + '</p>'; }).join('') : '') + '</div></details></div>';
   }
   /* Vorlaeufiger Bereich der Schwellenpace in Planwoche n — nur Text, keine Vorgabe. */
@@ -177,4 +177,22 @@
   function confirmRef(k) { var S = perfStore(); if (!S || !k) return; S.confirmedRefs = S.confirmedRefs || {}; S.confirmedRefs[k] = todayStr(); if (typeof saveProfile === 'function') saveProfile(); _tickKey = null; try { renderGMPlan(); } catch (_) { } }
 
   O.athlete = { confirmRef: confirmRef, tick: tick, outlook: outlook, card: card, observations: observations, perfAt: perfAt, weekPace: weekPace, measuredAt: function (d) { return measuredAt(perfStore(), d); } };
+
+  /* v8-484 · SCHATTENBETRIEB der getrennten Belastungen (engine/load-dimensions). Liest nur, speichert nichts, wird von keiner Planung und
+     keiner Ansicht aufgerufen. In der Konsole: ORVIA.loadShadow() → { days, summary, evaluation }. */
+  O.loadShadow = function (back) {
+    var L = O.loadDimensions, AC = O.activityConfig, GV = O.gymVolume, SP = O.strengthProgression, st = O.activityStore; if (!L || !AC || !st) return null;
+    var tz = 'UTC', T = todayStr(), by = {}, days = {}, feel = {}; try { tz = O.profileStore.effectiveTimezone() || tz; } catch (_) { }
+    st.listActivities().forEach(function (a) { if (!a || (st.isTombstoned && st.isTombstoned(a)) || (a.status && a.status !== 'completed')) return; var d = AC.dayOfActLocal(a, tz); if (d) (by[d] = by[d] || []).push(a); });
+    for (var n = back || 120; n >= 0; n--) {
+      var d = addD(T, -n), e = DB[d] || {}, gym = (by[d] || []).filter(function (a) { return a.sportId === 'gym'; }), u = [];
+      AC.dailyLoadUnits(by[d] || [], e.sessions || {}).units.forEach(function (x) {
+        if (x.kind === 'legacy_session' && x.ambiguity === 'possible_duplicate') return;
+        var sets = null; if (x.sportId === 'gym') { var a = gym.shift(), ex = a && Array.isArray(a.workoutSnapshot) && a.workoutSnapshot.length ? a.workoutSnapshot : null; if (ex && GV && GV.musclesFor) { sets = []; ex.forEach(function (q) { var m = GV.musclesFor(q), ok = (q.sets || []).filter(GV.isCountable), c = {}; if (!m) return; Object.keys(m).forEach(function (g) { c[g] = GV.coeffOf(m[g]); }); var R = ok.map(function (s) { return SP && SP.rirOf ? SP.rirOf(s) : null; }); sets.push({ muscles: c, n: ok.length, effortKnown: R.filter(function (v) { return v != null; }).length, nearFailure: R.filter(function (v) { return v != null && v <= 1; }).length }); }); } }
+        u.push({ sportId: x.sportId, minutes: x.minutes, distKm: x.distKm, rpe: x.rpeSource === 'measured' || x.loadBasis === 'srpe_measured' ? x.rpe : null, hard: x.runIntensity || x.cardioIntensity || null, title: x.title || '', sets: sets }); });
+      var P0 = [e.morning && e.morning.knee].concat(Object.keys(e.issues || {}).map(function (k) { return e.issues[k]; })).map(Number).filter(function (v) { return v > 0; });
+      days[d] = L.day({ units: u, pain: P0.length ? Math.max.apply(null, P0) : null }); feel[d] = e.testFeel && e.testFeel.v != null ? +e.testFeel.v : null;
+    }
+    return { shadow: true, days: days, summary: L.summary({ today: T, days: days }), evaluation: L.evaluate({ days: days, outcome: feel }) };
+  };
 })();

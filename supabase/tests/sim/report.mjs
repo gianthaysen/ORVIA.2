@@ -1,0 +1,7 @@
+/* node supabase/tests/sim/report.mjs [Ordner] — Bericht aus gespeicherten Laeufen */
+import fs from 'node:fs'; import path from 'node:path'; import { check } from './check.mjs'; const dir = process.argv[2] || '/tmp/orvia-sim', n = +(process.argv[3] || 4);
+for (const f of fs.readdirSync(dir).filter(x => x.endsWith('.json'))) { const r = JSON.parse(fs.readFileSync(path.join(dir, f))), c = check(r), g = {}; c.findings.forEach(x => (g[x.art + ' ' + x.code] = g[x.art + ' ' + x.code] || []).push(x));
+  console.log('\n== ' + r.id + ' · ' + c.km.length + ' Wochen · Laeufe gewuenscht ' + c.want + ', geplant im Mittel ' + (c.runsPlanned.reduce((a, b) => a + b, 0) / c.runsPlanned.length).toFixed(1) + ' · harte ' + c.hardWeeks.reduce((a, b) => a + b, 0) + ' · Knietage ' + c.kneeDays + ' · Planwechsel ueber Nacht ' + c.drift + ' · Speicher ' + (c.store / 1e6).toFixed(2) + ' MB');
+  console.log('  km    ' + c.km.join(' ')); console.log('  plan  ' + c.plan.join(' ')); console.log('  lang  ' + c.longest.join(' ')); console.log('  hart  ' + c.hardWeeks.join(''));
+  console.log('  wahr/Prognose ' + r.weeks.filter((x, i) => i % 6 === 5).map(x => x.thr + '/' + Math.round(x.perf && x.perf.pace || 0)).join(' ')); r.races.forEach(q => console.log('  Rennen ' + q.date + ' ' + q.km + ' km ' + q.min.toFixed(1) + ' min'));
+  Object.keys(g).sort().forEach(k => { console.log('  ' + k + ' × ' + g[k].length); g[k].slice(0, n).forEach(x => console.log('      ' + x.date + ' ' + x.txt)); }); }

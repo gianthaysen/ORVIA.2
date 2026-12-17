@@ -146,7 +146,7 @@
   var WHAT = ['long', 'hard', 'Laufen', 'Rad', 'Schwimmen', 'Gym', 'legs'];
   function wishes() { return (PROFILE && PROFILE.planWishes && PROFILE.planWishes.items || []).filter(function (x) { return x && WHAT.indexOf(x.what) >= 0 && Array.isArray(x.days) && x.days.length; }); }
   function ctx(cfg) {
-    cfg = cfg || {}; var off = {}, dbl = cfg.doubleAllowedDayIdx || [], av = cfg.availableDayIdx || [], days = PROFILE.availability && PROFILE.availability.days || {}, W = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']; (cfg.restDayIdx || []).concat(cfg.preferredRestDayIdx || []).forEach(function (i) { off[i] = 1; }); if (av.length) for (var i = 0; i < 7; i++) if (av.indexOf(i) < 0) off[i] = 1;
+    cfg = cfg || {}; var off = {}, dbl = cfg.doubleAllowedDayIdx || [], av = cfg.availableDayIdx || [], days = PROFILE.availability && PROFILE.availability.days || {}, W = ['mo', 'di', 'mi', 'do', 'fr', 'sa', 'so'] /* Schluessel des Profils; v8-482 suchte „monday“ und fand nie eine Zeit */; (cfg.restDayIdx || []).concat(cfg.preferredRestDayIdx || []).forEach(function (i) { off[i] = 1; }); if (av.length) for (var i = 0; i < 7; i++) if (av.indexOf(i) < 0) off[i] = 1;
     return { wishes: wishes(), off: off, cap: W.map(function (_, i) { return off[i] ? 0 : cfg.doublesKnown ? (dbl.indexOf(i) >= 0 ? 2 : 1) : 2; }),
       maxMin: W.map(function (d, i) { var x = days[d] || {}, s = x.singleSession || {}, b = x.doubleSession || {}; return b.enabled ? (b.sessions || []).reduce(function (n, y) { return n == null || !(y && y.maxMinutes > 0) ? null : n + y.maxMinutes; }, 0) || 0 : +s.maxMinutes || 0; }),
       minutes: function (it) { var m = /(\d+)\s*min/.exec(String(it.d || '')); if (m) return +m[1]; if (it.t === 'Laufen') { var k = null; try { k = runUnitKm(it, 0); } catch (_) { } var z = null; try { z = O.currentPaceZones(); } catch (_) { } var e = (z || []).filter(function (q) { return q.k === 'Easy'; })[0]; return k && e ? Math.round(k * (e.lo + e.hi) / 2 / 60) : null; } return null; } };
@@ -170,7 +170,11 @@
   }
   /* ---------- Zeit je Tag ---------- */
   var fitNotes = {};
-  function easyPace() { try { var e = (O.currentPaceZones() || []).filter(function (q) { return q.k === 'Easy'; })[0]; return e ? (e.lo + e.hi) / 2 : null; } catch (_) { return null; } }
+  function easyPace() { try { var e = (O.currentPaceZones() || []).filter(function (q) { return q.k === 'Easy'; })[0]; if (e) return (e.lo + e.hi) / 2; } catch (_) { }
+    /* Noch keine Leistung bekannt: das eigene mittlere Tempo der letzten 30 Tage, sonst unbekannt (v8-483) */
+    try { var H = _trainHistory(), q = ((H && H.done) || []).filter(function (r) { return !r.hard && !r.race && r.km >= 2 && r.minutes > 0; }).map(function (r) { return r.minutes * 60 / r.km; }).sort(function (a, b) { return a - b; });
+      /* Nur lockere Laeufe: ein Schnitt mit Tempolaeufen liess den langen Lauf 10 bis 25 % laenger dauern als erlaubt. */
+      return q.length >= 3 ? q[Math.floor(q.length / 2)] : H && H.paceMin > 0 ? H.paceMin * 60 : null; } catch (_) { return null; } }
   var SWIM = 150;   /* s je 100 m, Annahme ohne CSS */
   function swimPace() { try { var s = O.currentPerf(true).sports.swimming; return s && s.ok && s.cssSecPer100 > 0 ? Math.round(s.cssSecPer100 * 1.15) : SWIM; } catch (_) { return SWIM; } }
   function iv(it) { var m = /(\d+)\s*[×x]\s*(\d+)\s*min/.exec(String(it.d || '')); return m ? { n: +m[1], m: +m[2] } : null; }
@@ -213,5 +217,5 @@
   /* Hinweis im Plan-Editor, wenn eine von Hand gewaehlte Lage gegen eine Belastungsregel steht. Nichts wird verboten. */
   function editNote(plan) { try { var c = ctx(O.profileModel.effectiveTrainingConfig(PROFILE)), k = O.weekWishes.check(plan, c).filter(function (x) { return x !== 'muscle'; }); return k.length ? '<div class="mini-note" role="status">' + icon('info', 'xs') + '<div>' + E(T('verschoben', { g: k.map(function (x) { return T('g_' + x); }).join(', ') })) + '</div></div>' : ''; } catch (_) { return ''; } }
 
-  O.trainingTools = { VERSION: 'training-tools@2', checkUnit: checkUnit, useSets: useSets, fitWeek: fitWeek, fitHtml: fitHtml, fitUnitHtml: fitUnitHtml, dayTime: dayTime, take: take, sync: sync, gymHtml: gymHtml, assign: assign, editSet: editSet, template: template, templateOf: templateOf, templateOptions: templateOptions, useTemplate: useTemplate, ftp: ftp, ftpNow: ftpNow, bikePlan: bikePlan, bikeHtml: bikeHtml, remember: remember, zwift: zwift, wish: wish, arrange: arrange, unmetHtml: unmetHtml, editNote: editNote, _raw: raw };
+  O.trainingTools = { VERSION: 'training-tools@3', checkUnit: checkUnit, useSets: useSets, fitWeek: fitWeek, fitHtml: fitHtml, fitUnitHtml: fitUnitHtml, dayTime: dayTime, take: take, sync: sync, gymHtml: gymHtml, assign: assign, editSet: editSet, template: template, templateOf: templateOf, templateOptions: templateOptions, useTemplate: useTemplate, ftp: ftp, ftpNow: ftpNow, bikePlan: bikePlan, bikeHtml: bikeHtml, remember: remember, zwift: zwift, wish: wish, arrange: arrange, unmetHtml: unmetHtml, editNote: editNote, _raw: raw };
 })();

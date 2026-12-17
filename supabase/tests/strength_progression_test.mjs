@@ -66,11 +66,12 @@ console.log('\nC · Unterhalb und innerhalb des Bereichs');
 
 console.log('\nD · Stagnation und Deload');
 {
-  const d = S({ weight: 60, reps: 8, rir: 2, stagnant: true });
+  /* v8-483: rir 2 → 1. Mit zwei Wiederholungen Reserve gibt es keinen Grund zu reduzieren (siehe G). */
+  const d = S({ weight: 60, reps: 8, rir: 1, stagnant: true });
   ok('D1 Stagnation → Deload', d.action === 'deload' && d.reason === 'stagnation');
-  ok('D2 Deload ist konservativ (−10 %, auf Ladbarkeit abgerundet)', d.weight === 52.5, String(d.weight));
-  ok('D3 Stagnation schlägt die Steigerung',
-    S({ weight: 60, reps: 10, rir: 3, stagnant: true }).action === 'deload');
+  ok('D2 Deload ist konservativ (−10 %, naechste ladbare Stufe)', d.weight === 55, String(d.weight));
+  /* v8-483: UMGEKEHRT. „Stagnation schlaegt die Steigerung“ war der bestaetigte Fehler: drei gute Einheiten am oberen Rand ergaben −10 %. */
+  ok('D3 am oberen Rand gibt es keine Stagnation', S({ weight: 60, reps: 10, rir: 3, stagnant: true }).action === 'increase');
 
   const gleich = { weight: 60, reps: 8, rir: 2 };
   const h3 = [sess(gleich), sess(gleich), sess(gleich)];
@@ -93,7 +94,7 @@ console.log('\nE · Satzgenau — der Kern von B-08');
     r.perSet.map(s => s.action).join(',') === 'increase,hold,reduce', r.perSet.map(s => s.action).join(','));
   ok('E2 Satznummern bleiben erhalten', r.perSet.map(s => s.setNumber).join(',') === '1,2,3');
   /* Stagnation wird JE SATZNUMMER bestimmt, nicht für die ganze Übung. */
-  const g = { weight: 60, reps: 8, rir: 2 };
+  const g = { weight: 60, reps: 8, rir: 1 };
   const hist = [sess(g, { weight: 60, reps: 8, rir: 2 }), sess(g, { weight: 60, reps: 9, rir: 2 }), sess(g, { weight: 60, reps: 10, rir: 2 })];
   const r2 = P.suggest({ history: hist });
   ok('E3 stagnierender Satz 1 → Deload, fortschreitender Satz 2 nicht',
@@ -109,12 +110,35 @@ console.log('\nF · Datenlücke, Ladbarkeit, Determinismus');
   ok('F4 leere Historie → no_history', P.suggest({ history: [] }).reason === 'no_history');
   ok('F5 ohne Argumente kein Wurf', P.suggest().reason === 'no_history' && S().reason === 'no_data');
   /* Jede Empfehlung muss ein Vielfaches des Inkrements sein — sonst nicht ladbar. */
-  const alle = [S({ weight: 61.3, reps: 10, rir: 2 }), S({ weight: 61.3, reps: 4, rir: 0 }), S({ weight: 61.3, reps: 8, rir: 2, stagnant: true })];
+  const alle = [S({ weight: 61.3, reps: 10, rir: 2 }), S({ weight: 61.3, reps: 4, rir: 0 }), S({ weight: 61.3, reps: 8, rir: 1, stagnant: true })];
   ok('F6 jede geänderte Last ist ein Vielfaches von 2,5',
     alle.every(x => x.weight == null || Math.abs(Math.round(x.weight / 2.5) * 2.5 - x.weight) < 1e-9),
     alle.map(x => x.weight).join(','));
   const a = JSON.stringify(P.suggest({ history: [sess({ weight: 60, reps: 10, rir: 2 })] }));
   ok('F7 deterministisch', a === JSON.stringify(P.suggest({ history: [sess({ weight: 60, reps: 10, rir: 2 })] })));
+}
+
+console.log('\nG · v8-483: bestaetigte Fehler und neue Regeln');
+{
+  const R = { min: 8, max: 12 }, H = (n, x) => Array.from({ length: n }, (_, i) => Object.assign({ date: '2026-12-0' + (1 + i * 3) }, sess(x))), one = o => P.suggest(Object.assign({ repRange: R, today: '2026-12-10' }, o)), f = o => one(o).perSet[0];
+  ok('G1 dreimal 55 × 12 ohne Reserve-Angabe → halten, nie reduzieren', f({ history: H(3, { weight: 55, reps: 12 }) }).weight === 55 && one({ history: H(3, { weight: 55, reps: 12 }) }).notes.includes('effort_missing'));
+  ok('G2 dreimal 55 × 12 mit 3 in Reserve → 57,5 × 8', f({ history: H(3, { weight: 55, reps: 12, rir: 3 }) }).weight === 57.5);
+  ok('G3 dreimal 2,5 × 10 → nie 0 kg', f({ history: H(3, { weight: 2.5, reps: 10, rir: 0 }) }).weight === 2.5);
+  ok('G4 Stillstand im Bereich ohne Reserve-Angabe → keine Reduktion aus fehlenden Daten', f({ history: H(3, { weight: 55, reps: 10 }) }).action === 'hold');
+  ok('G5 RPE 8 zaehlt wie zwei in Reserve, RPE 5 wie unbekannt', f({ history: H(1, { weight: 55, reps: 12, rpe: 8 }) }).action === 'increase' && f({ history: H(1, { weight: 55, reps: 12, rpe: 5 }) }).reason === 'rir_unknown');
+  const dip = [Object.assign({ date: '2026-12-01' }, sess({ weight: 55, reps: 10, rir: 2 })), Object.assign({ date: '2026-12-04' }, sess({ weight: 55, reps: 7, rir: 0 }))];
+  ok('G6 ein schwacher Tag → Gewicht halten, der zweite → eine Stufe runter', f({ history: dip }).weight === 55 && f({ history: dip.concat([Object.assign({ date: '2026-12-07' }, sess({ weight: 55, reps: 7, rir: 0 }))]) }).weight === 52.5);
+  ok('G7 Kurzhantel 14/16 → Schritt 2 aus der Historie', f({ history: [Object.assign({ date: '2026-12-01' }, sess({ weight: 14, reps: 12, rir: 2 })), Object.assign({ date: '2026-12-04' }, sess({ weight: 16, reps: 14, rir: 2 }))] }).weight === 18);
+  ok('G8 Sprung ueber 10 % → erst mehr Wiederholungen', f({ history: H(1, { weight: 10, reps: 12, rir: 2 }) }).reason === 'step_large' && f({ history: H(1, { weight: 10, reps: 14, rir: 2 }) }).weight === 12.5);
+  ok('G9 Klimmzug ohne Gewicht: Wdh, dann Zusatzgewicht', f({ kind: 'bodyweight', history: H(1, { reps: 9, rir: 2 }) }).reps === 10 && f({ kind: 'bodyweight', history: H(1, { reps: 12, rir: 2 }) }).weight === 2.5);
+  ok('G10 unterstuetzt: besser = weniger Hilfe', f({ kind: 'assisted', history: H(1, { weight: 20, reps: 12, rir: 2 }) }).weight === 17.5 && f({ kind: 'assisted', history: H(1, { weight: 20, reps: 6, rir: 0 }) }).weight === 22.5);
+  ok('G11 Pause 25 Tage −10 %, 70 Tage −20 %, 10 Tage nichts', P.suggest({ repRange: R, today: '2026-12-26', history: H(1, { weight: 100, reps: 10, rir: 2 }) }).perSet[0].weight === 90 && P.suggest({ repRange: R, today: '2027-02-09', history: H(1, { weight: 100, reps: 10, rir: 2 }) }).perSet[0].weight === 80 && f({ history: H(1, { weight: 100, reps: 10, rir: 2 }) }).weight === 100);
+  ok('G12 Stillstand bei mehr Ausdauer → halten', f({ endurance: 'up', history: H(3, { weight: 55, reps: 10, rir: 1 }) }).reason === 'endurance' && f({ history: H(3, { weight: 55, reps: 10, rir: 1 }) }).action === 'deload');
+  ok('G13 eigene Vorgaben gewinnen', f({ prefs: { hold: true }, history: H(1, { weight: 55, reps: 12, rir: 3 }) }).weight === 55 && f({ prefs: { step: 5 }, history: H(1, { weight: 57.5, reps: 12, rir: 3 }) }).weight === 62.5);
+  ok('G14 Abfall im letzten Satz wird benannt', one({ history: [Object.assign({ date: '2026-12-01' }, sess({ weight: 55, reps: 12, rir: 1 }, { weight: 55, reps: 8, rir: 0 }))] }).notes.includes('set_fatigue'));
+  /* Unabhaengige Probe: ein simulierter Sportler mit echtem Maximum, das der Vorschlag nie sieht. 40 Einheiten, ohne Deckel, ohne Spirale. */
+  let cap = 80, w = 50, reps = 8, hist = [], worst = 0, lo = 1e9; for (let i = 0; i < 40; i++) { const can = Math.floor(30 * (cap / w - 1)), done = Math.min(reps, Math.max(1, can)); hist.push(Object.assign({ date: new Date(Date.UTC(2026, 0, 5 + i * 4)).toISOString().slice(0, 10) }, sess({ weight: w, reps: done, rir: Math.max(0, Math.min(5, can - done)) }))); cap *= 1.003; const n = P.suggest({ repRange: R, history: hist.slice(-6), today: new Date(Date.UTC(2026, 0, 9 + i * 4)).toISOString().slice(0, 10) }).perSet[0]; worst = Math.max(worst, n.weight / w); w = n.weight; reps = n.reps; lo = Math.min(lo, w); }
+  ok('G15 40 Einheiten: Gewicht folgt der Leistung, kein Absturz, kein Sprung ueber 10 %', lo >= 47.5 && w >= 55 && w <= cap / (1 + 8 / 30) + 2.5 && worst <= 1.1, w + ' kg bei Maximum ' + cap.toFixed(1));
 }
 
 console.log('\n' + '─'.repeat(60));
