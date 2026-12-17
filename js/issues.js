@@ -153,7 +153,7 @@ function checkinIssuesHTML(m){
 function gatherCheckinIssues(){
   var e=entry(cur);checkinIssueKeys().forEach(function(k){
     if(k==='knee')return;var el=document.getElementById('m_iss_'+k);if(!el)return;
-    e.issues=e.issues||{};var val=+el.value;e.issues[k]=val;
+    e.issues=e.issues||{};var val=+el.value;e.issues[k]=val;if(el.dataset&&el.dataset.dirty==='1'){e.painAsk=e.painAsk||{};e.painAsk[k]=Date.now();}
     if(typeof PROFILE!=='undefined'&&PROFILE&&val>0){
       var wasNew=(PROFILE.issues||[]).indexOf(k)<0;
       if(PROFILE.dismissed)delete PROFILE.dismissed[k];
@@ -193,7 +193,7 @@ function _issueConstraintSync(key,action){
 /* ---- Logging + Auto-Aktivierung/-Deaktivierung ---- */
 function logIssue(key,val){
   var e=entry(cur);if(!e.issues)e.issues={};
-  e.issues[key]=val;
+  e.issues[key]=val;e.painAsk=e.painAsk||{};e.painAsk[key]=Date.now();   /* v8-472: bewusst beantwortet */
   if(key==='knee'){if(!e.morning)e.morning={};e.morning.knee=val;}
   if(typeof PROFILE!=='undefined'&&PROFILE&&val>0){
     var wasNew=(PROFILE.issues||[]).indexOf(key)<0;

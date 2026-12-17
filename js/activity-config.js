@@ -527,6 +527,45 @@
     if (avg > 40 && hrMax > 100 && avg <= hrMax) return { intensity: r1(20 * avg / hrMax - 10), basis: 'hr_average', hardSeconds: null };
     return null;
   }
+  /* v8-471 · PURE: gemessene Laufzeit, der harte Anteil davon (Minuten) und woher das kommt.
+     Reihenfolge: 1 Herzfrequenzverlauf gegen die eigene Schwelle · 2 Zeit in den Uhr-Zonen · 3 Aufbau der Einheit und
+     RPE · 4 Durchschnittspuls: NUR Schaetzung (est), ergibt nie gemessene Minuten — ein Herzschlag mehr im Mittel darf
+     keinen ganzen Lauf umstufen. Nicht gemessene Zeit bleibt unbekannt und wird nicht hochgerechnet.
+     Locker endet bei 89 % der Schwellen-HF (Produktregel nahe der ersten Schwelle), ohne Schwelle bei 80 % HFmax. */
+  /* Sekunden je 2 bpm aus dem Herzfrequenzverlauf (metrics.streams). Luecken ueber 30 s zaehlen nicht: unbekannt ist nicht locker. */
+  var _distCache = typeof WeakMap === 'function' ? new WeakMap() : null;
+  function hrDistribution(streams) {
+    var t = streams && streams.time, h = streams && streams.heart_rate;
+    if (!Array.isArray(t) || !Array.isArray(h) || t.length !== h.length || t.length < 10) return null;
+    if (_distCache && _distCache.has(h)) return _distCache.get(h);
+    var d = {}, n = 0;
+    for (var i = 1; i < t.length; i++) { var dt = t[i] - t[i - 1], v = h[i]; if (dt > 0 && dt <= 30 && typeof v === 'number' && v >= 40 && v <= 240) { var b = Math.floor(v / 2) * 2; d[b] = (d[b] || 0) + dt; n += dt; } }
+    var r = n >= 60 ? d : null; if (_distCache) _distCache.set(h, r); return r;
+  }
+  var EASY_LTHR = 0.89, EASY_HRMAX = 0.80;
+  function runIntensity(r, ctx) {
+    var x = r || {}, c = ctx || {}, min = x.durSec > 0 ? x.durSec / 60 : 0; if (!min) return null;
+    var out = { min: min, knownMin: 0, hardMin: 0, basis: 'none', quality: 'none', est: null };
+    /* v8-472: eine Schwelle ausserhalb 75–98 % der HFmax ist ein Messfehler, keine Eigenschaft. */
+    var lt = c.lthr > 100 && (!(c.hrMax > 100) || (c.lthr >= c.hrMax * 0.75 && c.lthr <= c.hrMax * 0.98)), top = c.hrMax > 100 ? c.hrMax * 1.06 : 225;
+    var lim = lt ? c.lthr * EASY_LTHR : (c.hrMax > 100 ? c.hrMax * EASY_HRMAX : null);
+    var put = function (k, h, b, q) {
+      out.knownMin = Math.min(min, k); out.hardMin = Math.min(out.knownMin, h); out.basis = b; out.quality = q;
+      /* Puls sagt locker, der Laeufer 8/10 oder mehr: Widerspruch. Der Lauf gilt als hart, sein Lockeranteil als unbekannt. */
+      if (x.rpe >= 8 && b.indexOf('hr_') === 0 && out.hardMin < 10) { out.conflict = true; out.quality = 'conflict'; out.knownMin = 0; out.hardMin = 0; }
+      return out;
+    };
+    if (x.avgHr > 40 && lim) { var p = (x.avgHr / lim - 0.9) / 0.2; out.est = Math.round(Math.max(0, Math.min(1, p)) * 100) / 100; }
+    if (x.dist && lim) {
+      var n = 0, h = 0; Object.keys(x.dist).forEach(function (b) { var v = +b + 1, s = +x.dist[b] || 0; if (v > top) return; n += s; if (v > lim) h += s; });
+      if (n >= x.durSec * HR_MIN_COVERAGE) return put(n / 60, h / 60, lt ? 'hr_stream_lthr' : 'hr_stream_hrmax', lt ? 'high' : 'medium');
+    }
+    if (x.zones) { var sum = x.zones.reduce(function (a, b) { return a + b; }, 0); if (sum >= x.durSec * HR_MIN_COVERAGE) { var f = sum > x.durSec * 1.05 ? x.durSec / sum : 1; return put(sum * f / 60, (x.zones[3] + x.zones[4]) * f / 60, 'hr_zones', 'medium'); } }   /* doppelt gelieferte Zonen auf die Dauer zurueckrechnen */
+    if (x.rpe > 0 && x.rpe <= 3) return put(min, 0, 'rpe', 'medium');
+    if (x.rpe >= 8 || (x.rpe >= 6 && x.hardPlanned)) return put(min, min * 0.4, x.hardPlanned ? 'structure' : 'rpe', 'medium');
+    if (out.est != null) { out.basis = 'hr_average'; out.quality = 'low'; }
+    return out;
+  }
   function _defaultIntensity(sportId) { return sportId === 'mobility' ? LOAD_INTENSITY_MOBILITY : LOAD_INTENSITY_DEFAULT; }
   function _distKmOf(sportId, distKm, distM) {
     if (distKm != null) return distKm;
@@ -613,7 +652,7 @@
           break;
         }
       }
-      legacyCounted.push({ kind: 'legacy_session', sportId: sp, source: base.source, minutes: dur, durationUnit: 'min', rpe: rpe, rpeSource: rpe != null ? 'measured' : null, distKm: distKm, distM: distM, ambiguity: ambiguousWith ? 'possible_duplicate' : null, ambiguousWith: ambiguousWith });   // P4
+      legacyCounted.push({ _hrAvg: s.hr, kind: 'legacy_session', sportId: sp, source: base.source, minutes: dur, durationUnit: 'min', rpe: rpe, rpeSource: rpe != null ? 'measured' : null, distKm: distKm, distM: distM, ambiguity: ambiguousWith ? 'possible_duplicate' : null, ambiguousWith: ambiguousWith });   // P4
     });
     // Beiträge finalisieren: Berechnungsweg, Confidence, Härte-Signale, Last.
     function finalize(u) {
@@ -656,6 +695,12 @@
       out.hardDay = out.intensityHard || (out.longSession && out.mechanicalImpact);
       out.distKm = u.distKm != null ? u.distKm : null;   // DT1: Distanz im Unit-Vertrag exponieren (Wochen-Aggregation)
       out.distM = u.distM != null ? u.distM : null;
+      if (u.sportId === 'running' && u.minutes > 0) {                                  // v8-470/471: 80-%-Regel
+        var _m = (u._a && u._a.metrics) || {}, _ri = runIntensity({ durSec: u._a && u._a.durationSeconds > 0 ? u._a.durationSeconds : u.minutes * 60, dist: hrDistribution(_m.streams), zones: u._a ? _zonesOf(u._a) : null,
+          avgHr: u._a ? (u._a.summary && u._a.summary.avgHr) : u._hrAvg, rpe: u.rpe, hardPlanned: /interval|tempo|schwelle/i.test(String((u._a && (u._a.title || (u._a.summary && u._a.summary.name))) || '')) }, { hrMax: _hrM, lthr: O.lthrBpm || null });
+        if (_ri) out.runIntensity = _ri;
+      }
+      out.startedAt = (u._a && u._a.startedAt) || null; out.durationSeconds = (u._a && u._a.durationSeconds) || null;
       return out;
     }
     var units = canonUnits.map(finalize).concat(legacyCounted.map(finalize));
@@ -925,7 +970,7 @@
     normalizeServerActivity: normalizeServerActivity, mergeAllActivities: mergeAllActivities, attachRecordings: attachRecordings, activityKeys: activityKeys,
     stripForeignFields: stripForeignFields, sportLabel: sportLabel, sportIcon: sportIcon, userSportTiles: userSportTiles, activeSportTilesFromProfile: activeSportTilesFromProfile,
     legacySessionToActivity: legacySessionToActivity, legacySessionKey: legacySessionKey, mergeActivities: mergeActivities, summaryLine: summaryLine,
-    dayOfAct: dayOfAct, dayOfActLocal: dayOfActLocal, hrIntensity: hrIntensity, dailyLoadUnits: dailyLoadUnits, dailyLoadSeries: dailyLoadSeries, weeklyActivityTotals: weeklyActivityTotals, groupActivitySessions: groupActivitySessions,
+    dayOfAct: dayOfAct, dayOfActLocal: dayOfActLocal, hrIntensity: hrIntensity, runIntensity: runIntensity, hrDistribution: hrDistribution, dailyLoadUnits: dailyLoadUnits, dailyLoadSeries: dailyLoadSeries, weeklyActivityTotals: weeklyActivityTotals, groupActivitySessions: groupActivitySessions,
     LONG_SESSION_RULES: LONG_SESSION_RULES
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

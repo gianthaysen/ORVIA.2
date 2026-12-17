@@ -42,7 +42,7 @@
    ============================================================ */
 (function (root) {
   var O = root.ORVIA = root.ORVIA || {};
-  var VERSION = 'absence-replanner@4';
+  var VERSION = 'absence-replanner@5';
 
   var KINDS = { interval: 1, long: 1, tempo: 1, easy: 1, gym: 1, gym_leg: 1, mob: 1, swim: 1, bike: 1, bike_long: 1, bike_hard: 1, bike_recovery: 1 };
   function _kind(it) {
@@ -65,13 +65,15 @@
   function _mob() { return { t: 'Mobilität', l: 'Mobility', d: '15 min', kind: 'mob', absenceAdjusted: true }; }
   function _easyRun(label) { return { t: 'Laufen', l: label || 'Z2 Dauerlauf', d: 'ez', kind: 'easy', absenceAdjusted: true }; }
   function _copy(it, patch) { return Object.assign({}, it, patch || {}, { absenceAdjusted: true }); }
+  function _keep(n, it) { if (it && it.id) n.id = it.id; return n; }
   function _int(x) { return (typeof x === 'number' && isFinite(x)) ? Math.trunc(x) : null; }
 
   /* harte Einheit → lockere Variante (Rueckkehrfenster / krank) */
   function _soften(it, note, day) {
     var k = _kind(it);
-    if (k === 'interval' || k === 'tempo') { note(day, 'softened', it); return _easyRun('Z2 Dauerlauf'); }
-    if (k === 'long')      { note(day, 'softened', it); return _easyRun('Z2 Dauerlauf kurz'); }
+    /* v8-472: die id bleibt — ohne sie war die gelockerte Einheit weder zuordenbar noch im Wochenumfang. */
+    if (k === 'interval' || k === 'tempo') { note(day, 'softened', it); return _keep(_easyRun('Z2 Dauerlauf'), it); }
+    if (k === 'long')      { note(day, 'softened', it); return _keep(_easyRun('Z2 Dauerlauf kurz'), it); }
     if (k === 'bike_long' || k === 'bike_hard') { note(day, 'softened', it); return _copy(it, { l: 'Easy Z2', d: '45 min', kind: 'bike' }); }
     if (k === 'gym' || k === 'gym_leg') { note(day, 'lightened', it); return _copy(it, { l: String(it.l) + ' · leicht' }); }
     return it;
@@ -145,9 +147,9 @@
             var k = _kind(it);
             if (it.t === 'Laufen') {
               if (runPol === 'none') { note(f, 'replaced_no_impact', it); replaced++; return tag(_mob()); }
-              if (runPol === 'walkrun') { note(f, 'replaced_walkrun', it); replaced++; return tag({ t: 'Laufen', l: 'Geh-Lauf', d: 'walkrun', kind: 'easy', absenceAdjusted: true }); }
-              if (runPol === 'easy_short') { if (k === 'easy' && /kurz/.test(String(it.l))) return it; note(f, 'replaced_easy_short', it); replaced++; return tag(_easyRun('Z2 Dauerlauf kurz')); }
-              if (runPol === 'easy') { if (k === 'interval' || k === 'tempo') { note(f, 'replaced_easy', it); replaced++; return tag(_easyRun()); } if (k === 'long') { note(f, 'long_shortened', it); replaced++; return tag(_copy(it, { l: 'Long Run kurz' })); } return it; }
+              if (runPol === 'walkrun') { note(f, 'replaced_walkrun', it); replaced++; return _keep(tag({ t: 'Laufen', l: 'Geh-Lauf', d: 'walkrun', kind: 'easy', absenceAdjusted: true }), it); }
+              if (runPol === 'easy_short') { if (k === 'easy' && /kurz/.test(String(it.l))) return it; note(f, 'replaced_easy_short', it); replaced++; return _keep(tag(_easyRun('Z2 Dauerlauf kurz')), it); }
+              if (runPol === 'easy') { if (k === 'interval' || k === 'tempo') { note(f, 'replaced_easy', it); replaced++; return _keep(tag(_easyRun()), it); } if (k === 'long') { note(f, 'long_shortened', it); replaced++; return tag(_copy(it, { l: 'Long Run kurz' })); } return it; }
               return it;
             }
             if (k === 'gym_leg' && !pol.legStrength) { note(f, 'replaced_no_leg', it); replaced++; return tag(_copy(it, { l: 'Oberkörper', kind: 'gym' })); }
