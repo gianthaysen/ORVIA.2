@@ -596,7 +596,8 @@
     var canonRefs = {};
     activities.forEach(function (a) { if (a) activityKeys(a).forEach(function (k) { canonRefs[k] = true; }); });
     /* v8-478: jede Einheit mit den Werten, die an ihrem Tag galten. */
-    var excluded = [], _hrM = _profileHrMax(), _dayOf = function (a) { return a && a.startedAt ? String(a.startedAt).slice(0, 10) : null; }, _hrOn = function (a) { return (O.hfMaxAt && a && O.hfMaxAt(_dayOf(a))) || _hrM; };
+    var excluded = [], _hrM = _profileHrMax(), _tz = null, _dayOf = function (a) { if (_tz == null) { try { _tz = (O.profileStore && O.profileStore.effectiveTimezone && O.profileStore.effectiveTimezone()) || ''; } catch (e) { _tz = ''; } } return dayOfActLocal(a, _tz || undefined); },
+      _hrOn = function (a) { var v = O.hfMaxAt && a ? O.hfMaxAt(_dayOf(a)) : undefined; return v === undefined ? _hrM : v; };   /* null = damals unbekannt */
     // Kanonische Beiträge vorbereiten (P2: Liste ist über activityKeys eindeutig).
     var canonUnits = activities.filter(Boolean).map(function (a) {
       var sp = normSport(a.sportId);

@@ -359,7 +359,7 @@
       var wp = typeof root.activeWeekPlan === 'function' ? root.activeWeekPlan() : null; if (!wp) return null;
       var days = Array.isArray(wp) ? wp : (wp.days || []), names = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'], out = [];
       /* Pace-/Leistungsvorgabe wie auf der Plan-Karte (performanceZones.targetForUnit), Kuerzel iv/ez/lr/tempo nie als Text */
-      var perfBy = null; try { perfBy = O._lastPlanPerf && O._lastPlanPerf.sports ? O._lastPlanPerf.sports : null; if (!perfBy && O.performanceResolver && O.performanceResolver.resolveAll) { var pr = O.performanceResolver.resolveAll(root.PROFILE || null, { today: root.todayStr ? root.todayStr() : null }); perfBy = pr && pr.sports ? pr.sports : null; } } catch (e) { perfBy = null; }
+      var perfBy = null; try { var _cp = O.currentPerf ? O.currentPerf() : O._lastPlanPerf; perfBy = _cp && _cp.sports ? _cp.sports : null; if (!perfBy && O.performanceResolver && O.performanceResolver.resolveAll) { var pr = O.performanceResolver.resolveAll(root.PROFILE || null, { today: root.todayStr ? root.todayStr() : null }); perfBy = pr && pr.sports ? pr.sports : null; } } catch (e) { perfBy = null; }
       days.forEach(function (d, i) { (Array.isArray(d) ? d : (d && d.items) || []).forEach(function (u) { if (!u || !u.t) return; var sport = { Laufen: 'bolt', Rad: 'gauge', Schwimmen: 'link', Gym: 'shield' }[u.t] || 'bolt';
         var dOk = u.d && !/^(lr|iv|ez|tempo|recovery|long|easy)$/i.test(String(u.d).trim()), parts = [u.t]; if (dOk) parts.push(u.d);
         try { if (perfBy && O.performanceZones && O.performanceZones.targetForUnit) { var tg = O.performanceZones.targetForUnit(u, perfBy); if (tg && tg.ok && tg.text) parts.push(tg.text); } } catch (e) {}

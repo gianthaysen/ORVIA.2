@@ -625,7 +625,9 @@
   // Doppeleinheit: IMMER zwei unabhängige Slots (Werte bleiben beim Deaktivieren erhalten); enabled separat.
   function normalizeDoubleSession(ds) {
     ds = ds || {}; var sess = Array.isArray(ds.sessions) ? ds.sessions : [];
-    return { enabled: !!ds.enabled, sessions: [normalizeSlot(sess[0]), normalizeSlot(sess[1])] };
+    /* v8-479: unset = nie angegeben. Ohne diesen Merker sahen „nie gefragt“ und „ausdruecklich aus“ gleich aus. */
+    var out = { enabled: !!ds.enabled, sessions: [normalizeSlot(sess[0]), normalizeSlot(sess[1])] };
+    if (!out.enabled && (ds.unset || ds.enabled == null)) out.unset = true; return out;
   }
   var FIXED_TYPES = ['team_training', 'match', 'fixed_session', 'work_school', 'appointment', 'other_load'];
   function normalizeFixedCommitment(c) {
@@ -639,7 +641,7 @@
     // Legacy-Flachwerte (timeOfDay/maxMinutes/intense) in singleSession migrieren, falls kein neuer Slot vorhanden.
     var single = w.singleSession ? normalizeSlot(w.singleSession)
       : normalizeSlot({ preferredTime: w.timeOfDay || '', maxMinutes: w.maxMinutes, intensityAllowed: w.intense === false ? 'moderate' : (w.intense ? 'intense' : 'moderate') });
-    var dbl = normalizeDoubleSession(w.doubleSession != null && typeof w.doubleSession === 'object' ? w.doubleSession : { enabled: !!w.doubleSession });
+    var dbl = normalizeDoubleSession(w.doubleSession != null && typeof w.doubleSession === 'object' ? w.doubleSession : { enabled: w.doubleSession == null ? null : !!w.doubleSession });
     if (restDay) dbl.enabled = false;  // Ruhetag und Doppeleinheit schließen sich aus
     return {
       available: restDay ? false : (w.available != null ? !!w.available : true),   // Ruhetag ↔ verfügbare Einheit exklusiv
@@ -1593,13 +1595,15 @@
        Diese drei Listen sind additiv; kein bestehendes Feld ändert sich.
        Sie sind der Grund, warum week-plan-policy.js überhaupt entscheiden kann.
        ============================================================ */
-    var restDayIdx = [], doubleAllowedDayIdx = [];
+    var restDayIdx = [], doubleAllowedDayIdx = [], doublesKnown = false;
     if (days && typeof days === 'object') {
       WEEKDAYS.forEach(function (d, i) {
         var w = days[d];
         if (w && typeof w === 'object') {
           if (w.restDay === true) restDayIdx.push(i);
           if (w.doubleSession && w.doubleSession.enabled === true) doubleAllowedDayIdx.push(i);
+          var ds = w.doubleSession; if (w.restDay !== true && (typeof ds === 'boolean' || (ds && typeof ds.enabled === 'boolean' && !ds.unset))) doublesKnown = true;
+          if (ds === true) doubleAllowedDayIdx.push(i);
         }
       });
     }
@@ -1628,7 +1632,7 @@
       targetDays: targetDays, availableDayIdx: availableDayIdx, daysSource: daysSource,
       maxSessionsPerWeek: maxS, gymDays: gymDays,
       restDayIdx: restDayIdx, preferredRestDayIdx: preferredRestDayIdx,
-      doubleAllowedDayIdx: doubleAllowedDayIdx,
+      doubleAllowedDayIdx: doubleAllowedDayIdx, doublesKnown: doublesKnown,
       maxIntenseSessions: (p.availability && p.availability.maxIntenseSessions != null) ? p.availability.maxIntenseSessions : null,
       adaptationMode: prefs.adaptationMode || p.adaptationMode || null,
       riskTolerance: prefs.riskTolerance || p.riskTolerance || null

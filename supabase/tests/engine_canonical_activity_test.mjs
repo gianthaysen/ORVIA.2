@@ -54,10 +54,10 @@ const TODAY = '2026-09-16', DAY = '2026-09-10';
    KANONISCH = exakt die Felder, die activity-store/activity-normalize erzeugen. */
 const KANON = { id: 'srv-1', clientRecordId: 'a:1', userId: 'u1', sportId: 'running', source: 'garmin',
   sourceRecordId: 'g1', workoutSessionId: null, startedAt: DAY + 'T16:00:00.000Z', endedAt: DAY + 'T17:00:00.000Z',
-  durationSeconds: 3600, status: 'completed', summary: { distanceKm: 12, avgHr: 150 }, metrics: {}, syncStatus: 'synced' };
+  durationSeconds: 3600, status: 'completed', summary: { distanceKm: 12, avgHr: 172 }, metrics: {}, syncStatus: 'synced' };
 /* LEGACY = die Form, die die Fixtures bisher benutzten. */
 const LEGACY = { sportId: 'running', sport: 'running', date: DAY, localDate: DAY,
-  distanceKm: 12, durationMin: 60, status: 'completed' };
+  distanceKm: 12, durationMin: 60, avgHr: 172, status: 'completed' };
 
 sec('A · Lastreihe (load-history)');
 {
@@ -83,7 +83,7 @@ sec('B · Kapazität je Sportart (capacity-adapter)');
 
 sec('C · Leistungsbelege (performance-resolver)');
 {
-  const wk = a => (PR.runningInput({}, { today: TODAY, activities: [a] }).workouts || []);
+  const wk = a => (PR.runningInput({}, { today: TODAY, hrMax: 194, activities: [a] })   /* v8-479: nur harte Laeufe sind Belege */.workouts || []);
   ok('C1 Legacy-Form liefert einen Beleg', wk(LEGACY).length === 1);
   ok('C2 KANONISCHE Form liefert einen Beleg (Parität)', wk(KANON).length === 1, JSON.stringify(wk(KANON)));
   const w = wk(KANON)[0] || {};

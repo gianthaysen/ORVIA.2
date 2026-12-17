@@ -1389,7 +1389,9 @@ function avToggleOpen(d){_avCollectDraft();window._avEd.open[d]=!window._avEd.op
 function avFlag(d){_avCollectDraft();renderAvailabilityEditor();}   // available/restDay/double exklusiv via normalizeAvailability
 function avAddFixed(d){_avCollectDraft();window._avEd.av.days[d].fixedCommitments.push(pmModel().normalizeFixedCommitment({}));renderAvailabilityEditor();}
 function avDelFixed(d,id){_avCollectDraft();var w=window._avEd.av.days[d];w.fixedCommitments=w.fixedCommitments.filter(function(c){return c.id!==id;});renderAvailabilityEditor();}
-function saveAvailabilityEditor(){PROFILE.availability=_avCollectDraft();_profileSave(['availability']);maybePlanImpact('availability',['availability']);
+function saveAvailabilityEditor(){PROFILE.availability=_avCollectDraft();   /* gespeichert = beantwortet: kein Haken heisst keine Doppeleinheit */
+  try{Object.keys(PROFILE.availability.days).forEach(function(d){delete PROFILE.availability.days[d].doubleSession.unset;});}catch(e){}
+  _profileSave(['availability']);maybePlanImpact('availability',['availability']);
   _closeM('_secEdM');try{renderProfileScreen();}catch(e){}if(typeof toast==='function')toast('' + T('pf.verfuegbarkeit_gespeichert') + '');}
 function cancelAvailabilityEditor(){_avCollectDraft();if(pmModel().diffState(JSON.parse(window._avEd.orig),window._avEd.av)){
     _modal('_secDiscard','<h3>' + T('pf.aenderungen_verwerfen') + '</h3><p class="modtext" style="margin:0 0 14px">' + T('pf.deine_letzten_anpassungen_wurden_noch') + '</p>'+

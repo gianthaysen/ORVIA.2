@@ -36,7 +36,7 @@
      verwarf der Guard jede echte Aktivitaet und der Beleg 'harte Laeufe' war im
      Produktivpfad immer leer — die Leistungszonen stuetzten sich nur auf Tests und
      Zielzeit. Verhaltensaenderung, also neue Version. */
-  var VERSION = 'performance-resolver@5';
+  var VERSION = 'performance-resolver@6';
 
   /* Distanzangaben aus dem Profil sind Freitext („10 km", „half_marathon",
      „400m"). Sie werden hier EINMAL gedeutet, statt an jeder Auswertungsstelle
@@ -96,8 +96,28 @@
   function _fields(entry) { return (entry && (entry.fields || entry)) || {}; }
 
   /* ---- Laufreferenzen aus dem gesamten Profil ---- */
+  function _isRace(a) { var m = (a && a.metrics) || {}; return m.runType === 'race' || (a && a.runType === 'race'); }
+  /* Hart als Ganzes: mittlerer Puls ab 85 % HFmax (bzw. 95 % des Schwellenpulses), oder die halbe Dauer ueber 85 % HFmax im Verlauf,
+     ohne Puls nur mit RPE ab 8. Produktregel. Ohne Angabe: kein Beleg. */
+  function _wasHard(a, o, needSec) {
+    var sm = a.summary || {}, day = a.startedAt ? String(a.startedAt).slice(0, 10) : (a.date || null), hx = o.hrMax || null, lt = null;
+    try { if (!hx && O.hfMaxAt) hx = O.hfMaxAt(day) || null; if (!hx && O.sourceContract) hx = (O.sourceContract.hfMax(o.profile) || {}).value || null; } catch (e) {}
+    try { lt = O.lthrAt ? O.lthrAt(day) : null; } catch (e) {}
+    var avg = sm.avgHr != null ? sm.avgHr : a.avgHr, rpe = sm.rpe != null ? sm.rpe : a.rpe;
+    if (avg > 40 && (hx > 100 || lt > 100)) {
+      if (hx > 100 && avg > hx * 1.03) return false;   /* unmoeglich: Messfehler */
+      if (avg >= (lt > 100 ? Math.min(lt * 0.95, hx > 100 ? hx * 0.88 : Infinity) : hx * 0.85)) return true;
+    }
+    var st = (a.metrics && a.metrics.streams) || null;
+    if (st && hx > 100 && Array.isArray(st.time) && Array.isArray(st.heart_rate) && st.time.length === st.heart_rate.length) {
+      var h = 0; for (var i = 1; i < st.time.length; i++) { var dt = st.time[i] - st.time[i - 1]; if (dt > 0 && dt <= 30 && st.heart_rate[i] >= hx * 0.85 && st.heart_rate[i] <= hx * 1.06) h += dt; }
+      return h >= needSec * 0.5;
+    }
+    return !(avg > 40) && rpe >= 8;
+  }
   function runningInput(profile, opts) {
-    var o = opts || {};
+    var o = Object.assign({ profile: profile }, opts || {}), byId = {};
+    (Array.isArray(o.activities) ? o.activities : []).forEach(function (a) { if (a) [a.id, a.clientRecordId, a.sourceRecordId].forEach(function (k) { if (k) byId[String(k)] = a; }); });
     var races = [], workouts = [], goalTarget = null;
 
     var pbs = (profile && profile.performance && profile.performance.personalBests) || [];
@@ -111,6 +131,14 @@
       /* Bestzeit im Wettkampfkontext ist ein Wettkampf; sonst ein Test. Der
          Unterschied ist nicht kosmetisch — er bestimmt die Konfidenz. */
       var ctx = String(b.context || '').toLowerCase();
+      /* v8-479: aus einer Aktivitaet gemessene Bestzeiten sind nur dann ein Test, wenn der Lauf dort wirklich hart war. Die schnellsten
+         10 km eines lockeren Laufs sind eine Bestzeit, aber kein Leistungsbeleg. Ist die Aktivitaet nicht auffindbar: schwaecherer Beleg. */
+      if (b.source === 'activity' && !/wettkampf|race|rennen/.test(ctx)) {
+        var act = b.extra && byId[String(b.extra.activityId)];
+        if (act && _isRace(act)) ctx = 'wettkampf';
+        else if (act && !_wasHard(act, o, min * 60)) return;
+        else if (!act) { workouts.push({ distanceKm: km, durationMin: min, date: b.measuredAt || null, type: 'tempo' }); return; }
+      }
       races.push({ distanceKm: km, durationMin: min, date: b.measuredAt || null,
         kind: /wettkampf|race|rennen/.test(ctx) ? 'race' : 'test' });
     });
@@ -149,11 +177,11 @@
       var min = a.durationSeconds > 0 ? a.durationSeconds / 60
         : (a.durationMin != null ? a.durationMin : (a.durationSec > 0 ? a.durationSec / 60 : null));
       if (!(km > 0) || !(min > 0)) return;
-      var lbl = String(a.subType || a.label || a.name || sum.name || (a.metrics && a.metrics.name) || '').toLowerCase();
-      var type = /interval/.test(lbl) ? 'interval' : /tempo|schwelle/.test(lbl) ? 'tempo'
-        : /long/.test(lbl) ? 'long' : 'easy';
-      workouts.push({ distanceKm: km, durationMin: min,
-        date: (a.startedAt ? String(a.startedAt).slice(0, 10) : (a.date || a.localDate || null)), type: type });
+      var day = a.startedAt ? String(a.startedAt).slice(0, 10) : (a.date || a.localDate || null);
+      if (_isRace(a)) { races.push({ distanceKm: km, durationMin: min, date: day, kind: 'race' }); return; }
+      /* v8-479: die Anstrengung entscheidet, nicht der Name. Derselbe lockere 10er ergab als „Long Run“ oder „Tempo“ eine Prognose
+         und als „Easy“ keine. Beleg ist nur ein Lauf, der als Ganzes hart war. */
+      if (min >= 15 && _wasHard(a, o, min * 60)) workouts.push({ distanceKm: km, durationMin: min, date: day, type: 'tempo' });
     });
 
     /* Zielzeit — der schwächste Beleg, aber besser als gar keiner. */
@@ -215,7 +243,9 @@
 
   /* ---- Alles auf einmal: das Leistungsbild des Nutzers ---- */
   function resolveAll(profile, opts) {
-    var o = opts || {};
+    var o = Object.assign({}, opts || {});
+    /* Alle Aufrufer sehen dieselben Laeufe, auch wenn sie keine mitgeben. */
+    if (!Array.isArray(o.activities)) { try { o.activities = O.activityStore && O.activityStore.listActivities ? O.activityStore.listActivities() : []; } catch (e) { o.activities = []; } }
     var PZ = O.performanceZones;
     if (!PZ) return { ok: false, reason: 'performance_zones_missing', version: VERSION, sports: {} };
     var out = { ok: true, version: VERSION, sports: {} };

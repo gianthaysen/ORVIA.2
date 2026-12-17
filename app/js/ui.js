@@ -442,7 +442,7 @@ function generateWeekPlan(){
        ============================================================ */
     var _hardRest={};(cfg&&cfg.restDayIdx||[]).forEach(function(i){_hardRest[i]=1;});
     var _dblOk={};(cfg&&cfg.doubleAllowedDayIdx||[]).forEach(function(i){_dblOk[i]=1;});
-    var _hasDblInfo=!!(cfg&&cfg.doubleAllowedDayIdx&&cfg.doubleAllowedDayIdx.length);
+    var _hasDblInfo=!!(cfg&&(cfg.doublesKnown||(cfg.doubleAllowedDayIdx&&cfg.doubleAllowedDayIdx.length)));
     var days=[];for(var d1=0;d1<7;d1++){
       if(_hardRest[d1])continue;                                   /* Ruhetag ist kein Fuellplatz */
       if(!hasAvail||cfg.availableDayIdx.indexOf(d1)>=0)days.push(d1);
@@ -505,6 +505,12 @@ function generateWeekPlan(){
      platzieren lassen — Kernreize zuerst und maximal weit auseinander, dann
      Beinkraft, dann lockere Grundlage. Der Designer entscheidet NUR das WANN.
      ============================================================ */
+  /* v8-479 · Designer und Policy bleiben unveraendert (eingefrorene Vergleichsbasis des Engine-Schattens), nur ihre Eingaben stimmen jetzt:
+     • ausdruecklich KEINE Doppeltage ist auch eine Angabe. Beide lesen eine leere Liste als „nie gefragt“; -1 ist kein Wochentag.
+     • ein Tag, an dem ohnehin nicht trainiert wird, IST der Ruhetag. Vorher blieb bei freiem Donnerstag auch der Freitag leer. */
+  var _dblIdx=(cfg&&cfg.doubleAllowedDayIdx)||[];if(cfg&&cfg.doublesKnown&&!_dblIdx.length)_dblIdx=[-1];
+  var _off={};((cfg&&cfg.restDayIdx)||[]).forEach(function(i){_off[i]=1;});if(cfg&&cfg.availableDayIdx&&cfg.availableDayIdx.length)for(var _oi=0;_oi<7;_oi++)if(cfg.availableDayIdx.indexOf(_oi)<0)_off[_oi]=1;
+  var _minRest=Object.keys(_off).length?0:1;
   try{
     var _DS=(window.ORVIA&&ORVIA.weekPlanDesigner)||null;
     if(_DS&&typeof _DS.designWeek==='function'){
@@ -514,12 +520,12 @@ function generateWeekPlan(){
           availableDayIdx:(cfg&&cfg.availableDayIdx)||null,
           restDayIdx:(cfg&&cfg.restDayIdx)||[],
           preferredRestDayIdx:(cfg&&cfg.preferredRestDayIdx)||[],
-          doubleAllowedDayIdx:(cfg&&cfg.doubleAllowedDayIdx)||[],
+          doubleAllowedDayIdx:_dblIdx,
           maxSessionsPerWeek:(cfg&&cfg.maxSessionsPerWeek)||null,
-          minRestDays:1
+          minRestDays:_minRest
         });
         if(_dr&&_dr.report&&_dr.report.ok){
-          w=_dr.days;
+          w=(typeof keepLegDay==='function')?useFreeDay(keepLegDay(_dr.days,_units),_off):_dr.days;
           try{if(typeof PROFILE!=='undefined'&&PROFILE)PROFILE._planDesign=_dr.report;}catch(_e2){}
         }
       }
@@ -532,7 +538,7 @@ function generateWeekPlan(){
         availableDayIdx:(cfg&&cfg.availableDayIdx)||null,
         restDayIdx:(cfg&&cfg.restDayIdx)||[],
         preferredRestDayIdx:(cfg&&cfg.preferredRestDayIdx)||[],
-        doubleAllowedDayIdx:(cfg&&cfg.doubleAllowedDayIdx)||[],
+        doubleAllowedDayIdx:_dblIdx,
         maxSessionsPerWeek:(cfg&&cfg.maxSessionsPerWeek)||null,
         minRestDays:1
       });
@@ -542,6 +548,7 @@ function generateWeekPlan(){
       }
     }
   }catch(_){ }
+  if(typeof fixGymKind==='function')w=fixGymKind(w);
   var nonEmpty=0;for(var i=0;i<7;i++)if(w[i].length)nonEmpty++;
   /* Entscheidungs-Log (Stufe 0a): protokolliert WARUM diese Woche so aussieht.
      Steht bewusst NACH der Berechnung und veraendert w nicht — bei Ausfall des
@@ -708,7 +715,7 @@ function applyRunVolumeToPlan(plan,off){
       var occ='po:'+k+':'+it.id;
       if(off===0&&(di<ti||(di===ti&&done[occ])))return log.d[occ]?Object.assign({},it,log.d[occ]):it;
       var p=null,v=by[it.id];
-      if(drop.indexOf(it.id)>=0)p=Object.assign({},bike&&w.phase!=='taper'&&w.phase!=='recovery'?{t:'Rad',l:'Easy Z2',d:'40 min',kind:'bike'}:{t:'Mobilität',l:'Mobility',d:'20 min',kind:'mob'},{volumeAdjusted:true,insteadOf:it.l});
+      if(drop.indexOf(it.id)>=0)p=Object.assign({},bike&&!(d||[]).some(function(x){return x&&x.t==='Rad';})&&w.phase!=='taper'&&w.phase!=='recovery'?{t:'Rad',l:'Easy Z2',d:'40 min',kind:'bike'}:{t:'Mobilität',l:'Mobility',d:'20 min',kind:'mob'},{volumeAdjusted:true,insteadOf:it.l});
       else if(v&&v.why)p=Object.assign({},_INT_UNIT[v.kind],{intensityAdjusted:v.why,insteadOf:it.l});
       /* Nach dem Lauf, aber vor seiner Zuordnung, nichts umschreiben — gemerkt bleibt, was vorher galt. */
       if(off===0&&di===ti){var _hx=_trainHistory();if(_hx&&_hx.runDays.indexOf(k)>=0){if(log.d[occ])p=log.d[occ];}else _planDayPut(log,occ,p||{});}
@@ -745,7 +752,38 @@ function _absenceAdjustedPlan(plan){
     return plan;
   }catch(_){_absenceBusy=false;return plan;}
 }
+/* v8-479: ab zwei Krafteinheiten bleibt eine beinlastig. Der Designer machte bei drei Laeufen aus JEDER „Oberkörper“. Erlaubt ist auch
+   der Tag nach einem Kernreiz — nie der Tag selbst und nie der Tag davor; am liebsten ein Tag ohne Lauf. */
+function keepLegDay(days,units){
+  var D=window.ORVIA&&ORVIA.weekPlanDesigner;if(!D||!D.isLegHeavy||!(units||[]).some(D.isLegHeavy))return days;
+  var gym=0,leg=0;days.forEach(function(d){d.forEach(function(it){if(it.t==='Gym'){gym++;if(D.isLegHeavy(it))leg++;}});});if(gym<2||leg)return days;
+  var hard=days.map(function(d){return d.some(D.isHard);}),best=-1,bs=-99;
+  for(var i=0;i<7;i++){if(hard[i]||hard[(i+1)%7]||!days[i].some(function(it){return it.t==='Gym';}))continue;var sc=(days[i].some(D.isRun)?-2:0)+(hard[(i+6)%7]?-1:0);if(sc>bs){bs=sc;best=i;}}
+  if(best>=0)return days.map(function(d,i){return i===best?d.map(function(it){return it.t==='Gym'?Object.assign({},it,{l:'Ganzkörper',kind:'gym_leg'}):it;}):d;});
+  /* Kein Krafttag liegt passend: eine Krafteinheit auf einen passenden Tag ohne Kraft tauschen (gegen Rad oder Schwimmen). */
+  for(var a=0;a<7;a++){if(hard[a]||hard[(a+1)%7])continue;var x=-1;days[a].forEach(function(it,j){if(it.t==='Rad'||it.t==='Schwimmen')x=j;});if(x<0)continue;
+    for(var b=0;b<7;b++){var y=-1;days[b].forEach(function(it,j){if(it.t==='Gym')y=j;});if(y<0||b===a||days[b].some(function(it){return it.t===days[a][x].t;}))continue;
+      var o=days.map(function(d){return d.slice();});o[b][y]=days[a][x];o[a][x]=Object.assign({},days[b][y],{l:'Ganzkörper',kind:'gym_leg'});return o;}}
+  return days;
+}
+/* v8-479: ist der Ruhetag schon durch einen freien Tag gesichert, bleibt kein weiterer Tag leer, solange woanders zwei Einheiten liegen.
+   Verschoben wird nur Lockeres, am liebsten weg vom Laufen. */
+function useFreeDay(days,off){
+  var D=window.ORVIA&&ORVIA.weekPlanDesigner;if(!D||!Object.keys(off||{}).length)return days;var w=days.map(function(d){return d.slice();});
+  for(var f=0;f<7;f++){if(w[f].length||off[f])continue;var b=null;
+    for(var i=0;i<7;i++){if(w[i].length<2)continue;w[i].forEach(function(it,j){if(it.t==='Laufen'||D.isHard(it)||(D.isLegHeavy(it)&&w[(f+1)%7].some(D.isHard)))return;
+      var s=(w[i].some(D.isRun)?4:0)+(it.t==='Gym'?1:0)-(D.isLegHeavy(it)?3:0);if(!b||s>b.s)b={s:s,i:i,j:j};});}
+    if(b)w[f]=w[b.i].splice(b.j,1);}
+  return w;
+}
+/* v8-479: das sichtbare Label gewinnt gegen eine veraltete Art. Schon gespeicherte Plaene tragen „Oberkörper“ mit gym_leg. */
+function fixGymKind(plan){
+  if(!Array.isArray(plan))return plan;var hit=false,bad=function(it){return it&&it.t==='Gym'&&it.kind==='gym_leg'&&/ober|push|pull|core|brust|rücken|arme/i.test(String(it.l||''))&&!/bein|ganzk|unterk|squat|kniebeuge|leg/i.test(String(it.l||''));};
+  plan.forEach(function(d){(d||[]).forEach(function(it){if(bad(it))hit=true;});});
+  return hit?plan.map(function(d){return Array.isArray(d)?d.map(function(it){return bad(it)?Object.assign({},it,{kind:'gym'}):it;}):d;}):plan;
+}
 function alignPlanToAvailability(plan,cfg){
+  if(typeof fixGymKind==='function')plan=fixGymKind(plan);
   if(!Array.isArray(plan)||plan.length!==7)return plan;
   if(!cfg||!Array.isArray(cfg.availableDayIdx)||!cfg.availableDayIdx.length)return plan;
   var avail={};cfg.availableDayIdx.forEach(function(i){avail[i]=1;});
@@ -9251,7 +9289,7 @@ function renderGMPlan(){
     }
     cards+=_extraOf(k);
   }
-  h+=gmWeekSumHTML(_wOff,week);
+  h+=gmWeekSumHTML(_wOff,week);if(_wOff===0&&typeof gmWeekFitHTML==='function')h+=gmWeekFitHTML();
   h+=_wOff>5&&!week.some(function(d){return (d||[]).some(function(x){return x&&x.race;});})?'<details class="hz-more"><summary>'+_uiT('ui.hz_beispiel')+'</summary><div class="plan-list">'+cards+'</div></details>':'<div class="plan-list">'+cards+'</div>';
   /* S3a (v14): Kernreiz-Notiz — nur mit echter Einstufung und nur mit echten Tagen. */
   if(_keyDays.length){
@@ -9470,6 +9508,12 @@ function gmWeekSums(n,week){
   var r={run:0,race:0,bike:0,swim:0,gym:0},w=runWeek(n);
   (week||[]).forEach(function(d){(d||[]).forEach(function(it){if(!it)return;if(it.race){r.race+=it.km||0;return;}if(it.t==='Gym'){r.gym++;return;}var x=unitOutline(it,n),o=x.o;if(it.t==='Laufen')r.run+=x.km||0;else if(it.t==='Rad'&&o)r.bike+=o.total;else if(it.t==='Schwimmen'&&o)r.swim+=o.total;});});
   r.run=Math.round(r.run*10)/10;r.w=w;return r;
+}
+/* v8-479: passt die gewuenschte Anzahl nicht, weil Doppeltage aus sind, sagt der Plan das. */
+function gmWeekFitHTML(){
+  try{var c=ORVIA.profileModel.effectiveTrainingConfig(PROFILE);if(!c.doublesKnown||!(c.availableDayIdx||[]).length)return '';
+    var on={running:1,cycling:1,swimming:1,gym:1},want=(PROFILE.sports||[]).reduce(function(s,x){return s+(x&&on[x.sportId]&&x.activeInApp!==false&&x.sessionsPerWeek>0?+x.sessionsPerWeek:0);},0),cap=Math.max(0,c.availableDayIdx.length-(c.availableDayIdx.length>6?1:0))+c.doubleAllowedDayIdx.length;
+    return want>cap?'<div class="mini-note" style="margin:0 18px 12px">'+icon('info','xs')+'<div>'+gmEsc(_uiT('ui.woche_passt_nicht',{n:want-cap,m:want}))+'</div></div>':'';}catch(_){return '';}
 }
 function gmWeekSumHTML(n,week){
   if(n<0)return '';try{

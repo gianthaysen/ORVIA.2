@@ -24,7 +24,7 @@
    ============================================================ */
 (function (root) {
   root.ORVIA = root.ORVIA || {};
-  var O = root.ORVIA, VERSION = 'intensity-gate@4';
+  var O = root.ORVIA, VERSION = 'intensity-gate@5';
   var LOWER = { knee: 1, hip: 1, shin: 1, ankle: 1, foot: 1, thigh: 1, lower_leg: 1 };   /* v8-472: Oberschenkel (ITBS) und Unterschenkel fehlten */
   var KM_NONE = 10, KM_ONE = 20, EASY_MIN = 0.8, CLEAR_DAYS = 7, CLEAR_CHECKS = 2;
   var HARD = { interval: 1, tempo: 1 };
@@ -226,7 +226,7 @@
     for (var n = 0; n <= ti + 84; n++) {
       var d = iso(t - n), e = (db[d] && typeof db[d] === 'object') ? db[d] : null, ses = (e && e.sessions) || null, km = 0, us = [];
       if (acts[d] || ses) { try { us = i.unitsOf(acts[d] || [], ses || {}).units || []; } catch (x) { us = []; } }
-      var race = !!(ses && ses.Laufen && ses.Laufen.sub === 'Wettkampf');
+      var race = !!(ses && ses.Laufen && ses.Laufen.sub === 'Wettkampf') || (acts[d] || []).some(function (a) { return a && a.sportId === 'running' && a.metrics && a.metrics.runType === 'race'; });   /* v8-479: auch von Hand eingetragen, auch auf dem zweiten Geraet */
       us.forEach(function (u) {
         if (u.sportId === 'running') {
           if (!(u.distKm > 0) && !(u.minutes > 0)) return;

@@ -112,7 +112,9 @@ sec('4 · Nur belastbare Quellen werden hochgestuft');
 {
   const mitTempo = { sports: [{ sportId: 'running', fields: {} }] };
   const r = PR.resolveAll(mitTempo, { today: T, activities: [
-    { sportId: 'running', distanceKm: 8, durationMin: 36, date: '2026-08-01', subType: 'Tempo' } ] }).sports.running;
+    { sportId: 'running', distanceKm: 8, durationMin: 36, date: '2026-08-01', subType: 'Tempo', avgHr: 176 } ], hrMax: 194 }).sports.running;
+  const leicht = t => PR.resolveAll(mitTempo, { today: T, hrMax: 194, activities: [{ sportId: 'running', distanceKm: 10, durationMin: 70, avgHr: 130, date: '2026-08-01', subType: t }] }).sports.running.ok;
+  ok('v8-479: derselbe lockere Lauf ergibt unter keinem Namen einen Beleg', !leicht('Easy Z2') && !leicht('Long Run') && !leicht('Tempo') && !leicht('Intervalle'));
   ok('ein Tempolauf zählt als abgeleitete Referenz', r.ok === true && r.confidence === 'moderate', r.confidence);
 }
 

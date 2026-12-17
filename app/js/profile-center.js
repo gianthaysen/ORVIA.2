@@ -239,7 +239,7 @@
      auf „Leistungsreferenz fehlt" (80 % statt 100 %). Ohne Plan-Render selbst aufloesen.
      S6a: EINE Stelle fuer Profilstaerke-Karte und -Seite (ui.js ruft den Resolver nur im Plan-Render). */
   function resolvePerformance(p) {
-    var perf = null; try { perf = (O._lastPlanPerf !== undefined) ? O._lastPlanPerf : null; } catch (e) {}
+    var perf = null; try { perf = O.currentPerf ? O.currentPerf() : (O._lastPlanPerf !== undefined) ? O._lastPlanPerf : null; } catch (e) {}
     if (perf == null) { try { if (O.performanceResolver && O.performanceResolver.resolveAll) perf = O.performanceResolver.resolveAll(p, { today: (typeof root.todayStr === 'function') ? root.todayStr() : null }); } catch (e) { perf = null; } }
     return perf;
   }

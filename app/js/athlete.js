@@ -49,9 +49,9 @@
   function tick() {
     try {
       var S = perfStore(), gk = ''; try { gk = _runGoals().map(function (g) { return g.raceDate; }).join() + (O.sourceContract.hfMax(P()) || {}).value; } catch (_) { } if (!S || !M() || !O.performanceResolver || !O.user || !O.user.id) return false;
-      var key = [O.user.id, _storeRev(), todayStr(), gk, JSON.stringify(S.personalBests || 0).length, JSON.stringify(S.tests || 0).length, Object.keys(S.epochs || {}).length, (gmMetric('lactate_threshold_pace') || {}).metricDate].join('|'); if (key === _tickKey) return false;
+      var key = [O.user.id, _storeRev(), todayStr(), gk, perfKey(), (gmMetric('lactate_threshold_pace') || {}).metricDate].join('|'); if (key === _tickKey) return false;
       var T = todayStr(), ch = noteWatch(S, 'lactate_threshold_pace'); ch = noteWatch(S, 'lactate_threshold_hr') || ch; ch = noteRaces(S, T) || ch;
-      var hx = null; try { hx = O.sourceContract.hfMax(P()).value; } catch (_) { } var h0 = M().at(S.epochs, 'hfmax', T); if (hx > 120 && (!h0 || h0.value !== hx)) { put(S, { sport: 'hfmax', value: hx, from: T, made: T, why: 'profile' }); ch = true; }
+      var hx = null; try { hx = hfNow(); } catch (_) { } var h0 = M().at(S.epochs, 'hfmax', T); if (hx && (!h0 || h0.value !== hx.value)) { put(S, { sport: 'hfmax', value: hx.value, from: h0 ? T : hx.from, made: T, why: 'profile', open: !h0 && hx.open, before: h0 ? null : hx.before }); ch = true; }
       /* ohne Verlauf, also die reine Messung */
       var raw = O.performanceResolver.resolveAll(Object.assign({}, P(), { performance: Object.assign({}, S, { epochs: null }) }), { today: T, activities: O.activityStore.listActivities() }).sports;
       var ref = { running: raw.running.ok && raw.running.reference.source !== 'self_report' ? { value: raw.running.thresholdPaceSecPerKm, date: raw.running.reference.date, strong: raw.running.confidence === 'strong' } : null,
@@ -78,7 +78,12 @@
   /* Schwellenpuls, der an diesem Tag galt; null = kein Verlauf. Aelter als 180 Tage: lieber HFmax (dieselbe Regel wie bisher). */
   O.lthrAt = function (date) { try { var S = (P() || {}).performance, d = date || todayStr(); if (S && S.epochs && M().sorted(S.epochs, 'lthr').length) { var e = M().at(S.epochs, 'lthr', d); return e && diff(e.from, d) <= 180 ? e.value : null; }
     return O.lthrBpm && (!O.lthrFrom || d >= O.lthrFrom) ? O.lthrBpm : null; } catch (_) { return null; } };   /* vor der ersten Messung: unbekannt, dann gilt HFmax */
-  O.hfMaxAt = function (date) { try { var S = (P() || {}).performance, l = S && S.epochs ? M().sorted(S.epochs, 'hfmax') : []; if (!l.length || !date) return null; return (M().at(S.epochs, 'hfmax', date) || l[0]).value; } catch (_) { return null; } };
+  /* v8-479: HFmax gilt ab dem Tag, an dem sie eingetragen oder gemessen wurde. Davor die Schaetzung aus dem Alter, sonst unbekannt (null).
+     undefined = kein Profil, dann entscheidet der Aufrufer. */
+  function hfNow() { var r = O.sourceContract.hfMax(P()); if (!r || !(r.value > 120)) return null; var est = r.source === 'derived_estimate', a = P().age, u = String(r.updatedAt || '').slice(0, 10), T = todayStr();
+    return { value: r.value, open: est, from: est ? T : (/^\d{4}-\d\d-\d\d$/.test(u) && u <= T ? u : T), before: est ? null : (a > 0 ? Math.round(208 - 0.7 * a) : null) }; }
+  O.hfMaxAt = function (date) { try { if (!P() || !date) return undefined; var S = P().performance || {}, l = S.epochs ? M().sorted(S.epochs, 'hfmax') : [], f = l[0] || hfNow(); if (!f) return undefined;
+    var e = l.length ? M().at(S.epochs, 'hfmax', date) : (date >= f.from ? f : null); return e ? e.value : f.open ? f.value : (f.before || null); } catch (_) { return undefined; } };
   /* Rennen merken (14 Tage vorher bis 21 Tage danach). Verschobene kuenftige Termine verschwinden, vergangene bleiben. */
   function noteRaces(S, T) {
     var L = S.raceLog = S.raceLog || {}, c = false, g = _runGoals(), on = {}; g.forEach(function (x) { on[x.raceDate] = 1; var a = diff(T, x.raceDate); if (a <= 14 && a >= -21 && !L[x.raceDate]) { L[x.raceDate] = { date: x.raceDate, km: x.distanceKm }; c = true; } });
@@ -122,11 +127,18 @@
     while (ks.length > 51) delete S.forecastLog[ks.shift()]; return true;
   }
 
+  /* Inhalt, nicht Laenge: 54:30 → 50:00 ist gleich lang und muss trotzdem sofort wirken (v8-479). */
+  function perfKey() { var p = P() || {}, S = p.performance || {}; return JSON.stringify([S.personalBests || 0, S.tests || 0, S.epochs || 0, (p.sports || []).map(function (s) { return [s.sportId, s.level, s.fields || 0, s.ftp, s.thresholdHr, s.pace100]; })]); }
+  /* Aktuelles Leistungsbild, ueberall dasselbe: nicht das vom letzten Zeichnen des Plans. */
+  var _cp = null, _cpBusy = false;
+  O.currentPerf = function () {
+    try { if (!_cpBusy) { _cpBusy = true; try { tick(); } finally { _cpBusy = false; } }
+      var key = [_storeRev(), todayStr(), perfKey()].join('|'); if (_cp && _cp.key === key) return _cp.v; _cp = { key: key, v: O.performanceResolver.resolveAll(P(), { today: todayStr(), activities: O.activityStore.listActivities() }) }; return _cp.v; } catch (_) { return null; }
+  };
   /* Trainingszonen aus der gemessenen Leistung (Form wie Calc.paceZones). null = keine Messung, dann keine Pace. */
   var _pz = null;
   O.currentPaceZones = function () {
-    try { var key = [_storeRev(), todayStr(), JSON.stringify((P() || {}).performance || 0).length].join('|'); if (_pz && _pz.key === key) return _pz.v;
-      var r = O.performanceResolver.resolveAll(P(), { today: todayStr(), activities: O.activityStore.listActivities() }).sports.running; _pz = { key: key, v: r && r.ok && r.halfMarathonEquivalentMin > 0 ? Calc.paceZones(21.0975, r.halfMarathonEquivalentMin) : null }; return _pz.v; } catch (_) { return null; }
+    try { var all = O.currentPerf(), r = all && all.sports.running; if (!r) return null; if (_pz && _pz.r === r) return _pz.v; _pz = { r: r, v: r && r.ok && r.halfMarathonEquivalentMin > 0 ? Calc.paceZones(21.0975, r.halfMarathonEquivalentMin) : null }; return _pz.v; } catch (_) { return null; }
   };
 
   var t = function (k, v) { return gmEsc(_uiT('ui.' + k, v)); }, hm = function (min) { return gmGoalForecastMin(min); }, pc = function (s) { s = Math.round(s); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }, dm = function (d) { return d.slice(8) + '.' + d.slice(5, 7) + '.'; };
@@ -157,7 +169,7 @@
   }
   /* Vorlaeufiger Bereich der Schwellenpace in Planwoche n — nur Text, keine Vorgabe. */
   function weekPace(n) {
-    try { var g = goalOf(), rp = O._lastPlanPerf && O._lastPlanPerf.sports && O._lastPlanPerf.sports.running, x = isRunDistanceGoal(g) ? outlook(g, rp) : null, w = x && x.proj[n]; return w ? { a: pc(w.lo), b: pc(w.hi) } : null; } catch (_) { return null; }
+    try { var g = goalOf(), cp = O.currentPerf(), rp = cp && cp.sports.running, x = isRunDistanceGoal(g) ? outlook(g, rp) : null, w = x && x.proj[n]; return w ? { a: pc(w.lo), b: pc(w.hi) } : null; } catch (_) { return null; }
   }
   /* Leistungsbild, das an einem Tag galt — fuer bereits Absolviertes. */
   function perfAt(date) { try { return O.performanceResolver.resolveAll(P(), { today: todayStr(), at: date, activities: O.activityStore.listActivities() }).sports; } catch (_) { return null; } }
