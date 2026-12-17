@@ -396,6 +396,7 @@
     var au = O.activityUI; if (!au || !au.openActivityDetail) return;
     var id = canonicalId || null;
     if (!id) { try { var AS = O.activityStore; var act = AS && AS.getActivityBySource && AS.getActivityBySource('orvia_workout', sessionId); id = act && (act.clientRecordId || act.id); } catch (e) {} }
+    if (typeof gmOpenActivityPage === 'function' && document.getElementById('gmActPage') && typeof _resolveActivityAny === 'function' && _resolveActivityAny(id || sessionId)) { gmOpenActivityPage(id || sessionId); return; }   /* v8-476: eine Aktivitaetsseite */
     return au.openActivityDetail(id || sessionId, 'training');
   };
   // Aktive Session (auch wenn nur serverseitig bekannt) hydrieren und Overlay öffnen.

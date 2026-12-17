@@ -19,6 +19,7 @@
                Die Summe der Einheiten IST das Wochenziel: passen mehr Kilometer nicht in die
                geplanten Einheiten, sinkt das Ziel, nicht die Vorsicht.
      Mindestmass 3 km je Lauf (v8-468). Seit v8-471 sinkt dafuer die Zahl der Laeufe, nie steigt der Umfang.
+     Vor Rennen ab 15 km (v8-476) bekommt der lange Lauf ab 7 km je Woche die Haelfte, die uebrigen ab 2 km.
      Unter 10 km (v8-475, Gian): lieber kurz und oefter — ab 2 km je Lauf, hoechstens drei Laeufe, gleichmaessig
                verteilt und mit moeglichst viel Abstand. 4,5 km sind 2,5 + 2 statt einmal 4,5.
 
@@ -30,7 +31,7 @@
 (function (root) {
   root.ORVIA = root.ORVIA || {};
   var O = root.ORVIA;
-  var VERSION = 'run-week-model@7';
+  var VERSION = 'run-week-model@8';
   var LEVELS = ['beginner', 'intermediate', 'advanced', 'competitive'];
   var PEAK = {
     5:       { beginner: 25, intermediate: 35, advanced: 45, competitive: 60 },
@@ -77,6 +78,9 @@
         var s = STEP[level], carry = 0, low = Infinity;
         for (var j = 1; j <= Math.min(ch.length, 8); j++) { low = Math.min(low, ch[j - 1]); if (low < ch[j - 1] * 0.97 || !(ch[j - 1] > 0)) break; carry = Math.max(carry, ch[j - 1] * Math.pow(1 + s, j)); }
         small = { grow: Math.max(last * (1 + s), Math.min(carry, last + 0.5)), last: last };
+        /* v8-476 (Gian, 17.12.): bei kleinem Umfang absolute Schritte — aber nur nach guter Reaktion (i.grow === 'normal').
+           Prozente allein fuehren von 4 km in 13 Wochen auf 10,5 km. Die Einzeldistanz bleibt getrennt begrenzt. */
+        if (i.grow === 'normal') small.grow = Math.max(small.grow, last + (last < 10 ? 1 : 1.5));
       } else small = { grow: Math.min(6, Math.max.apply(null, ch.slice(0, 8))), last: 0 };   /* nach Pause: nie mehr als davor, hoechstens 6 km */
     }
     var out = { version: VERSION, km: null, base: Math.round(base * 10) / 10, basis: basis, peakKm: cls ? PEAK[cls][level] : null, level: level, phase: 'hold' };
@@ -85,7 +89,7 @@
     var w = w0 - ahead;
     if (w < 1) { out.km = 0; out.phase = 'past'; return out; }
     /* v8-471: Entlastung erst ab 20 km Basis — eine 9-km-Woche auf 6 zu kuerzen entlastet nichts, es bremst nur den Aufbau. */
-    var isDeload = function (wk) { return !small && base >= DELOAD_FROM && wk > 4 && wk % 4 === 1; };
+    var isDeload = function (wk) { return small ? (i.grow === 'normal' && small.last >= 12 && wk > 4 && wk % 4 === 1) : base >= DELOAD_FROM && wk > 4 && wk % 4 === 1; };
     /* Schritte zaehlen nur Aufbauwochen: nach einer Entlastung geht es EINEN Schritt weiter, nicht zwei. */
     var steps = function (n) { var c = 0; for (var k = 0; k <= n; k++) if (w0 - k > 3 && !isDeload(w0 - k)) c++; return c; };
     var N = steps(Math.max(0, w0 - 4));
@@ -94,7 +98,7 @@
     if (w <= 3) {
       v = (small ? small.last || small.grow : N > 0 ? ramp(N) : max) * ((cls && cls > 12) ? TAPER.long : TAPER.short)[w]; out.phase = 'taper';
     } else if (isDeload(w)) {
-      v = Math.max(base, ramp(steps(ahead))) * DELOAD; out.phase = 'deload';
+      v = small ? small.last * 0.8 : Math.max(base, ramp(steps(ahead))) * DELOAD; out.phase = 'deload';
     } else {
       v = ramp(steps(ahead)); out.phase = cls ? 'build' : 'hold';
       if (small) v = cls ? Math.min(small.grow, Math.max(peak, small.last)) : (small.last || small.grow);
@@ -111,10 +115,10 @@
     if (!(W > 0) || !runs.length) return out;
     var longs = runs.filter(function (r) { return r.kind === 'long'; }), long = longs[0] || null;
     var rest = runs.filter(function (r) { return r !== long; });
-    var minRun = Math.min(MIN_RUN, Math.floor(W / runs.length * 2) / 2);   /* kleine Wochen: lieber kurze Laeufe als mehr als das Ziel */
+    var minRun = Math.min(_num(input.minRun) || MIN_RUN, Math.floor(W / runs.length * 2) / 2);   /* kleine Wochen: lieber kurze Laeufe als mehr als das Ziel */
     var cap = _num(input.longKm) > 0 ? input.longKm : W, L = 0;
     if (long) {
-      L = rest.length ? Math.min(cap, W * (runs.length >= 4 ? 0.45 : 0.5), W - minRun * rest.length) : Math.min(cap, W);
+      L = rest.length ? Math.min(cap, W * (runs.length >= 4 && W >= DELOAD_FROM ? 0.45 : 0.5), W - minRun * rest.length) : Math.min(cap, W);
       L = Math.max(_half(L), minRun);
     }
     var sumW = rest.reduce(function (a, r) { return a + (WEIGHT[r.kind] || 1); }, 0), used = L;
@@ -161,13 +165,13 @@
   }
   function distribute(input) {
     var i = input || {}, T = _floorHalf(Math.max(0, _num(i.maxKm) || 0)), all = (i.runs || []).filter(Boolean), runs = order(all.filter(function (r) { return r.kind !== 'race'; }));
-    var soft = !runs.some(function (r) { return r.approved; }), small = soft && T < SHORT_WEEK;
+    var soft = !runs.some(function (r) { return r.approved; }), small = soft && T < SHORT_WEEK, lf = !!i.longFirst && T >= 7 && T < DELOAD_FROM;   /* v8-476: vor langen Rennen waechst zuerst der lange Lauf, die uebrigen bleiben kurz */
     if (soft && T < DELOAD_FROM && runs.every(function (r) { return _num(r.di) != null; })) runs = spread(runs);
-    var k = Math.min(runs.length, Math.floor(T / (_num(i.minRun) || (small ? SHORT_RUN : MIN_RUN))), small ? SHORT_N : 9);   /* minRun 2: Rest einer laufenden Woche — kuerzer statt gestrichen */ if (!k && T >= 2 && runs.length) k = 1;
+    var k = Math.min(runs.length, Math.floor(T / (_num(i.minRun) || (small || lf ? SHORT_RUN : MIN_RUN))), small ? SHORT_N : 9);   /* minRun 2: Rest einer laufenden Woche — kuerzer statt gestrichen */ if (!k && T >= 2 && runs.length) k = 1;
     if (_num(i.maxRuns) != null) k = Math.min(k, Math.max(0, i.maxRuns));
     var keep = runs.slice(0, k), out = { weekKm: 0, longKm: null, byId: {}, drop: runs.slice(k).map(function (r) { return r.id; }) };
     if (!k) return out;
-    var lc = _num(i.longCapKm) > 0 ? i.longCapKm : T, a = allocate({ weekKm: T, longKm: lc, runs: keep }), ids = keep.map(function (r) { return r.id; });
+    var lc = _num(i.longCapKm) > 0 ? i.longCapKm : T, a = allocate({ weekKm: T, longKm: lc, runs: keep, minRun: lf ? SHORT_RUN : null }), ids = keep.map(function (r) { return r.id; });
     keep.forEach(function (r) { out.byId[r.id] = Math.min(a.byId[r.id] || 0, _floorHalf(Math.max(2, lc))); });
     var sum = function () { return ids.reduce(function (x, id) { return x + out.byId[id]; }, 0); };
     /* Rundung auf halbe Kilometer darf die Grenze nicht reissen. */

@@ -5925,3 +5925,7 @@ html[data-swipe-dir="prev"] [id^="tab-"]:not(.hide){animation:tabInPrev .34s cub
 .fcs-band{position:absolute;top:0;bottom:0;border-radius:5px;background:rgba(67,214,147,.45)}.fcs-h,.fcs-z{position:absolute;top:-4px;width:18px;height:18px;margin-left:-9px;border-radius:50%;border:3px solid var(--bg,#0a0f17);box-sizing:border-box}.fcs-h{background:var(--ready)}.fcs-z{background:var(--accent)}
 .fcs-t,.fcs-n{position:absolute;transform:translateX(-50%);font-size:12px;font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}.fcs-t{top:0;color:var(--accent)}.fcs-n{bottom:0;color:var(--ready)}.fcs-r{font-size:12px;color:var(--muted);margin:4px 4px 10px}
 .fc-more{margin-top:10px;font-size:12.5px;line-height:1.5;color:var(--muted)}.fc-more summary{cursor:pointer;min-height:32px;display:flex;align-items:center;font-weight:700}
+
+/* v8-476 · Wochensumme, Grobplanung, Aufbau-Vergleich */
+.ws-card{margin-bottom:12px}.ws-card .week-progress{margin:0}.hz-more>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;margin:0 18px;font-weight:700;font-size:14px;color:var(--accent)}
+.gap-t{display:grid;gap:8px;margin-top:10px;font-size:14px}.gap-t>div{display:grid;grid-template-columns:1fr 84px 84px;gap:8px;align-items:baseline}.gap-t b{text-align:right;font-variant-numeric:tabular-nums}.gap-h{font-size:12px;color:var(--muted)}.gap-h span{text-align:right}

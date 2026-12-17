@@ -252,13 +252,17 @@ class FakeGarminApi:
         return self._get("race_predictions.json", "get_race_predictions")
 
     def get_endurance_score(self, start, end=None):
-        return self._get("endurance.json", "get_endurance_score")
+        # v8-476: wie garminconnect 0.3.6 — mit Enddatum eine Zeitraum-Statistik ohne overallScore oben
+        raw = self._get("endurance.json", "get_endurance_score")
+        return raw if end is None else {"startDate": start, "endDate": end, "avg": raw.get("overallScore"), "groupMap": {}}
 
     def get_hill_score(self, start, end=None):
-        return self._get("hill.json", "get_hill_score")
+        raw = self._get("hill.json", "get_hill_score")
+        return raw if end is None else {"startDate": start, "endDate": end, "hillScoreDTOList": [raw]}
 
     def get_running_tolerance(self, start, end, aggregation="weekly"):
-        return self._get("running_tolerance.json", "get_running_tolerance")
+        raw = self._get("running_tolerance.json", "get_running_tolerance")
+        return [{"calendarDate": x["calendarDate"], "acuteTolerance": x["runningTolerance"]} for x in raw] if aggregation == "daily" else [{"startOfWeek": start}]
 
     def get_lactate_threshold(self, **kwargs):
         return self._get("lactate.json", "get_lactate_threshold")

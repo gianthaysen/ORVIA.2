@@ -393,11 +393,14 @@ class GarminUnofficialProvider:
         elif category == "race_predictions":
             raw = self._call(api.get_race_predictions)
         elif category == "endurance":
-            raw = self._call(api.get_endurance_score, metric_date, metric_date)
+            # v8-476: OHNE Enddatum. Mit Enddatum liefert Garmin eine Zeitraum-Statistik
+            # ohne overallScore auf oberster Ebene — der Wert kam deshalb nie an.
+            raw = self._call(api.get_endurance_score, metric_date)
         elif category == "hill":
-            raw = self._call(api.get_hill_score, metric_date, metric_date)
+            raw = self._call(api.get_hill_score, metric_date)
         elif category == "running_tolerance":
-            raw = self._call(api.get_running_tolerance, metric_date, metric_date)
+            # v8-476: "daily" — nur diese Antwort traegt acuteTolerance.
+            raw = self._call(api.get_running_tolerance, metric_date, metric_date, "daily")
         elif category == "lactate":
             raw = self._call(lambda: api.get_lactate_threshold(latest=True))
         elif category == "ftp":

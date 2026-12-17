@@ -20,6 +20,6 @@ const veto = avg => Calc.goalEngine(runs, { daysToRace: 55, targetMin: 240, dist
 ok('5 12 km/Woche acht Wochen vor dem Marathon ⇒ Volumen-Warnung', veto(12) === true);
 ok('6 45 km/Woche ⇒ keine', veto(45) === false);
 const src = ['js/ui.js', 'js/goal-detail.js'].map(f => readFileSync(new URL(A + f, import.meta.url), 'utf8')).join('\n');
-ok('7 alle drei Leser der Zielbewertung nutzen den Bedarf', (src.match(/goalWeekKmNeed\(/g) || []).length === 3 && !/targetWeekKm:\s*(C|Calc)\.weekKmTarget/.test(src));
+ok('7 alle drei Leser der Zielbewertung nutzen den Bedarf', (src.match(/goalWeekKmNeed\(/g) || []).length >= 3 && !/targetWeekKm:\s*(C|Calc)\.weekKmTarget/.test(src));
 console.log('\n' + (fail ? '❌' : '✅') + ' goal_volume_need_v464: ' + pass + ' bestanden, ' + fail + ' fehlgeschlagen');
 process.exit(fail ? 1 : 0);

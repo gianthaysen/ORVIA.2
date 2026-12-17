@@ -448,7 +448,13 @@ def _norm_running_tolerance(e: _Emitter, raw: Any) -> None:
     if not isinstance(raw, list) or not raw:
         return
     last = raw[-1]
-    v = _num(_get(last, "runningTolerance"))
+    # v8-476: Feldname acuteTolerance laut veroeffentlichten Mitschnitten der Tagesantwort;
+    # am eigenen Konto noch nicht bestaetigt. Meterwerte werden in km umgerechnet.
+    v = _num(_get(last, "acuteTolerance"))
+    if v is not None and v > 1000:
+        v = v / 1000.0
+    if v is None:
+        v = _num(_get(last, "runningTolerance"))
     if v is None:
         v = _num(_get(last, "tolerance"))
     e.num("running_tolerance", v)
@@ -465,6 +471,10 @@ def _norm_lactate(e: _Emitter, raw: Any) -> None:
     speed = _num(_get(raw, "speed"))
     if speed is None:
         speed = _num(_get(raw, "lactateThresholdSpeed"))
+    # v8-476: unter 1 m/s ist keine Laufgeschwindigkeit — Garmin liefert das Feld je nach
+    # Endpunkt in 10 m/s. Ohne Umrechnung faellt der Wert durch die Plausibilitaet.
+    if speed is not None and 0 < speed < 1:
+        speed = speed * 10.0
     if speed is not None and speed > 0:
         e.num("lactate_threshold_pace", 1000.0 / speed)
 
