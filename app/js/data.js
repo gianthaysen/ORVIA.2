@@ -332,18 +332,25 @@ async function exportCloudData(){
   for(var i=0;i<ALL.length;i++){
     var t=ALL[i];
     try{
-      var rows=[],from=0;
+      /* v8-481: ohne feste Reihenfolge kann das Blaettern ab 1000 Zeilen Zeilen doppelt liefern oder auslassen. Deshalb nach id
+         sortieren (Tabellen ohne id: wie bisher) und am Ende gegen die Zeilenzahl des Servers pruefen. */
+      var rows=[],from=0,byId=true,total=null;
       for(;;){
-        var q=sb.from(t).select('*');
+        var q=sb.from(t).select('*',from===0?{count:'exact'}:undefined);
         if(!NO_USER_COL[t])q=q.eq('user_id',uid);
         if(FILTERED[t])q=FILTERED[t](q);
+        if(byId&&q.order)q=q.order('id');
         var r=await q.range(from,from+PAGE-1);
+        if(r.error&&byId&&from===0){byId=false;continue;}
+        if(from===0&&r.count!=null)total=r.count;
         if(r.error)throw new Error(r.error.message||'query_error');
         rows=rows.concat(r.data||[]);
         if(!r.data||r.data.length<PAGE)break;
         from+=PAGE;
         if(from>200000)throw new Error('paging_abort_200k');   // Schutz vor Endlosschleife
       }
+      var uniq={};rows.forEach(function(x){uniq[x&&x.id!=null?'i'+x.id:JSON.stringify(x)]=1;});
+      if(total!=null&&Object.keys(uniq).length<total)out._manifest.errors.push({table:t,error:'unvollstaendig: '+Object.keys(uniq).length+' von '+total});
       out.tables[t]=rows;
     }catch(e){
       out.tables[t]=null;

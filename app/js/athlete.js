@@ -131,8 +131,8 @@
   function perfKey() { var p = P() || {}, S = p.performance || {}; return JSON.stringify([S.personalBests || 0, S.tests || 0, S.epochs || 0, S.confirmedRefs || 0, (p.sports || []).map(function (s) { return [s.sportId, s.level, s.fields || 0, s.ftp, s.thresholdHr, s.pace100]; })]); }
   /* Aktuelles Leistungsbild, ueberall dasselbe: nicht das vom letzten Zeichnen des Plans. */
   var _cp = null, _cpBusy = false;
-  O.currentPerf = function () {
-    try { if (!_cpBusy) { _cpBusy = true; try { tick(); } finally { _cpBusy = false; } }
+  O.currentPerf = function (passive) {   /* passive (v8-481): nur lesen, Leistungsverlauf nicht fortschreiben */
+    try { if (!passive && !_cpBusy) { _cpBusy = true; try { tick(); } finally { _cpBusy = false; } }
       var key = [_storeRev(), todayStr(), perfKey()].join('|'); if (_cp && _cp.key === key) return _cp.v; _cp = { key: key, v: O.performanceResolver.resolveAll(P(), { today: todayStr(), activities: O.activityStore.listActivities() }) }; return _cp.v; } catch (_) { return null; }
   };
   /* Trainingszonen aus der gemessenen Leistung (Form wie Calc.paceZones). null = keine Messung, dann keine Pace. */

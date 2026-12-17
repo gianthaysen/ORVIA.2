@@ -626,14 +626,15 @@ function _buildNo(){try{return document.querySelector('meta[name="orvia-build"]'
 function _journalPlan(raw,out,w,ti){
   try{
     var g=w.intensity||{},H=_trainHistory()||{},us=[];
-    out.forEach(function(d,di){if(di<ti)return;(d||[]).forEach(function(it,j){var o=((raw[di]||[])[j])||it;if(o.t!=='Laufen'&&it.t!=='Laufen')return;
-      us.push({date:dkey(di-ti),id:it.id||null,plan:o.l,shown:it.t==='Laufen'?it.l:it.t+' '+it.l,km:it.t==='Laufen'?(w.byId&&w.byId[it.id]!=null?w.byId[it.id]:null):null,why:it.intensityAdjusted||(it.volumeAdjusted?'volume':(it.absenceAdjusted?'absence':null))});});});
+    out.forEach(function(d,di){if(di<ti)return;(d||[]).forEach(function(it,j){var o=((raw[di]||[])[j])||it;   /* v8-481: alle Sportarten, vorher nur Laufen */
+      us.push({date:dkey(di-ti),id:it.id||null,plan:(o.t==='Laufen'?'':o.t+' ')+o.l,d:it.t==='Laufen'?null:(it.d||null),kind:unitKind(it)||null,shown:it.t==='Laufen'?it.l:it.t+' '+it.l,km:it.t==='Laufen'?(w.byId&&w.byId[it.id]!=null?w.byId[it.id]:null):null,why:it.intensityAdjusted||(it.volumeAdjusted?'volume':(it.absenceAdjusted?'absence':(it.eased||null)))});});});
     _journalAdd({kind:'plan',t:new Date().toISOString(),build:_buildNo(),week:dkey(-ti),units:us,basis:{why:g.why||null,lock:g.lock?g.lock.region+':'+g.lock.kind:null,hold:!!g.holdVolume,capacityKm:g.capacityKm,weeksKm:(H.weeksKm||[]).slice(0,4),runsPerWeek:(H.weeksN||[]).slice(0,4),nowKm:Math.round((H.nowKm||0)*10)/10,exactKm:w.exactKm!=null?w.exactKm:null,maxKm:w.maxKm,longest30:H.longest30,phase:w.phase,easy:g.easy?{share:g.easy.share,coverage:g.easy.coverage,basis:g.easy.basis,ok:g.easy.ok}:null,second:g.second||[]}});
   }catch(_){ }
 }
 function _journalDay(){
   try{var d=getDecision();if(!d||!d._r)return;var gr=Calc.readinessGrouped(d._r.parts);
-    _journalAdd({kind:'day',t:new Date().toISOString(),build:_buildNo(),week:todayStr(),day:[d.score,d.dayState,(d.recommendedSession||{}).label||null].join(' · '),basis:{why:null,readiness:d._r.score,grouped:gr&&gr.score,groups:gr&&gr.groups,parts:d._r.parts.map(function(p){return [p[0],Math.round(p[1]),p[2]];}),watchOnly:!!(d.basis&&d.basis.watchOnly)}});}catch(_){ }
+    _journalAdd({kind:'day',t:new Date().toISOString(),build:_buildNo(),week:todayStr(),day:[d.score,d.dayState,(d.recommendedSession||{}).label||null].join(' · '),reasons:(d.triggers||[]).map(function(t){return t.title;}),basis:{why:null,readiness:d._r.score,grouped:gr&&gr.score,groups:gr&&gr.groups,parts:d._r.parts.map(function(p){return [p[0],Math.round(p[1]),p[2]];}),watchOnly:!!(d.basis&&d.basis.watchOnly)}});}catch(_){ }
+  if(window.ORVIA&&ORVIA.testLog)ORVIA.testLog.note();
 }
 /* Was kommt von der Uhr wirklich an? Reine Bestandsaufnahme, nichts wird veraendert. */
 function dataCheck(){
@@ -693,7 +694,7 @@ function _testAsk(b){
 function answerTestFeel(v){if(cur!==todayStr())return;entry(todayStr()).testFeel={v:v,ts:Date.now()};save();renderRunReaction();}
 function answerTestRpe(d,id,v){var e=entry(d);e.trainRpe=e.trainRpe||{};e.trainRpe[id]={v:v,ts:Date.now()};save();renderRunReaction();}
 function copyTestReport(){
-  var txt=JSON.stringify({check:dataCheck(),journal:planJournal().slice(-60)});
+  var _lo=new Date(Date.now()-9*864e5).toISOString(),txt=JSON.stringify({check:dataCheck(),test:window.ORVIA&&ORVIA.testLog?ORVIA.testLog.report():null,journal:planJournal().filter(function(e){return e.t>=_lo;}).slice(-200)});   /* v8-481: der ganze Testzeitraum statt der letzten 60 Eintraege */
   var done=function(){toast(_uiT('ui.tb_kopiert'));},alt=function(){var ta=document.createElement('textarea');ta.value=txt;document.body.appendChild(ta);ta.select();try{document.execCommand('copy');done();}catch(_){ }ta.remove();};
   try{navigator.clipboard.writeText(txt).then(done).catch(alt);}catch(_){alt();}
 }

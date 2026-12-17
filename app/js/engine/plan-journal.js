@@ -19,7 +19,7 @@
     var ch = [];
     if (snap.units) {
       var p = {}; ((prev && prev.units) || []).forEach(function (u) { p[u.date + u.id] = u; });
-      snap.units.forEach(function (u) { var o = p[u.date + u.id]; if (o) { if (o.shown !== u.shown || o.km !== u.km) ch.push({ date: u.date, from: o.shown + (o.km != null ? ' ' + o.km + ' km' : ''), to: u.shown + (u.km != null ? ' ' + u.km + ' km' : ''), why: u.why || null }); delete p[u.date + u.id]; } else if (!prev && u.plan !== u.shown) ch.push({ date: u.date, from: u.plan, to: u.shown + (u.km != null ? ' ' + u.km + ' km' : ''), why: u.why || null }); });
+      snap.units.forEach(function (u) { var o = p[u.date + u.id]; if (o) { if (o.shown !== u.shown || o.km !== u.km || (o.d !== undefined && (o.d || null) !== (u.d || null))) ch.push({ date: u.date, from: o.shown + (o.km != null ? ' ' + o.km + ' km' : ''), to: u.shown + (u.km != null ? ' ' + u.km + ' km' : ''), why: u.why || null }); delete p[u.date + u.id]; } else if (!prev && u.plan !== u.shown) ch.push({ date: u.date, from: u.plan, to: u.shown + (u.km != null ? ' ' + u.km + ' km' : ''), why: u.why || null }); });
       Object.keys(p).forEach(function (k) { ch.push({ date: p[k].date, from: p[k].shown, to: null, why: null }); });
     }
     var e = Object.assign({}, snap, { changes: ch }), out = L.concat([e]);
@@ -41,7 +41,7 @@
         complete: over && sc != null && feel != null && s.rpe != null && d1 != null && d2 != null });
     });
   }
-  var api = { VERSION: 'plan-journal@2', MAX: MAX, next: next, outcomes: outcomes };
+  var api = { VERSION: 'plan-journal@3', MAX: MAX, next: next, outcomes: outcomes };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.ORVIA.planJournal = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);
