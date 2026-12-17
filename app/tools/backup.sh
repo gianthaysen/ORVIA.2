@@ -5,6 +5,7 @@
 #   bash app/tools/backup.sh             neue Sicherung ziehen und durch echtes Zurueckspielen pruefen
 #   bash app/tools/backup.sh --pruefen   juengste Sicherung erneut pruefen (ohne Netz)
 #   bash app/tools/backup.sh --liste     vorhandene Sicherungen zeigen
+#   bash app/tools/backup.sh --konten    Konten aus der juengsten Sicherung einordnen (ohne Netz, aendert nichts)
 #
 # NUR LESEND: Alle Abfragen laufen in einer Transaktion READ ONLY, pg_dump liest denselben Schnappschuss.
 # ABLAGE: ~/ORVIA-Sicherungen (nur fuer dieses Benutzerkonto), je Sicherung ein mit AES-256 verschluesseltes Abbild.
@@ -258,10 +259,43 @@ pruefen() {
   ERG=/nirgends; probe "$OFFEN" || ende "Die Probe hat Abweichungen gefunden."; bericht "$OFFEN"; sag "✅ Sicherung ist lesbar und vollstaendig wiederherstellbar."
 }
 
+# Liest nur die Sicherung. Adressen gekuerzt, keine Gesundheitsdaten in der Ausgabe.
+konten() {
+  local f t; f="$(ls -t "$ORT"/orvia-*.sparseimage 2>/dev/null | head -1)"; [ -n "$f" ] || ende "Noch keine Sicherung."
+  werkzeuge; backup_passwort; OFFEN="$ORT/.offen-$$"; auf "$f" "$OFFEN" -readonly || ende "Laesst sich nicht oeffnen."
+  sag "Konten laut $(basename "$f")"
+  { "$BIN/pg_restore" -a -n auth -t users -f - "$OFFEN/datenbank.dump"; for t in profiles data_providers daily_checkins activities; do "$BIN/pg_restore" -a -n public -t "$t" -f - "$OFFEN/datenbank.dump"; done; } 2>/dev/null | node -e '
+const rl = require("readline").createInterface({ input: process.stdin }), U = {}; let T = null, C = [];
+const day = v => v ? v.slice(0, 10) : "nie", max = (a, b) => !a || (b && b > a) ? b : a;
+const get = id => U[id] = U[id] || { id, akt: 0, uhr: 0, hand: 0, ci: 0 };
+rl.on("line", l => {
+  if (!T) { const m = /^COPY (\S+) \((.*)\) FROM stdin;$/.exec(l); if (m) { T = m[1]; C = m[2].split(", ").map(x => x.replace(/"/g, "")); } return; }
+  if (l === "\\.") { T = null; return; }
+  const p = l.split("\t"), r = {}; C.forEach((c, i) => { r[c] = p[i] === "\\N" ? null : p[i]; });
+  if (T === "auth.users") Object.assign(get(r.id), { da: 1, mail: r.email, an: r.created_at, ok: r.email_confirmed_at, login: r.last_sign_in_at, anonym: r.is_anonymous === "t", gesperrt: r.banned_until });
+  else if (r.user_id) { const u = get(r.user_id);
+    if (T === "public.profiles") { u.rolle = r.role; u.aktiv = r.is_active === "t"; }
+    if (T === "public.data_providers") u.garmin = r.connection_status || r.status || "eingetragen";
+    if (T === "public.daily_checkins") { u.ci++; u.letzte = max(u.letzte, r.local_date || r.date || r.checkin_date); }
+    if (T === "public.activities") { u.akt++; if (r.source === "manual") u.hand++; else u.uhr++; u.letzte = max(u.letzte, r.started_at); } }
+});
+rl.on("close", () => {
+  const L = Object.values(U).filter(u => u.da).sort((a, b) => a.an < b.an ? -1 : 1), basis = m => m ? m.toLowerCase().replace(/\+[^@]*/, "") : null, n = {};
+  L.forEach(u => { const b = basis(u.mail); if (b) n[b] = (n[b] || 0) + 1; });
+  L.forEach((u, i) => {
+    const m = u.mail || "", at = m.indexOf("@"), plus = /\+([^@]*)@/.exec(m), kurz = m ? m.slice(0, 3) + "***" + (plus ? "+" + plus[1] : "") + m.slice(at) : "ohne E-Mail";
+    const tech = !m || u.anonym || /(\.(invalid|example|test|local)|@example\.)/.test(m + " ") , nutzt = u.akt + u.ci >= 5, tage = u.letzte ? Math.round((Date.now() - Date.parse(u.letzte.slice(0, 10))) / 864e5) : null;
+    const art = tech ? "technisch (vermutet)" : plus || n[basis(m)] > 1 ? "Testkonto (vermutet): Adresse mehrfach oder mit Zusatz" : !u.ok ? "nie bestaetigt: vermutlich Registrierungstest" : nutzt && tage <= 60 ? "echter Nutzer (vermutet)" : nutzt ? "frueher genutzt, jetzt still: unklar" : "kaum Daten: vermutlich Testkonto";
+    console.log(`\n${i + 1}. ${kurz} → ${art}\n   angelegt ${day(u.an)} · bestaetigt ${u.ok ? day(u.ok) : "nein"} · letzte Anmeldung ${day(u.login)}\n   Rolle ${u.rolle || "keine"}${u.rolle && !u.aktiv ? " (gesperrt)" : ""} · Garmin ${u.garmin || "nein"} · Aktivitaeten ${u.akt} (Uhr ${u.uhr}, Hand ${u.hand}) · Check-ins ${u.ci} · zuletzt ${day(u.letzte)}`);
+  });
+  const ohne = Object.values(U).filter(u => !u.da).length; console.log(`\n${L.length} Konten${ohne ? `, dazu Daten von ${ohne} nicht mehr vorhandenen Konten` : ""}. Einordnung automatisch vermutet, es wurde nichts geaendert.`);
+});'
+}
+
 mkdir -p "$ORT" || ende "Ordner $ORT nicht anlegbar."; chmod 700 "$ORT"; ORT="$(cd "$ORT" && pwd -P)"
 case "$ORT/" in "$REPO"/*) ende "Der Ablageort liegt im Git-Projekt. Abbruch.";; esac
-case "${1:-}" in --liste) liste; exit 0;; ""|--pruefen) ;; *) ende "Unbekannt: $1";; esac
+case "${1:-}" in --liste) liste; exit 0;; ""|--pruefen|--konten) ;; *) ende "Unbekannt: $1";; esac
 for w in hdiutil security xxd shasum pbcopy curl node; do command -v "$w" >/dev/null 2>&1 || ende "$w fehlt (das Skript laeuft nur auf macOS)."; done
 trap aufraeumen EXIT; trap 'exit 130' INT TERM HUP; trap '' PIPE
 command -v caffeinate >/dev/null 2>&1 && caffeinate -i -w $$ &
-if [ "${1:-}" = --pruefen ]; then pruefen; else sichern; fi
+case "${1:-}" in --pruefen) pruefen;; --konten) konten;; *) sichern;; esac
