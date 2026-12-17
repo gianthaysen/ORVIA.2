@@ -5918,3 +5918,10 @@ html[data-swipe-dir="prev"] [id^="tab-"]:not(.hide){animation:tabInPrev .34s cub
 
 /* v8-473: Protokoll */
 .tb-e{padding:10px 0;border-bottom:1px solid var(--hair);font-size:14px;line-height:1.4}.tb-e small{color:var(--muted);font-size:12px}
+
+/* v8-475 · Ablauf einer Einheit und Prognose-Achse */
+.so-l{display:grid;gap:10px;margin-top:10px}.so-l>div{display:grid;grid-template-columns:92px 1fr;gap:12px;align-items:baseline;font-size:14px;line-height:1.4}.so-l b{font-variant-numeric:tabular-nums}.so-l span{color:var(--muted)}
+.fcs{position:relative;padding:26px 0;margin:10px 4px 0}.fcs-line{position:relative;height:10px;border-radius:5px;background:rgba(140,160,190,.18)}
+.fcs-band{position:absolute;top:0;bottom:0;border-radius:5px;background:rgba(67,214,147,.45)}.fcs-h,.fcs-z{position:absolute;top:-4px;width:18px;height:18px;margin-left:-9px;border-radius:50%;border:3px solid var(--bg,#0a0f17);box-sizing:border-box}.fcs-h{background:var(--ready)}.fcs-z{background:var(--accent)}
+.fcs-t,.fcs-n{position:absolute;transform:translateX(-50%);font-size:12px;font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}.fcs-t{top:0;color:var(--accent)}.fcs-n{bottom:0;color:var(--ready)}.fcs-r{font-size:12px;color:var(--muted);margin:4px 4px 10px}
+.fc-more{margin-top:10px;font-size:12.5px;line-height:1.5;color:var(--muted)}.fc-more summary{cursor:pointer;min-height:32px;display:flex;align-items:center;font-weight:700}

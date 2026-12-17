@@ -19,6 +19,8 @@
                Die Summe der Einheiten IST das Wochenziel: passen mehr Kilometer nicht in die
                geplanten Einheiten, sinkt das Ziel, nicht die Vorsicht.
      Mindestmass 3 km je Lauf (v8-468). Seit v8-471 sinkt dafuer die Zahl der Laeufe, nie steigt der Umfang.
+     Unter 10 km (v8-475, Gian): lieber kurz und oefter — ab 2 km je Lauf, hoechstens drei Laeufe, gleichmaessig
+               verteilt und mit moeglichst viel Abstand. 4,5 km sind 2,5 + 2 statt einmal 4,5.
 
    PEAK, START, STEP, TAPER und die Anteile sind PRODUKTREGELN in verbreiteter Groessenordnung,
    keine Messgroessen und keine individuelle medizinische Empfehlung.
@@ -28,7 +30,7 @@
 (function (root) {
   root.ORVIA = root.ORVIA || {};
   var O = root.ORVIA;
-  var VERSION = 'run-week-model@6';
+  var VERSION = 'run-week-model@7';
   var LEVELS = ['beginner', 'intermediate', 'advanced', 'competitive'];
   var PEAK = {
     5:       { beginner: 25, intermediate: 35, advanced: 45, competitive: 60 },
@@ -39,7 +41,7 @@
   var START = { beginner: 8, intermediate: 12, advanced: 12, competitive: 12 };
   var STEP = { beginner: 0.06, intermediate: 0.08, advanced: 0.08, competitive: 0.10 };
   var TAPER = { short: { 3: 1, 2: 0.8, 1: 0.5 }, long: { 3: 0.85, 2: 0.65, 1: 0.4 } };
-  var DELOAD = 0.75, DELOAD_FROM = 20, MIN_RUN = 3, SECOND_MAX = 0.75;
+  var DELOAD = 0.75, DELOAD_FROM = 20, MIN_RUN = 3, SHORT_WEEK = 10, SHORT_RUN = 2, SHORT_N = 3, SECOND_MAX = 0.75;
   var WEIGHT = { interval: 1.4, tempo: 1.4 };
 
   function _num(x) { return typeof x === 'number' && isFinite(x) ? x : null; }
@@ -147,9 +149,21 @@
     return (runs || []).filter(Boolean).map(function (r, n) { var k = r.kind === 'race' ? 0 : r.kind === 'long' ? 1 : (r.kind === 'interval' || r.kind === 'tempo') ? (r.approved ? 3 : 5) : (easy++ ? 4 : 2); return { r: r, n: n, k: k }; })
       .sort(function (a, b) { return a.k - b.k || a.n - b.n; }).map(function (x) { return x.r; });
   }
+  /* Tagesabstand ueber die Wochengrenze: nach dem Long Run jeweils der Lauf, der am weitesten von den gewaehlten liegt. */
+  function spread(runs) {
+    var rest = runs.slice(), out = rest.length ? [rest.shift()] : [];
+    while (rest.length) {
+      var best = 0, gap = -1;
+      rest.forEach(function (r, n) { var g = Math.min.apply(null, out.map(function (o) { var d = Math.abs((o.di || 0) - (r.di || 0)); return Math.min(d, 7 - d); })); if (g > gap) { gap = g; best = n; } });
+      out.push(rest.splice(best, 1)[0]);
+    }
+    return out;
+  }
   function distribute(input) {
     var i = input || {}, T = _floorHalf(Math.max(0, _num(i.maxKm) || 0)), all = (i.runs || []).filter(Boolean), runs = order(all.filter(function (r) { return r.kind !== 'race'; }));
-    var k = Math.min(runs.length, Math.floor(T / (_num(i.minRun) || MIN_RUN)));   /* minRun 2: Rest einer laufenden Woche — kuerzer statt gestrichen */ if (!k && T >= 2 && runs.length) k = 1;
+    var soft = !runs.some(function (r) { return r.approved; }), small = soft && T < SHORT_WEEK;
+    if (soft && T < DELOAD_FROM && runs.every(function (r) { return _num(r.di) != null; })) runs = spread(runs);
+    var k = Math.min(runs.length, Math.floor(T / (_num(i.minRun) || (small ? SHORT_RUN : MIN_RUN))), small ? SHORT_N : 9);   /* minRun 2: Rest einer laufenden Woche — kuerzer statt gestrichen */ if (!k && T >= 2 && runs.length) k = 1;
     if (_num(i.maxRuns) != null) k = Math.min(k, Math.max(0, i.maxRuns));
     var keep = runs.slice(0, k), out = { weekKm: 0, longKm: null, byId: {}, drop: runs.slice(k).map(function (r) { return r.id; }) };
     if (!k) return out;
