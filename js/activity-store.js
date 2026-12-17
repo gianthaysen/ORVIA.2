@@ -469,7 +469,7 @@
      Funktion und sehen damit genau EINE Einheit. filters.includeLinked = true liefert
      die Rohliste (Diagnose). Faellt activityConfig aus, bleibt die Rohliste. */
   function attachRec(list) {
-    try { var AC = O.activityConfig; if (AC && typeof AC.attachRecordings === 'function') return AC.attachRecordings(list); } catch (e) {}
+    try { var AC = O.activityConfig; if (AC && typeof AC.attachRecordings === 'function') { list = AC.attachRecordings(list); return AC.foldManual ? AC.foldManual(list, AC.tzNow()) : list; } } catch (e) {}
     return list;
   }
   /* S2c: Aufzeichnung zu einem Primaerdatensatz (fuer Einzelaufloesung, z. B. Detailseite). */
@@ -611,6 +611,7 @@
         }
         ex.id = n.id; ex.sportId = n.sportId || ex.sportId; ex.startedAt = n.startedAt || ex.startedAt;
         ex.endedAt = n.endedAt || ex.endedAt;
+        if (n.importedAt) ex.importedAt = n.importedAt;   /* v8-481: Eintreffen auf dem Server, nur Diagnose */
         ex.linkedActivityId = n.linkedActivityId || null; ex.linkKind = n.linkKind || null;   // S2c: Server ist Quelle der Kopplung
         if (n.durationSeconds != null) ex.durationSeconds = n.durationSeconds;
         if (n.summary && Object.keys(n.summary).length) ex.summary = n.summary;
@@ -657,7 +658,7 @@
           id: n.id, clientRecordId: (n.clientRecordId && byKey['crid ' + n.clientRecordId] == null) ? n.clientRecordId : cid(), userId: uid(),   /* v8-421: Server-crid uebernehmen */
           sportId: n.sportId || 'other', source: n.source || 'server', sourceRecordId: n.sourceRecordId || null,
           workoutSessionId: n.workoutSessionId || null,
-          linkedActivityId: n.linkedActivityId || null, linkKind: n.linkKind || null,
+          linkedActivityId: n.linkedActivityId || null, linkKind: n.linkKind || null, importedAt: n.importedAt || null,
           startedAt: n.startedAt, endedAt: n.endedAt, durationSeconds: n.durationSeconds,
           status: n.status || 'completed', summary: n.summary || {},
           metrics: dropServerOnly(n.metrics || {}),   // Batch 2b: Server-metrics erhalten (vorher hart {}); v8-447: ohne metrics.ext

@@ -85,13 +85,12 @@ function rateActivity(typ, s) {
     return { badge: '' + _actT('act.daten_pruefen') + '', cls: 'r', txt: '' + _actT('act.die_werte_wirken_fuer_einen') + '', next: '' + _actT('act.sportart_oder_werte_bearbeiten') + '' };
   }
   var pace = s.dur * 60 / s.dist; // sec/km
-  var g = (typeof goalOf === 'function') ? goalOf() : null;
-  var zones = (g && g.targetMin && typeof Calc.paceZones === 'function') ? Calc.paceZones(g.distanceKm, g.targetMin) : null;
-  if (!zones) {
+  /* v8-479: Massstab ist die gemessene Leistung. Ohne Messung gibt es keinen Easy-Bereich — erfasst, nicht bewertet. */
+  var _now = (window.ORVIA && ORVIA.currentPaceZones) ? ORVIA.currentPaceZones() : null;
+  var easy = _now ? _now.find(function (z) { return z.k === 'Easy'; }) : null;
+  if (!easy || !(easy.lo > 0)) {
     return { badge: 'erfasst', cls: 'y', txt: '' + _actT('act.pace') + '' + Calc.fmtPace(pace) + '' + _actT('act.km_lege_eine_zielzeit_fest') + '', next: '' };
   }
-  var easy = zones.find(function (z) { return z.k === 'Easy'; });
-  var tgt = zones.find(function (z) { return z.k === 'Zielpace'; });
   // Heuristik: lange/langsame Läufe = Easy-Vergleich
   if (pace < easy.lo - 25) return { badge: 'stark / schnell', cls: 'g', txt: '' + _actT('act.deutlich_schneller_als_easy') + '' + Calc.fmtPace(easy.lo) + '–' + Calc.fmtPace(easy.hi) + '' + _actT('act.das_war_eine_qualitaets_oder') + '', next: '' + _actT('act.auf_einen_leichten_tag_danach') + '' };
   if (pace < easy.lo) return { badge: 'leicht zu schnell', cls: 'y', txt: '' + _actT('act.schneller_als_der_easy_bereich') + '' + Calc.fmtPace(easy.lo) + '–' + Calc.fmtPace(easy.hi) + '' + _actT('act.easy_laeufe_bringen_mehr_wenn') + '', next: '' + _actT('act.naechster_easy_run_10_15') + '' };
@@ -1149,12 +1148,13 @@ function showCrossSourceDuplicate(date, typ, act) {
   wrap.innerHTML = '<div class="orvia-modal goal-modal"><h3>' + _actT('act.bereits_synchronisiert') + '</h3>' +
     '<p class="modtext" style="margin:0 0 12px">' + _actT('act.dup_aktivitaet_hinweis', { typ: '<b>' + escH(typ) + '</b>', date: escH(date), src: escH(src) }) + '</p>' +
     '<button class="btn sec" onclick="_closeCrossDup()">' + _actT('act.abbrechen') + '</button>' +
-    '<button class="btn" style="margin-top:10px" onclick="_crossDupForceSave()">' + _actT('act.trotzdem_speichern') + '</button></div>';
+    '<button class="btn" style="margin-top:10px" onclick="_crossDupForceSave()">' + _actT('act.angaben_uebernehmen') + '</button>' +
+    '<button class="btn sec" style="margin-top:10px" onclick="_crossDupForceSave(true)">' + _actT('act.als_eigene_einheit') + '</button></div>';
   document.body.appendChild(wrap);
   wrap.addEventListener('click', function (ev) { if (ev.target === wrap) _closeCrossDup(); });
 }
 function _closeCrossDup() { if (window._maCrossDup) { try { window._maCrossDup.remove(); } catch (e) {} window._maCrossDup = null; } }
-function _crossDupForceSave() { _closeCrossDup(); window._maForce = true; saveManualActivity(); }
+function _crossDupForceSave(keep) { _closeCrossDup(); window._maForce = true; window._maKeep = keep === true; saveManualActivity(); }
 function dupOpenExisting(date, typ) { _closeDup(); closeManualActivity(); if (typeof openWorkoutCard === 'function') openWorkoutCard(date, typ); }
 function dupMerge() { _closeDup(); window._maForce = true; saveManualActivity(); }        // Felder feldweise mergen
 function dupReplace(date, typ) { _closeDup(); try { var e = entry(date); if (e.sessions) delete e.sessions[typ]; } catch (e2) {} window._maForce = true; saveManualActivity(); } // Slot ersetzen
@@ -1198,6 +1198,12 @@ function saveManualActivity() {
   if (vals.note) s.note = vals.note; else s.note = s.note || 'Manuell';
   // Sportspezifische Extras roh sichern (für spätere Detail-Vertiefung), aber keine erfundenen Werte.
   ['environment', 'poolLengthM', 'stroke', 'sessionKind', 'format', 'role', 'result', 'avgSpeedKmh', 'avgPowerW', 'triType', 'discipline', 'name', 'time'].forEach(function (k) { if (vals[k] != null && vals[k] !== '') s[k] = vals[k]; });
+  /* v8-479: die gewaehlte Art (Wettkampf, Tempo, Beine …) ging bisher verloren: Schluessel runType, gymType usw. standen in keiner Liste. */
+  var kinds = cfg.formSchemaForSport(sportId).fields.filter(function (x) { return x.type === 'enum' && vals[x.key] != null && vals[x.key] !== ''; }).map(function (x) { return x.key; });
+  kinds.forEach(function (k) { s[k] = vals[k]; });
+  var RUN_SUB = { easy: 'Easy Z2', long: 'Long Run', tempo: 'Tempo', intervals: 'Intervalle', race: 'Wettkampf', recovery: 'Easy Z2' }, GYM_SUB = { fullbody: 'Ganzkörper', upper: 'Oberkörper', lower: 'Beine', legs: 'Beine', push: 'Push', pull: 'Pull' };
+  if (sportId === 'running' && vals.runType) { if (RUN_SUB[vals.runType]) s.sub = RUN_SUB[vals.runType]; else if (s.sub === 'Wettkampf') delete s.sub; }
+  if (sportId === 'gym' && GYM_SUB[vals.gymType]) s.sub = [GYM_SUB[vals.gymType]];
   s.perf = s.perf != null ? s.perf : 6; s.sportId = sportId;
   // KANONISCH ZUERST: manuelle Activity in den Activity-Store (eine Wahrheit), dann Server-Sync.
   var canonId = null;
@@ -1212,6 +1218,8 @@ function saveManualActivity() {
       if (vals.rpe != null) summary.rpe = vals.rpe;
       var metrics = {};
       ['environment', 'poolLengthM', 'stroke', 'sessionKind', 'format', 'role', 'result', 'avgSpeedKmh', 'avgPowerW', 'triType', 'discipline', 'name', 'time'].forEach(function (k) { if (vals[k] != null && vals[k] !== '') metrics[k] = vals[k]; });
+      kinds.forEach(function (k) { metrics[k] = vals[k]; });
+      if (window._maKeep) metrics.keepSeparate = true; window._maKeep = false;
       var startedAt = date + 'T' + ((vals.time && /^\d{2}:\d{2}/.test(vals.time)) ? vals.time.slice(0, 5) : '00:00') + ':00';
       var ar = ORVIA.activityStore.upsertManualActivity({
         sportId: sportId, source: 'manual', sourceRecordId: 'manual:' + date + ':' + sportId,

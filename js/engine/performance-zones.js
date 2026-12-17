@@ -51,7 +51,7 @@
 (function (root) {
   root.ORVIA = root.ORVIA || {};
   var O = root.ORVIA;
-  var VERSION = 'performance-zones@4';
+  var VERSION = 'performance-zones@5';
 
   /* Herkunftsvertrag (0b). In Node liegt er nicht auf globalThis, deshalb der
      require-Zweig — ohne ihn wuerde das Modul still auf eigene Schwellen
@@ -183,7 +183,11 @@
   function _pickReference(refs) {
     if (!refs || !refs.length) return null;
     var top = refs[0].weight || 0, pool = refs.filter(function (r) { return (r.weight || 0) >= top * 0.8 && r.durationMin > 0; });
-    if (pool.length < 2) return refs[0];
+    /* v8-477: Eine neuere Leistung auf aehnlicher Distanz (±25 %) ersetzt die aeltere, wenn sie schneller ist oder die alte ueber
+       120 Tage zurueckliegt. Vorher gewann z. B. ein altes 54:30 ueber 10 km gegen ein neues 51:00, nur weil es naeher an 60 min liegt. */
+    var full = function (r) { return r.source === 'race' || r.source === 'test'; }, eq = function (r) { return _riegel(r.distanceKm, r.durationMin, 10); };
+    pool = pool.filter(function (a) { return !pool.some(function (b) { return b !== a && full(b) && a.date && b.date && b.date > a.date && Math.abs(b.distanceKm / a.distanceKm - 1) <= 0.25 && (eq(b) <= eq(a) || (a.ageDays || 0) - (b.ageDays || 0) > 120); }); });
+    if (pool.length < 2) return pool[0] || refs[0];
     return pool.reduce(function (a, b) { return Math.abs(Math.log(b.durationMin / 60)) < Math.abs(Math.log(a.durationMin / 60)) ? b : a; });
   }
 

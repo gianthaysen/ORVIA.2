@@ -393,7 +393,7 @@
     } catch (e) { return 'unknown'; }
   }
   function resolvedPerfNow() {
-    try { if (O._lastPlanPerf) return O._lastPlanPerf; } catch (e) {}
+    try { var cp = O.currentPerf ? O.currentPerf() : O._lastPlanPerf; if (cp) return cp; } catch (e) {}
     try {
       if (!O.performanceResolver) return null;
       var acts = []; try { if (O.activityStore && O.activityStore.listActivities) acts = O.activityStore.listActivities(); } catch (e) {}

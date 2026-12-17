@@ -110,7 +110,7 @@
       var rd = raceDayIndex(c.targetDate, c.today);
       if (rd != null) {
         var pace = (typeof c.pacePerKmSec === 'number' && c.pacePerKmSec > 0) ? (_fmtPace(c.pacePerKmSec) + ' /km · Zielpace') : 'Zielpace';
-        w[rd] = [{ t: sport, l: 'Wettkampf', d: pace, kind: 'race', race: true, phaseAdjusted: true }];
+        w[rd] = [{ t: sport, l: 'Wettkampf', d: pace, kind: 'race', race: true, phaseAdjusted: true, id: 'race:' + c.targetDate, km: c.distanceKm || null }];
         note(rd, 'race', w[rd][0]);
         if (rd > 0 && w[rd - 1].length) { note(rd - 1, 'cleared_before_race', null); w[rd - 1] = []; }
         for (var a = rd + 1; a < 7; a++) { if (w[a].length) { note(a, 'cleared_after_race', null); w[a] = []; } }

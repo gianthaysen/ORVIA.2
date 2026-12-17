@@ -55,7 +55,8 @@
   function refs() {
     var hrMax = null, easyLo = null;
     try { var P = root.PROFILE || (typeof PROFILE !== 'undefined' ? PROFILE : null), m = O.sourceContract && O.sourceContract.hfMax ? O.sourceContract.hfMax(P) : null; hrMax = m ? m.value : null; } catch (e) {}
-    try { var g = root.goalOf ? root.goalOf() : null, z = (g && g.targetMin && root.Calc && root.Calc.paceZones) ? root.Calc.paceZones(g.distanceKm, g.targetMin) : null, e2 = z && z.filter(function (x) { return x.k === 'Easy'; })[0]; easyLo = e2 ? e2.lo : null; } catch (e) {}
+    try { var z = O.currentPaceZones ? O.currentPaceZones() : null,   /* v8-478: gemessene Leistung, nicht die Wunschzeit */
+      e2 = z && z.filter(function (x) { return x.k === 'Easy'; })[0]; easyLo = e2 ? e2.lo : null; } catch (e) {}
     return { hrMax: hrMax, easyLo: easyLo };
   }
   /* false = passt nachweislich nicht. act.effort, act.km; unit.kind, unit.km */
