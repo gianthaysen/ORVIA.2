@@ -36,7 +36,7 @@
      verwarf der Guard jede echte Aktivitaet und der Beleg 'harte Laeufe' war im
      Produktivpfad immer leer — die Leistungszonen stuetzten sich nur auf Tests und
      Zielzeit. Verhaltensaenderung, also neue Version. */
-  var VERSION = 'performance-resolver@3';
+  var VERSION = 'performance-resolver@4';
 
   /* Distanzangaben aus dem Profil sind Freitext („10 km", „half_marathon",
      „400m"). Sie werden hier EINMAL gedeutet, statt an jeder Auswertungsstelle
@@ -193,6 +193,24 @@
     return { today: o.today || null, test: latest, cssSecPer100: css, level: f.level || null };
   }
 
+  /* v8-477 · LEISTUNGSVERLAUF: hat das Athletenmodell seit der letzten Messung eine Aenderung erkannt (adj), gilt dieser Stand.
+     o.at = Stichtag: frueher absolvierte Einheiten werden mit dem damals gueltigen Wert gezeigt. Eine neue Messung ersetzt ihn. */
+  function _applyEpochs(out, epochs, o) {
+    var AM = O.athleteModel, PZ = O.performanceZones; if (!AM || !epochs || !o.today) return;
+    var day = o.at || o.today, age = function (e) { return Math.max(0, Math.round((Date.parse(o.today + 'T12:00Z') - Date.parse(e.from + 'T12:00Z')) / 864e5)); };
+    ['running', 'cycling', 'swimming'].forEach(function (s) {
+      var e = AM.at(epochs, s, day), now = AM.at(epochs, s, o.today), x; if (!e || (!e.adj && e === now)) return;
+      var rf = out.sports[s] && out.sports[s].confidence === 'strong' && out.sports[s].reference; if (e === now && rf && rf.date && rf.date > e.from) return;   /* eben eingetragene Messung geht vor */
+      if (s === 'running') x = PZ.resolve({ today: o.today, races: [{ distanceKm: 3600 / e.value, durationMin: 60, date: e.from, kind: 'test' }] });
+      else x = PZ.resolveFor(s, s === 'cycling' ? { today: o.today, date: e.from, ftpWatts: e.value, thresholdHr: (out.sports[s] || {}).thresholdHr } : { today: o.today, date: e.from, cssSecPer100: e.value });
+      if (!x || !x.ok) return;
+      x.confidence = e.adj ? 'moderate' : (out.sports[s] || {}).confidence || 'moderate'; x.ageDays = age(e); x.epoch = { value: e.value, from: e.from, why: e.why };
+      if (e.adj && x.reference) x.reference.source = e.why === 'watch' ? 'watch' : 'trend';
+      if (s === 'running') { x.references = (out.sports[s] || {}).references || x.references; x.agreement = (out.sports[s] || {}).agreement || null; }
+      out.sports[s] = x;
+    });
+  }
+
   /* ---- Alles auf einmal: das Leistungsbild des Nutzers ---- */
   function resolveAll(profile, opts) {
     var o = opts || {};
@@ -202,6 +220,7 @@
     out.sports.running = PZ.resolve(runningInput(profile, o));
     out.sports.cycling = PZ.resolveFor('cycling', cyclingInput(profile, o));
     out.sports.swimming = PZ.resolveFor('swimming', swimmingInput(profile, o));
+    _applyEpochs(out, (profile && profile.performance && profile.performance.epochs) || null, o);
     /* Übersicht: wofür gibt es Zonen, wofür nicht — und was fehlt jeweils. */
     out.summary = ['running', 'cycling', 'swimming'].map(function (s) {
       var r = out.sports[s];

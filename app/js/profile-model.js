@@ -736,7 +736,7 @@
     p = p || {};
     var body = p.body || {};
     function bm(k, unit) { var m = normalizePerfMetric(body[k]); if (m.value != null && !m.unit) m.unit = unit; return m; }
-    var out = {
+    var out = Object.assign({}, p, {   /* v8-477: Rueckmeldungen, Tests, Leistungsverlauf nicht verlieren */
       body: { height: bm('height', 'cm'), weight: bm('weight', 'kg'), bodyFat: bm('bodyFat', '%'), leanMass: bm('leanMass', 'kg'), waist: bm('waist', 'cm'), restingHr: bm('restingHr', 'bpm'), maxHr: bm('maxHr', 'bpm') },
       weightHistory: (Array.isArray(p.weightHistory) ? p.weightHistory : []).map(normalizeWeightEntry).filter(function (e) { return e.valueKg != null; }).sort(function (a, b) { return String(b.measuredAt || '').localeCompare(String(a.measuredAt || '')); }),
       vo2max: normalizePerfMetric(p.vo2max),
@@ -752,7 +752,7 @@
       strengthRecords: (Array.isArray(p.strengthRecords) ? p.strengthRecords : []).map(normalizeStrengthRecord),
       otherMetrics: Array.isArray(p.otherMetrics) ? p.otherMetrics.slice() : [],
       _legacyText: p._legacyText || null
-    };
+    });
     if (legacyBody && (legacyBody.bestTimes || legacyBody.lifts) && !out._legacyText) {
       out._legacyText = { bestTimes: legacyBody.bestTimes || '', lifts: legacyBody.lifts || '' };
     }

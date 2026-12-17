@@ -16,8 +16,8 @@
     "contentHash": "dc0898f4"
   },
   "zones": {
-    "version": "performance-zones@4",
-    "contentHash": "cd9ae1f8"
+    "version": "performance-zones@5",
+    "contentHash": "49db13bc"
   },
   "flags": {
     "version": "feature-flags@6",
@@ -32,8 +32,8 @@
     "contentHash": "5aa39adb"
   },
   "resolver": {
-    "version": "performance-resolver@3",
-    "contentHash": "1f899988"
+    "version": "performance-resolver@4",
+    "contentHash": "c73a1231"
   },
   "perfInput": {
     "version": "performance-input@3",

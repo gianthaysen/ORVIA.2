@@ -90,6 +90,7 @@ await page.evaluate(() => { try { sessionStorage.removeItem('orvia_sw_reload_at'
 await swUpdate();
 const got2 = await waitPhase(2, 30000);
 ok('B1 nach dem Deploy laeuft OHNE Zutun der neue Code', got2 === true, 'phase=' + (await phase()));
+for (let _w = 0; _w < 50 && loads < 2; _w++) await page.waitForTimeout(100);   /* v8-477: wie C3 — load-Ereignis der neuen Seite abwarten */
 ok('B2 genau EIN automatisches Neuladen (keine Schleife)', loads === 2 && (await page.evaluate(() => window.__mark)) === undefined, 'loads=' + loads);
 await page.waitForTimeout(1500);
 ok('B3 danach bleibt die Seite stehen', loads === 2);

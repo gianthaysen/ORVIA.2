@@ -697,7 +697,7 @@
       out.distM = u.distM != null ? u.distM : null;
       if (u.sportId === 'running' && u.minutes > 0) {                                  // v8-470/471: 80-%-Regel
         var _m = (u._a && u._a.metrics) || {}, _ri = runIntensity({ durSec: u._a && u._a.durationSeconds > 0 ? u._a.durationSeconds : u.minutes * 60, dist: hrDistribution(_m.streams), zones: u._a ? _zonesOf(u._a) : null,
-          avgHr: u._a ? (u._a.summary && u._a.summary.avgHr) : u._hrAvg, rpe: u.rpe, hardPlanned: /interval|tempo|schwelle/i.test(String((u._a && (u._a.title || (u._a.summary && u._a.summary.name))) || '')) }, { hrMax: _hrM, lthr: O.lthrBpm || null });
+          avgHr: u._a ? (u._a.summary && u._a.summary.avgHr) : u._hrAvg, rpe: u.rpe, hardPlanned: /interval|tempo|schwelle/i.test(String((u._a && (u._a.title || (u._a.summary && u._a.summary.name))) || '')) }, { hrMax: _hrM, lthr: (O.lthrAt && O.lthrAt(u._a && u._a.startedAt ? String(u._a.startedAt).slice(0, 10) : null)) || O.lthrBpm || null });
         if (_ri) out.runIntensity = _ri;
       }
       out.startedAt = (u._a && u._a.startedAt) || null; out.durationSeconds = (u._a && u._a.durationSeconds) || null;

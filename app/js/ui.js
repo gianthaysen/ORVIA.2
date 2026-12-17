@@ -8719,6 +8719,8 @@ function gmGoalForecastCard(lvl,perfBySport,pqEval){
       '<div class="fc-corridor"><div class="fc-band" style="left:12%;right:12%;opacity:.18"></div></div>'+
       '<div class="mini-note">'+icon('info','xs')+'<div>'+why+cta+'</div></div></div>';
   }
+  /* v8-477: heute, zum Termin und Wunsch getrennt — mit gemessener Entwicklung. Ohne Athletenmodell bleibt die bisherige Karte. */
+  try{var _bn=gmGoalBottleneckText(pqEval),_ac=(window.ORVIA&&ORVIA.athlete&&isRunDistanceGoal(goal))?ORVIA.athlete.card(goal,runPerf,_bn?'<div class="goalmeta fc-bottleneck"><span>' + _uiT('ui.engpass_diese_woche') + '</span><span>'+gmEsc(_bn)+'</span></div>':''):'';if(_ac)return _ac;}catch(_){ }
   /* Der Korridor ist eine SPANNE. Die Bandbreite kommt aus Belegstufe und Alter
      der Referenz (evidence.bandFor) — ein schwacher oder alter Wert erzeugt ein
      sichtbar breiteres Band. Genau das soll man sehen. */
@@ -9079,6 +9081,7 @@ function renderGMPlan(){
      Fehlt fuer eine Sportart die Referenz, bleibt es dort bei „—" MIT Grund,
      waehrend die anderen Sportarten echte Vorgaben zeigen. */
   var _perf=null;
+  try{if(window.ORVIA&&ORVIA.athlete)ORVIA.athlete.tick();}catch(_){ }   /* v8-477: Leistungsverlauf zuerst fortschreiben */
   try{
     if(window.ORVIA&&ORVIA.performanceResolver){
       var _acts=[];try{if(ORVIA.activityStore&&ORVIA.activityStore.listActivities)_acts=ORVIA.activityStore.listActivities();}catch(_a){}
@@ -9160,7 +9163,7 @@ function renderGMPlan(){
          eine gemessene. Ohne Referenz erscheint nichts (kein erfundener Bereich). */
       try{
         if(_wOff<2&&!it.race&&_perfBySport&&window.ORVIA&&ORVIA.performanceZones&&ORVIA.performanceZones.targetForUnit){   /* v8-476: keine heutige Pace fuer spaetere Wochen */
-          var _tg=ORVIA.performanceZones.targetForUnit(it,_perfBySport);
+          var _pd=dayKeys&&dayKeys[di],_tg=ORVIA.performanceZones.targetForUnit(it,(_pd&&_pd<todayStr()&&window.ORVIA.athlete&&ORVIA.athlete.perfAt(_pd))||_perfBySport);   /* v8-477: Vergangenes behaelt seinen damaligen Wert */
           if(_tg&&_tg.ok&&_tg.text){
             /* 0b: eine Skala fuer die ganze Engine. ORVIA.evidence.marker() ist die
                  einzige Stelle, die Belegstufe in ein Zeichen uebersetzt — vorher stand
@@ -9456,7 +9459,8 @@ function gmWeekSumHTML(n,week){
     if(n===0&&w){var done=Math.round((weekRunKm(0)||0)*10)/10;h+=c(fmtDe(done)+' / '+fmtDe(Math.max(w.goalKm||0,w.weekKm||0))+' km',_uiT('ui.ws_lauf'));}
     else if(s.run||s.race)h+=c(fmtDe(s.run)+' km'+(s.race?' + '+fmtDe(Math.round(s.race*10)/10):''),_uiT(s.race?'ui.ws_lauf_race':'ui.ws_lauf'));
     if(s.bike)h+=c(fmtDe(s.bike)+' min',_uiT('ui.ws_rad'));if(s.swim)h+=c(fmtDe(s.swim)+' m',_uiT('ui.ws_schwimm'));if(s.gym)h+=c(s.gym+' ×',_uiT('ui.ws_kraft'));
-    return h?'<div class="card tight ws-card"><div class="week-progress">'+h+'</div></div>':'';
+    var pf='';if(n>1&&window.ORVIA&&ORVIA.athlete){var _o=ORVIA.athlete.weekPace(n);if(_o)pf='<div class="ws-p">'+gmEsc(_uiT('ui.ws_schwelle',_o))+'</div>';}   /* v8-477: vorlaeufiger Leistungsbereich */
+    return h?'<div class="card tight ws-card"><div class="week-progress">'+h+'</div>'+pf+'</div>':'';
   }catch(_){return '';}
 }
 /* Vorwaerts (was der Plan erreicht) gegen Rueckwaerts (was die Distanz ueblicherweise braucht). Aendert nie den Plan. */
