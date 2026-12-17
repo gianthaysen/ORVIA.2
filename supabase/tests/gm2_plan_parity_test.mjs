@@ -104,6 +104,7 @@ if(blk){
      nicht. Der Stub liefert '' — was die Karte mit einer echten Verordnung
      zeigt, prueft rx_preview_ui_test im Browser. */
   globalThis.gmRxLinesHTML=()=>'';
+  globalThis.unitHF=()=>null;   /* v8-475: Detailseite zeigt Puls nur mit Daten */
   let evalOk=true,err='';
   try{(0,eval)(blk);}catch(e){evalOk=false;err=String(e);}
   ok('Block evaluiert mit Fixtures', evalOk, err);
@@ -166,8 +167,8 @@ if(blk){
     if(typeof globalThis.gmOpenSessionPage==='function'){
       globalThis.gmOpenSessionPage(0,0);
       const pg=el('gmPage').innerHTML;
-      ok('Session-Vollseite: pageHead + plan-hero + 4 wp + coach-card', /page-head/.test(pg)&&/plan-hero/.test(pg)&&(pg.match(/class="wp"/g)||[]).length===4&&/coach-card/.test(pg));
-      ok('Session-KPIs ohne Quelle ⇒ —, Coach ohne kanonischen Text ⇒ Missing-State', (pg.match(/<b>—<\/b>/g)||[]).length>=3&&/noch nicht verfügbar|Noch nicht verfügbar|Aus deinem Wochenplan/.test(pg));
+      ok('Session-Vollseite v8-475: pageHead + plan-hero, nur vorhandene Kennzahlen',/page-head/.test(pg)&&/plan-hero/.test(pg)&&(pg.match(/class="wp"/g)||[]).length>=1);
+      ok('Session v8-475: keine leeren Felder, keine Konfidenz, kein Platzhaltertext',!/<b>—<\/b>/.test(pg)&&!/onfiden/i.test(pg)&&!/externen Trainingsengine/.test(pg));
     } else ok('gmOpenSessionPage existiert', false);
   }
 }

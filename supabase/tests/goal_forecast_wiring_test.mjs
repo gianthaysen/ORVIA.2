@@ -158,7 +158,7 @@ sec('Z5 · Der Renderer zeigt Zahlen statt Vertroestung');
   const cardSrc = viewSrc + '\n' +
     'var GM_FEAS_TEXT=' + /var GM_FEAS_TEXT=\{[^;]*\};/.exec(uiRaw)[0].replace('var GM_FEAS_TEXT=', '') + '\n' +
     'var GM_MISSING_TEXT=' + /var GM_MISSING_TEXT=\{[^;]*\};/.exec(uiRaw)[0].replace('var GM_MISSING_TEXT=', '') + '\n' +
-    sliceBalanced(uiRaw, 'function gmGoalForecastCard(') + '\n' +
+    sliceBalanced(uiRaw, 'function gmGoalForecastCard(') + '\n' + sliceBalanced(uiRaw, 'function gmForecastScale(') + '\n' +   /* v8-475 */
     /* S3b (v8-402): Realismus-Helfer gehoeren zur Karte */
     sliceBalanced(uiRaw, 'function gmGoalRealismNow(') + '\n' + sliceBalanced(uiRaw, 'function gmFmtSecHMS(') + '\n' +
     sliceBalanced(uiRaw, 'function gmGoalVerdictText(') + '\n' + sliceBalanced(uiRaw, 'function gmGoalVerdictHTML(') + '\n' +

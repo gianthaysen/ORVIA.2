@@ -302,10 +302,12 @@
       out.subscores[k] = parts[k].score;
       if (parts[k].score.applicable) applicableCount++;
       var lim = parts[k].limiting || [];
+      (out.limitingBy = out.limitingBy || {})[k] = lim.slice();   /* v8-475: Grund je Bereich, fuer die Erklaerung */
       for (var li = 0; li < lim.length; li++) if (out.limitingFactors.indexOf(lim[li]) < 0) out.limitingFactors.push(lim[li]);
     }
     var dq = dataScore(i, applicableCount);
     out.subscores.dataQuality = dq.score;
+    out.limitingBy.dataQuality = dq.limiting.slice();
     for (var di = 0; di < dq.limiting.length; di++)
       if (out.limitingFactors.indexOf('data:' + dq.limiting[di]) < 0) out.limitingFactors.push('data:' + dq.limiting[di]);
 

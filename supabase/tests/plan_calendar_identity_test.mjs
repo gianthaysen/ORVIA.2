@@ -101,7 +101,7 @@ sec('K2 · Occurrence der DARGESTELLTEN Woche — Datum vom Klick');
     todayStr: d => (d ? new Date(d.getTime() - d.getTimezoneOffset() * 60000) : new Date(Date.now() - new Date().getTimezoneOffset() * 60000)).toISOString().slice(0, 10)
   };
   const run = new Function('window', 'activeWeekPlan', 'openUnit', 'toast', 'todayStr', 'ORVIA',
-    chain + '\nreturn planEntryClick;')(env.window, env.activeWeekPlan, env.openUnit, env.toast, env.todayStr, env.window.ORVIA);
+    /* v8-475: Einheit der geblaetterten Woche */ 'function _weekOffOf(){return 1;}function gmPlanForOffset(){return { days: activeWeekPlan() };}\n' + chain + '\nreturn planEntryClick;')(env.window, env.activeWeekPlan, env.openUnit, env.toast, env.todayStr, env.window.ORVIA);
   run(0, 0, nextWeekSameWeekday);
   ok('planEntryClick fragt den Resolver mit der Occurrence der GEBLAETTERTEN Woche',
     seen.length === 1 && seen[0] === 'po:' + nextWeekSameWeekday + ':psg:0:0:iv', seen[0]);

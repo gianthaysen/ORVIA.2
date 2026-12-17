@@ -269,7 +269,7 @@ const pv = await page.evaluate(() => {
     aNoSkip: !/pvar-skip/.test(hA),
     cSkips: (hC.match(/pvar-skip/g) || []).length,
     cSkipLabel: /Entfällt \(C\)/.test(hC),
-    cKeepsCore: /Intervalle 6×800/.test(hC) && /Long Run/.test(hC),
+    cKeepsCore: /Intervalle 6×800/.test(hC) && /Long Run|Lockerer Lauf/.test(hC) /* v8-475: unter 4 km heisst er nicht Long Run */,
     allVisible: (hC.match(/session-card(?! rest)/g) || []).length >= 4,
     unchanged: planAfter === planSeeded,
     cellsReal: /<b>2<\/b><span>EINHEITEN/.test(hC) && /<b>5<\/b><span>RUHETAGE/.test(hC) };
