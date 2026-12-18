@@ -51,13 +51,18 @@
     if (st.uid !== u) { if (evOpening !== u) { evOpening = u; try { S.open().then(function () { try { if (activeTab() === 'leistung' && typeof root.renderGMProfile === 'function' && !root._gmProfRoute) root.renderGMProfile(); } catch (e) { } }); } catch (e) { } } return { ready: false, status: st }; }
     var l = []; try { l = S.entries(); } catch (e) { }
     var fc = 0, since = null; l.forEach(function (x) { if (x.kind === 'forecast') fc++; if (x.day && (!since || x.day < since)) since = x.day; });
-    var res = 0; try { res = E && E.results ? E.results(l).length : 0; } catch (e) { }
-    return { ready: true, status: st, forecasts: fc, results: res, since: since };
+    var res = 0, checked = 0;
+    try {
+      var races = E.results(l).filter(function (r) { return E.RANK[r.src] >= 3; });
+      res = races.length;
+      if (res && fc) checked = E.pairTimes(E.forecasts(l), races).rows.filter(function (r) { return !!r.m.B; }).length;
+    } catch (e) { return { ready: false, status: st }; }
+    return { ready: true, status: st, forecasts: fc, results: res, checked: checked, since: since };
   }
   function evidenceCardHTML(ev) {
     if (!ev) return '';
     var s = ev.status || {}, store = s.volatile ? T('ev.sp_volatile') : s.phase === 'ok' ? (s.open ? T('ev.sp_open', { n: s.open }) : T('ev.sp_ok')) : s.phase === 'no_table' ? T('ev.sp_no_table') : (s.phase === 'offline' || s.phase === 'error') ? T('ev.sp_' + s.phase, { n: s.open || 0 }) : T('ev.sp_idle');
-    var n = function (v) { return ev.ready ? String(v) : '—'; }, foot = !ev.ready ? T('ev.lade') : !ev.forecasts ? T('ev.karte_leer') : !ev.results ? T('ev.karte_ohne_erg') : T('ev.karte_mit_erg', { n: ev.results });
+    var n = function (v) { return ev.ready ? String(v) : '—'; }, foot = !ev.ready ? T('ev.lade') : !ev.forecasts ? T('ev.karte_leer') : !ev.results ? T('ev.karte_ohne_erg') : !ev.checked ? T('ev.karte_ohne_paar') : T('ev.karte_mit_erg', { n: ev.checked });
     return '<div class="pvev-card tap" role="button" tabindex="0" data-gm-slot="profile-evidence" onclick="gmOpenProfPage(\'evidence\')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();gmOpenProfPage(\'evidence\')}">' +
       '<div class="pvev-top"><div class="pvev-ic">' + ic('gauge', 'sm') + '</div><div class="pvev-b"><div class="pvev-t">' + esc(T('ev.titel')) + '</div><div class="pvev-d">' + esc(T('ev.zeile')) + '</div></div>' + ic('chev', 'sm') + '</div>' +
       '<div class="pvev-stats"><div><b>' + esc(n(ev.forecasts)) + '</b><span>' + esc(T('ev.vorh')) + '</span></div><div><b>' + esc(n(ev.results)) + '</b><span>' + esc(T('ev.erg')) + '</span></div><div><b class="pvev-st">' + esc(store) + '</b><span>' + esc(T('ev.speicher')) + '</span></div></div>' +

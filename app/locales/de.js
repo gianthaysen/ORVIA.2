@@ -5268,6 +5268,7 @@
     'ev.w_ok': 'Aufzeichnung gelöscht',
     'ev.karte_leer': 'Noch keine Vorhersage aufgezeichnet. Das beginnt automatisch, sobald ORVIA einen Plan und Leistungsdaten hat.',
     'ev.karte_ohne_erg': 'Noch kein Rennen oder Test zum Vergleich. Erst ein Ergebnis zeigt, wie genau ORVIA liegt.',
-    'ev.karte_mit_erg': '{n} Ergebnisse geprüft. Tippe für die Auswertung.'
+    'ev.karte_ohne_paar': 'Für die erfassten Ergebnisse fehlt eine passende frühere ORVIA-Prognose.',
+    'ev.karte_mit_erg': 'Geprüfte ORVIA-Prognosen: {n}. Tippe für die Auswertung.'
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);
