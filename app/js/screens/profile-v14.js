@@ -42,10 +42,32 @@
 
   /* ---------- Datensammlung (fail-open je Quelle) ---------- */
   var ROLE_KEY = { main: 'pv.role_main', secondary: 'pv.role_secondary', maintain: 'pv.role_maintain', longterm: 'pv.role_longterm' };
+  /* v8-489 · „Wie gut liegt ORVIA?“: nur Zaehlungen aus dem Speicher, keine Auswertung beim Zeichnen des Profils.
+     Ist der Speicher fuer dieses Konto noch nicht geladen, wird er EINMAL geoeffnet und der Reiter danach neu gezeichnet. */
+  var evOpening = null;
+  function evidenceOf() {
+    var S = O.evidenceStore, E = O.evidenceCore; if (!S || !O.evidenceView) return null; var u = O.user && O.user.id, st = null; try { st = S.status(); } catch (e) { return null; }
+    if (!u) return { ready: false, status: st };
+    if (st.uid !== u) { if (evOpening !== u) { evOpening = u; try { S.open().then(function () { try { if (activeTab() === 'leistung' && typeof root.renderGMProfile === 'function' && !root._gmProfRoute) root.renderGMProfile(); } catch (e) { } }); } catch (e) { } } return { ready: false, status: st }; }
+    var l = []; try { l = S.entries(); } catch (e) { }
+    var fc = 0, since = null; l.forEach(function (x) { if (x.kind === 'forecast') fc++; if (x.day && (!since || x.day < since)) since = x.day; });
+    var res = 0; try { res = E && E.results ? E.results(l).length : 0; } catch (e) { }
+    return { ready: true, status: st, forecasts: fc, results: res, since: since };
+  }
+  function evidenceCardHTML(ev) {
+    if (!ev) return '';
+    var s = ev.status || {}, store = s.volatile ? T('ev.sp_volatile') : s.phase === 'ok' ? (s.open ? T('ev.sp_open', { n: s.open }) : T('ev.sp_ok')) : s.phase === 'no_table' ? T('ev.sp_no_table') : (s.phase === 'offline' || s.phase === 'error') ? T('ev.sp_' + s.phase, { n: s.open || 0 }) : T('ev.sp_idle');
+    var n = function (v) { return ev.ready ? String(v) : '—'; }, foot = !ev.ready ? T('ev.lade') : !ev.forecasts ? T('ev.karte_leer') : !ev.results ? T('ev.karte_ohne_erg') : T('ev.karte_mit_erg', { n: ev.results });
+    return '<div class="pvev-card tap" role="button" tabindex="0" data-gm-slot="profile-evidence" onclick="gmOpenProfPage(\'evidence\')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();gmOpenProfPage(\'evidence\')}">' +
+      '<div class="pvev-top"><div class="pvev-ic">' + ic('gauge', 'sm') + '</div><div class="pvev-b"><div class="pvev-t">' + esc(T('ev.titel')) + '</div><div class="pvev-d">' + esc(T('ev.zeile')) + '</div></div>' + ic('chev', 'sm') + '</div>' +
+      '<div class="pvev-stats"><div><b>' + esc(n(ev.forecasts)) + '</b><span>' + esc(T('ev.vorh')) + '</span></div><div><b>' + esc(n(ev.results)) + '</b><span>' + esc(T('ev.erg')) + '</span></div><div><b class="pvev-st">' + esc(store) + '</b><span>' + esc(T('ev.speicher')) + '</span></div></div>' +
+      '<div class="pvev-foot">' + esc(foot) + '</div></div>';
+  }
   function collect() {
     var d = { today: today(), profile: null, sports: [], goals: [], mainGoalId: null, planInput: null, engine: null, feasibility: null,
       strength: null, season: null, weekStats: null, load: null, conflicts: [], matches: {}, bests: null, bestsAll: null,
-      strengthRecords: [], vo2: null, hfMax: null, restingHr: null, threshold: null, activitiesCount: null };
+      strengthRecords: [], vo2: null, hfMax: null, restingHr: null, threshold: null, activitiesCount: null, evidence: null };
+    d.evidence = evidenceOf();
     var P = null; try { P = root.PROFILE || null; } catch (e) {}
     d.profile = P;
     try { d.sports = (P && Array.isArray(P.sports) ? P.sports : []).map(function (s) {
@@ -315,6 +337,7 @@
       '<div class="kpi"><b>' + esc(d.load && d.load.ctl != null ? d.load.ctl : '—') + '</b><span>' + esc(T('pv.fitness')) + '</span><small>' + esc(d.load && d.load.suppressed ? T('pv.last_unsicher') : 'CTL') + '</small></div>' +
       '<div class="kpi"><b>' + esc(d.load && d.load.acwr != null ? fmtDe(d.load.acwr, 2) : '—') + '</b><span>ACWR</span><small>' + esc(d.load && d.load.acwr != null ? (d.load.acwr >= 0.8 && d.load.acwr <= 1.3 ? T('pv.im_korridor') : T('pv.ausserhalb')) : T('pv.zu_wenig_daten')) + '</small></div></div>';
     }
+    h += evidenceCardHTML(d.evidence);
     /* Bestzeiten Laufen */
     var b = d.bests, keys = [['5 km', 't5', 'k5'], ['10 km', 't10', 'k10'], ['HM', 't21', 'k21'], ['M', 't42', 'k42']];
     h += sectlabel(T('pv.bestzeiten_laufen'), { label: esc(T('pv.alle')), onclick: "gmOpenProfPage('bestTimes')" });

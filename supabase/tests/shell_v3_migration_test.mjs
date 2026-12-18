@@ -71,9 +71,9 @@ ok('Hero-Skin für renderCommand vorhanden (GM7: GM-.hero statt Legacy-.occ)',
 // --- Service Worker: genau ein Bump auf die nächste echte Version ---
 /* Version wandert je Release-Slice weiter (D2: v8-196). Invariante: genau EINE definierte
    Cache-Version, mindestens v8-195 (die Version des Shell-Releases). */
-const _swv=sw.match(/const C = 'orvia-v8-(\d+)'/);
+const _swv=sw.match(/const C = 'orvia-v8-(\d+)(?:\.\d+)?'/);   /* v8-486.1: Nachbesserungen tragen .N wie der Worker (v8-480.1) */
 ok('SW-Cache-Version definiert und ≥ v8-195', !!_swv && +_swv[1]>=195);
-ok('SW-Version nur einmal definiert', (sw.match(/orvia-v8-\d+/g)||[]).length===1);
+ok('SW-Version nur einmal definiert', (sw.match(/orvia-v8-\d+(?:\.\d+)?/g)||[]).length===1);
 
 console.log('\n'+(fail?fail+' FAILED':'shell_v3_migration: ALL PASSED')+' ('+pass+' ok)');
 if(fail)process.exit(1);

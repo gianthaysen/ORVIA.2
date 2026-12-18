@@ -644,10 +644,15 @@ function _journalPlan(raw,out,w,ti){
   }catch(_){ }
 }
 function _journalDay(){
-  try{var d=getDecision();if(!d||!d._r)return;var gr=Calc.readinessGrouped(d._r.parts);
-    _journalAdd({kind:'day',t:new Date().toISOString(),build:_buildNo(),week:todayStr(),day:[d.score,d.dayState,(d.recommendedSession||{}).label||null].join(' · '),reasons:(d.triggers||[]).map(function(t){return t.title;}),basis:{why:null,readiness:d._r.score,grouped:gr&&gr.score,groups:gr&&gr.groups,parts:d._r.parts.map(function(p){return [p[0],Math.round(p[1]),p[2]];}),watchOnly:!!(d.basis&&d.basis.watchOnly)}});}catch(_){ }
+  /* v8-489: Messgrundlage und Testprotokoll laufen auch an Tagen ohne Tagesentscheidung (vorher kehrte die Funktion davor zurueck:
+     Ergebnisse und Rennen solcher Tage wurden erst am naechsten Tag mit Entscheidung erfasst). */
+  try{_journalDayLog();}catch(_){ }
   if(window.ORVIA&&ORVIA.testLog)ORVIA.testLog.note();
   if(window.ORVIA&&ORVIA.evidenceLog)ORVIA.evidenceLog.tick();   /* v8-485: Gedaechtnis der Vorhersagen und Ergebnisse, liest nur */
+}
+function _journalDayLog(){
+  try{var d=getDecision();if(!d||!d._r)return;var gr=Calc.readinessGrouped(d._r.parts);
+    _journalAdd({kind:'day',t:new Date().toISOString(),build:_buildNo(),week:todayStr(),day:[d.score,d.dayState,(d.recommendedSession||{}).label||null].join(' · '),reasons:(d.triggers||[]).map(function(t){return t.title;}),basis:{why:null,readiness:d._r.score,grouped:gr&&gr.score,groups:gr&&gr.groups,parts:d._r.parts.map(function(p){return [p[0],Math.round(p[1]),p[2]];}),watchOnly:!!(d.basis&&d.basis.watchOnly)}});}catch(_){ }
 }
 /* Was kommt von der Uhr wirklich an? Reine Bestandsaufnahme, nichts wird veraendert. */
 function dataCheck(){

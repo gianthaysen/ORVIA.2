@@ -17,13 +17,13 @@ ende() { echo "❌ $1"; exit "${2:-1}"; }
 case "$ZIEL" in v8-[0-9]*) ;; *) ende "Bitte den Zielstand nennen, z. B.  bash app/tools/rollback.sh v8-469";; esac
 command -v node >/dev/null 2>&1 || ende "node fehlt." 2
 git fetch -q origin || ende "git fetch fehlgeschlagen — ohne Netz kein Ruecksprung." 2
-nr() { git show "$1:sw.js" 2>/dev/null | grep -o "orvia-v8-[0-9]*" | head -1 | sed 's/orvia-v8-//'; }
+nr() { git show "$1:sw.js" 2>/dev/null | grep -oE "orvia-v8-[0-9]+(\.[0-9]+)?" | head -1 | sed 's/orvia-v8-//'; }   # v8-486.1: Nachbesserungen tragen .N
 LIVE=$(nr origin/main); [ -n "$LIVE" ] || ende "Live-Stand nicht lesbar."
 ALT=$(git log origin/main --format='%H %s' | awk -v z="Deploy $ZIEL" '{h=$1; $1=""; sub(/^ /,""); if ($0==z) {print h; exit}}')
 [ -n "$ALT" ] || ende "$ZIEL wurde nie ueber deploy.sh ausgeliefert (kein Commit „Deploy $ZIEL\" auf origin/main)."
 [ "$(nr "$ALT")" = "${ZIEL#v8-}" ] || ende "Commit ${ALT:0:7} traegt nicht $ZIEL."
-LOKAL=$(grep -o "orvia-v8-[0-9]*" app/sw.js 2>/dev/null | head -1 | sed 's/orvia-v8-//')
-NEU=$(( (LIVE > ${LOKAL:-0} ? LIVE : ${LOKAL:-0}) + 1 ))
+LOKAL=$(grep -oE "orvia-v8-[0-9]+" app/sw.js 2>/dev/null | head -1 | sed 's/orvia-v8-//')
+LI=${LIVE%%.*}; NEU=$(( (LI > ${LOKAL:-0} ? LI : ${LOKAL:-0}) + 1 ))
 echo "Live:        v8-$LIVE"
 echo "Ruecksprung: Inhalt von $ZIEL (${ALT:0:7}) als v8-$NEU"
 [ "$JETZT" = "--jetzt" ] || { echo "Nur Vorschau. Ausfuehren mit:  bash app/tools/rollback.sh $ZIEL --jetzt"; exit 0; }
@@ -36,7 +36,7 @@ git rm -rq --ignore-unmatch -- $SATZ && git checkout -q "$ALT" -- $SATZ || ende 
 node - "$NEU" <<'JS' || ende "Build-Nummer oder Inhaltskennung liess sich nicht setzen."
 const fs = require('fs'), path = require('path'), { createHash } = require('crypto'), n = process.argv[2];
 const put = (f, rx, to) => { const s = fs.readFileSync(f, 'utf8'); if (!rx.test(s)) throw new Error(f); fs.writeFileSync(f, s.replace(rx, to)); };
-put('index.html', /(name="orvia-build" content=")[^"]*"/, '$1orvia-v8-' + n + '"'); put('sw.js', /const C = 'orvia-v8-\d+'/, "const C = 'orvia-v8-" + n + "'");
+put('index.html', /(name="orvia-build" content=")[^"]*"/, '$1orvia-v8-' + n + '"'); put('sw.js', /const C = 'orvia-v8-\d+(?:\.\d+)?'/, "const C = 'orvia-v8-" + n + "'");
 const sw = fs.readFileSync('sw.js', 'utf8'), list = Function('"use strict"; return ' + /const ASSETS = (\[[\s\S]*?\]);/.exec(sw)[1] + ';')(), h = createHash('sha256');
 for (const a of [...new Set(list.map(a => a === './' ? './index.html' : a))].sort()) { const f = path.join('.', a.replace(/^\.\//, '').split('?')[0]); if (!fs.existsSync(f)) throw new Error('fehlt: ' + a); h.update(a + '\0'); h.update(fs.readFileSync(f)); h.update('\0'); }
 fs.writeFileSync('sw.js', sw.replace(/const REV = '[^']*';/, "const REV = '" + h.digest('hex').slice(0, 12) + "';"));

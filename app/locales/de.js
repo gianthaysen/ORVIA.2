@@ -5265,6 +5265,9 @@
     'ev.q_ja_r': 'Zurücksetzen',
     'ev.q_nein': 'Abbrechen',
     'ev.w_fehler': 'Löschen auf dem Server ist fehlgeschlagen. Es wurde nichts gelöscht.',
-    'ev.w_ok': 'Aufzeichnung gelöscht'
+    'ev.w_ok': 'Aufzeichnung gelöscht',
+    'ev.karte_leer': 'Noch keine Vorhersage aufgezeichnet. Das beginnt automatisch, sobald ORVIA einen Plan und Leistungsdaten hat.',
+    'ev.karte_ohne_erg': 'Noch kein Rennen oder Test zum Vergleich. Erst ein Ergebnis zeigt, wie genau ORVIA liegt.',
+    'ev.karte_mit_erg': '{n} Ergebnisse geprüft. Tippe für die Auswertung.'
   };
 })(typeof globalThis !== 'undefined' ? globalThis : this);

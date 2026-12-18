@@ -101,9 +101,9 @@ if [ ${#abw[@]} -eq 0 ]; then ok "kein Inhalt weicht ab"; else
   rot "${#abw[@]} Datei(en) weichen ab (alter Stand oben):"; printf '     %s\n' "${abw[@]}" | head -20; fi
 
 echo "══ 4 · Versionsgleichstand ══"
-lv=$(grep -o "orvia-v8-[0-9]*" app/sw.js | head -1)
-fv=$(git show origin/main:sw.js 2>/dev/null | grep -o "orvia-v8-[0-9]*" | head -1)
-mv=$(git show origin/main:index.html 2>/dev/null | grep -o 'orvia-build" content="[^"]*"' | grep -o 'orvia-v8-[0-9]*')
+lv=$(grep -oE "orvia-v8-[0-9]+(\.[0-9]+)?" app/sw.js | head -1)
+fv=$(git show origin/main:sw.js 2>/dev/null | grep -oE "orvia-v8-[0-9]+(\.[0-9]+)?" | head -1)
+mv=$(git show origin/main:index.html 2>/dev/null | grep -o 'orvia-build" content="[^"]*"' | grep -oE 'orvia-v8-[0-9]+(\.[0-9]+)?')
 [ "$lv" = "$fv" ] && ok "sw.js: lokal und oben $fv" || rot "sw.js: lokal $lv, oben $fv"
 [ "$fv" = "$mv" ] && ok "index.html Build-Marker: $mv" || rot "Build-Marker $mv passt nicht zu sw.js $fv"
 

@@ -21,7 +21,7 @@ const C = (sw.match(/const C = '([^']+)'/) || [])[1], REV = (sw.match(/const REV
 sec('K · Kennung');
 {
   const meta = (idx.match(/name="orvia-build" content="([^"]+)"/) || [])[1];
-  ok('K1 Build ab v8-450, in sw.js und index.html gleich', /^orvia-v8-(\d+)$/.test(C) && Number(C.slice(9)) >= 450 && meta === C, C + ' / ' + meta);
+  ok('K1 Build ab v8-450, in sw.js und index.html gleich (Nachbesserung .N erlaubt, v8-486.1)', /^orvia-v8-(\d+)(\.\d+)?$/.test(C) && parseInt(C.slice(9), 10) >= 450 && meta === C, C + ' / ' + meta);
   ok('K2 Build-Nummer steht genau einmal in sw.js (keine zweite, vergessene Kennung)', (sw.match(/orvia-v8-\d+/g) || []).length === 1);
   const r = GEN.computeRev(APP);
   ok('K3 Inhaltskennung REV passt zum Inhalt aller vorab gespeicherten Dateien (sonst: node app/tools/gen-sw-rev.mjs)', REV === r.rev && !r.missing.length && r.files > 150, REV + ' / ' + r.rev + ' (' + r.files + ' Dateien)');
