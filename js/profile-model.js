@@ -703,7 +703,7 @@
 
 
   // ---- Performance (strukturiert; alte Freitexte unter _legacyText erhalten) ----
-  var PERF_SOURCES = ['manual', 'garmin', 'strava', 'apple_health', 'import', 'calculated', 'activity'];   /* 'activity' (S1/E4): gemessen aus Aktivitaeten, pb-sync.js */
+  var PERF_SOURCES = ['manual', 'garmin', 'strava', 'apple_health', 'import', 'calculated', 'activity', 'zwift', 'test'];   /* 'activity' (S1/E4): gemessen aus Aktivitaeten, pb-sync.js */
   var SET_TYPES = ['working', 'top_set', 'test', 'estimated_1rm'];
   function _src(s) { return PERF_SOURCES.indexOf(s) >= 0 ? s : 'manual'; }
   function _num(v) { return (v == null || v === '' || isNaN(parseFloat(v))) ? null : parseFloat(v); }
@@ -744,7 +744,7 @@
       vo2max: normalizePerfMetric(p.vo2max),
       restingHr: normalizePerfMetric(p.restingHr),
       maxHr: normalizePerfMetric(p.maxHr),
-      ftp: Object.assign(normalizePerfMetric(p.ftp), { valueWatts: _posOrNull(p.ftp && p.ftp.valueWatts), wattsPerKg: _posOrNull(p.ftp && p.ftp.wattsPerKg) }),
+      ftp: Object.assign(normalizePerfMetric(p.ftp), { valueWatts: _posOrNull(p.ftp && p.ftp.valueWatts), wattsPerKg: _posOrNull(p.ftp && p.ftp.wattsPerKg), indoorWatts: _posOrNull(p.ftp && p.ftp.indoorWatts), outdoorWatts: _posOrNull(p.ftp && p.ftp.outdoorWatts) }),
       thresholdPace: Object.assign(normalizePerfMetric(p.thresholdPace), { secondsPerKm: _posOrNull(p.thresholdPace && p.thresholdPace.secondsPerKm) }),
       cssPace: Object.assign(normalizePerfMetric(p.cssPace), { secondsPer100m: _posOrNull(p.cssPace && p.cssPace.secondsPer100m) }),
       rowing2k: Object.assign(normalizePerfMetric(p.rowing2k), { timeSeconds: _posOrNull(p.rowing2k && p.rowing2k.timeSeconds) }),

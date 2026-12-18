@@ -9,6 +9,13 @@
    DIESES MODELL geht von dem aus, was gelaufen WURDE:
      Basis     Mittel der besten drei der letzten vier ABGESCHLOSSENEN Wochen (eine Krankheits-
                oder Entlastungswoche zieht sie nicht herunter; zwei schon). Ohne Laeufe: START.
+     v8-483    BEFUND der Langzeitsimulation (52 Wochen, gesunde Athleten, 93 % erledigt): der Umfang SCHRUMPFTE. Ein Mittel aus drei Wochen liegt im
+               Aufbau immer hinter der letzten, jede Entlastung warf einen Schritt zurueck, eine ausgefallene Einheit senkte die Basis dauerhaft,
+               und nach Urlaub oder Rennen blieb der Umfang fuer Monate auf dem Rest stehen. Jetzt:
+                 Aufbau ab 20 km   staerkste der letzten vier Wochen, hoechstens 10 % ueber der zweitstaerksten (ein Ausreisser traegt nichts)
+                 Rueckkehr         Niveau = Mittel der dritt- und viertstaerksten der letzten 16 Wochen: mindestens drei Wochen muessen es belegen [Heuristik] — nur ohne Beschwerden und nach guter Reaktion;
+                                   limit() laesst weiter hoechstens +3 km je Woche zu
+                 ohne Termin       dieses Niveau wird gehalten, kaufmaennisch gerundet (Abrunden frass 25 % im Jahr)
      Aufbau    gleichmaessig von der Basis zum Zielumfang (PEAK je Distanz und Stand), der vier
                Wochen vor dem Rennen erreicht wird — je Woche hoechstens STEP. Reicht die Zeit
                nicht, wird der Zielumfang eben nicht erreicht; die Steigerung bleibt begrenzt.
@@ -31,7 +38,7 @@
 (function (root) {
   root.ORVIA = root.ORVIA || {};
   var O = root.ORVIA;
-  var VERSION = 'run-week-model@8';
+  var VERSION = 'run-week-model@9';
   var LEVELS = ['beginner', 'intermediate', 'advanced', 'competitive'];
   var PEAK = {
     5:       { beginner: 25, intermediate: 35, advanced: 45, competitive: 60 },
@@ -64,6 +71,11 @@
     if (!hist.length || hist.some(function (v) { return _num(v) == null || v < 0; })) return null;   /* unbekannt ist nicht null Kilometer */
     var top = hist.slice().sort(function (a, b) { return b - a; }), max = top[0];
     var used = top.slice(0, 3), base = used.reduce(function (a, b) { return a + b; }, 0) / used.length;
+    var long = (i.longKm || []).slice(0, 16).map(function (v) { return _num(v) || 0; }).sort(function (a, b) { return b - a; }), lvl = long.length >= 8 ? (long[2] + long[3]) / 2 : null;
+    /* Nur wer gerade laeuft: nach zwei leeren Wochen bleibt die vorsichtige Basis (V5), der Rueckweg beginnt mit der ersten gelaufenen Woche. */
+    var running = Math.max(_num(hist[0]) || 0, _num(hist[1]) || 0) > 0;
+    if (running && top.length >= 2 && Math.max(top[0], lvl || 0) >= DELOAD_FROM) base = Math.max(base, Math.min(top[0], top[1] * 1.1));
+    if (running && lvl >= DELOAD_FROM && i.grow === 'normal') base = Math.max(base, lvl);
     var basis = 'measured', maxRaw = max, base0 = base;
     if (base < START[level] * 0.5) { base = START[level] / (1 + STEP[level]); max = Math.max(max, base); basis = 'start'; }
     var ahead = Math.max(0, Math.round(_num(i.ahead) || 0));
@@ -84,8 +96,10 @@
       } else small = { grow: Math.min(6, Math.max.apply(null, ch.slice(0, 8))), last: 0 };   /* nach Pause: nie mehr als davor, hoechstens 6 km */
     }
     var out = { version: VERSION, km: null, base: Math.round(base * 10) / 10, basis: basis, peakKm: cls ? PEAK[cls][level] : null, level: level, phase: 'hold' };
+    /* Halten: zum eigenen Niveau hin, nie darueber. Kleine Umfaenge hoechstens einen Schritt je Woche. */
+    var hold = function () { if (!small) return Math.round(lvl != null && i.grow === 'normal' ? lvl : base); if (!(small.last > 0) || lvl == null) return _half(small.last || small.grow); return _half(small.last >= lvl ? lvl : Math.min(lvl, small.grow)); };
     var w0 = _num(i.weeksToRace), step = STEP[level];
-    if (w0 == null) { out.km = small ? _floorHalf(small.last || small.grow) : Math.round(base); return out; }
+    if (w0 == null) { out.km = hold(); return out; }
     var w = w0 - ahead;
     if (w < 1) { out.km = 0; out.phase = 'past'; return out; }
     /* v8-471: Entlastung erst ab 20 km Basis — eine 9-km-Woche auf 6 zu kuerzen entlastet nichts, es bremst nur den Aufbau. */
@@ -101,10 +115,10 @@
       v = small ? small.last * 0.8 : Math.max(base, ramp(steps(ahead))) * DELOAD; out.phase = 'deload';
     } else {
       v = ramp(steps(ahead)); out.phase = cls ? 'build' : 'hold';
-      if (small) v = cls ? Math.min(small.grow, Math.max(peak, small.last)) : (small.last || small.grow);
+      if (small) v = cls ? Math.min(small.grow, Math.max(peak, small.last)) : hold(); else if (!cls) v = hold();
     }
     out.exactKm = Math.round(v * 100) / 100;
-    out.km = small ? _floorHalf(v) : Math.round(v);
+    out.km = small || v > base ? _floorHalf(v) : Math.round(v);   /* v8-483: beim Steigern nie aufrunden, sonst wurden aus 8 % gut 9 % */
     return out;
   }
 
@@ -146,7 +160,9 @@
   var STEP_KM = 3, CAP_MIN = 6;
   function limit(input) {
     var i = input || {}, base = Math.max.apply(null, [0].concat((i.weeksKm || []).slice(0, 2).map(function (v) { return _num(v) || 0; })));
-    return i.held ? Math.max(MIN_RUN, base) : Math.max(CAP_MIN, base + STEP_KM);
+    /* v8-483: nach einer Woche, die weniger als halb so gross war wie die davor, wird nicht zugleich gesteigert (Ausfall ist kein Aufbau). */
+    var w0 = _num((i.weeksKm || [])[0]) || 0, w1 = _num((i.weeksKm || [])[1]) || 0, step = w1 > 0 && w0 < w1 * 0.5 ? 0 : STEP_KM;
+    return i.held ? Math.max(MIN_RUN, base) : Math.max(CAP_MIN, base + step);
   }
   function order(runs) {
     var easy = 0;

@@ -306,7 +306,9 @@ var ORVIA_CLOUD_EXPORT_TABLES=[
   'profiles','user_feature_flags','engine_decision_log','goal_shadow_log','onboarding_step_log','strength_workout_exports',
   'daily_energy_expenditure','metric_anomalies','user_week_plans','orvia_migrations',
   /* v8-474: Bestzeiten-Register (0051) fehlte */
-  'performance_ledger_entries','performance_record_events','performance_milestones','performance_ledger_log','performance_ledger_dirty'
+  'performance_ledger_entries','performance_record_events','performance_milestones','performance_ledger_log','performance_ledger_dirty',
+  /* v8-485: Gedaechtnis der Vorhersagen (0055) */
+  'evidence_entries','evidence_states','evidence_resets'
 ];
 async function exportCloudData(){
   var sb=(window.ORVIA&&ORVIA.sb)||null;
@@ -354,11 +356,15 @@ async function exportCloudData(){
       out.tables[t]=rows;
     }catch(e){
       out.tables[t]=null;
+      /* v8-485: Tabelle auf diesem Server noch nicht eingerichtet (Migration steht aus) — kein Fehler, aber ausgewiesen */
+      if(/schema cache|relation .* does not exist/i.test(String((e&&e.message)||e))){(out._manifest.notInstalled=out._manifest.notInstalled||[]).push(t);continue;}
       out._manifest.errors.push({table:t,error:String((e&&e.message)||e)});
     }
   }
   /* v8-474: was nur auf diesem Geraet liegt (Protokoll, Schwellenpuls, Tagesfassungen), ohne Anmeldedaten */
   try{if(typeof testBackupData==='function')out.device=testBackupData();}catch(_d){out._manifest.errors.push({table:'device',error:String(_d)});}
+  /* v8-485: Aufzeichnung der Vorhersagen, solange der Server dafuer noch keinen Platz hat */
+  try{if((out._manifest.notInstalled||[]).indexOf('evidence_entries')>=0&&ORVIA.evidenceLog){await ORVIA.evidenceStore.open();out.evidence=ORVIA.evidenceLog.exportAll();}}catch(_e){out._manifest.errors.push({table:'evidence',error:String(_e)});}
   var blob=new Blob([JSON.stringify(out,null,2)],{type:'application/json'});
   var url=URL.createObjectURL(blob);var a=document.createElement('a');
   a.href=url;a.download='orvia-cloud-export-'+todayStr()+'.json';a.click();URL.revokeObjectURL(url);

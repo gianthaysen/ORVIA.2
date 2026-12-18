@@ -22,7 +22,7 @@
    ============================================================ */
 (function (root) {
   root.ORVIA = root.ORVIA || {};
-  var VERSION = 'athlete-model@2';
+  var VERSION = 'athlete-model@3';
   var WARM = 360, BLOCK = 300, MIN_N = 3, MIN_CHANGE = 0.02, DAMP = 0.7, MAX_STEP = 0.04, GAP_DAYS = 21, HR_BAND = 15;
   var RIEGEL = 1.06, ENDURANCE = 0.06;
   /* Prozent Schwellenleistung je 12 Wochen normalen, steigenden Trainings — dieselben Spannen wie goal-feasibility. */
@@ -137,6 +137,11 @@
     var e = RIEGEL + (km > D ? add : 0);
     return 60 * Math.pow(km / D, e);
   }
+  /* v8-485 · Streuung des EINZELNEN Rennens (Anteil, halbe Spanne fuer 8 von 10 Ergebnissen). Hopkins & Hewson 2001: dieselben Laeufer schwanken von
+     Rennen zu Rennen um 1,2–1,9 % (Strassen- und Querfeldeinlauf) bzw. 2,6–4,2 % (Halbmarathon, Marathon), und das im SCHNELLSTEN Viertel; langsamere staerker.
+     Ausgangsrennen und Zielrennen schwanken beide: 1,28 × Wurzel 2 × 1,9 % = 3,4 % bzw. × 2,7 % = 4,9 %. Vorher hiess die Spanne ±2 % und traf in der
+     Langzeitpruefung nur 6 von 21 Ergebnissen. */
+  function raceSpread(km) { return km > 12 ? 0.049 : 0.034; }
   function ready(peakKm, needKm, longKm, needLong) { var f = function (a, b) { return b > 0 ? Math.max(0, Math.min(1, (a || 0) / b)) : 1; }; return Math.min(f(peakKm, needKm), f(longKm, needLong)); }
 
   /* p: { pace, level, weeks:[{km,phase}], adherence 0–1, response 0–1.3, blocked, declined, bandPct } → je Woche { lo, mid, hi } (Pace; lo = guenstig) */
@@ -166,7 +171,7 @@
     return { done: n, inside: inside, response: m >= 3 && ge > 0 ? Math.round(Math.max(0, Math.min(1.3, (ga + 0.02) / (ge + 0.02))) * 100) / 100 : null, last: last };
   }
 
-  var api = { VERSION: VERSION, BLOCK_RATE: BLOCK_RATE, MIN_N: MIN_N, GAP_DAYS: GAP_DAYS, refHr: refHr, efficiency: efficiency, trend: trend, at: at, sorted: sorted, advance: advance, raceTime: raceTime, fade: fade, ready: ready, project: project, check: check, _iso: iso };
+  var api = { VERSION: VERSION, BLOCK_RATE: BLOCK_RATE, MIN_N: MIN_N, GAP_DAYS: GAP_DAYS, refHr: refHr, efficiency: efficiency, trend: trend, at: at, sorted: sorted, advance: advance, raceTime: raceTime, raceSpread: raceSpread, fade: fade, ready: ready, project: project, check: check, _iso: iso };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.ORVIA.athleteModel = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

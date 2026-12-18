@@ -36,7 +36,7 @@
      verwarf der Guard jede echte Aktivitaet und der Beleg 'harte Laeufe' war im
      Produktivpfad immer leer — die Leistungszonen stuetzten sich nur auf Tests und
      Zielzeit. Verhaltensaenderung, also neue Version. */
-  var VERSION = 'performance-resolver@7';
+  var VERSION = 'performance-resolver@10';
 
   /* Distanzangaben aus dem Profil sind Freitext („10 km", „half_marathon",
      „400m"). Sie werden hier EINMAL gedeutet, statt an jeder Auswertungsstelle
@@ -99,6 +99,21 @@
   function _isRace(a) { var m = (a && a.metrics) || {}; return m.runType === 'race' || (a && a.runType === 'race'); }
   /* Hart als Ganzes: mittlerer Puls ab 85 % HFmax (bzw. 95 % des Schwellenpulses), oder die halbe Dauer ueber 85 % HFmax im Verlauf,
      ohne Puls nur mit RPE ab 8. Produktregel. Ohne Angabe: kein Beleg. */
+  /* v8-483 · Der harte ABSCHNITT eines Laufs statt des ganzen Laufs. Ein Tempolauf mit Ein- und Auslaufen ergab als Ganzes eine Schwelle,
+     die 12 bis 17 % zu langsam war (Langzeitsimulation). Laengster Block ab 85 % der Hoechstherzfrequenz, Unterbrechung bis 60 s erlaubt,
+     mindestens 15 min. Er bleibt ein Trainingsbeleg, also eine Untergrenze der Leistung. → { km, min } | null (kein Verlauf, zu kurz) */
+  function _hardBlock(a, o) {
+    var st = (a.metrics && a.metrics.streams) || {}, T = st.time, H = st.heart_rate, D = st.distance, hx = o.hrMax || null, day = a.startedAt ? String(a.startedAt).slice(0, 10) : (a.date || null);
+    try { if (!hx && O.hfMaxAt) hx = O.hfMaxAt(day) || null; if (!hx && O.sourceContract) hx = (O.sourceContract.hfMax(o.profile) || {}).value || null; } catch (e) {}
+    if (!(hx > 100) || !Array.isArray(T) || !Array.isArray(H) || !Array.isArray(D) || T.length < 20 || T.length !== H.length || T.length !== D.length) return null;
+    /* Distanz kommt in m oder km: an der Gesamtstrecke erkannt, nicht angenommen. Passt beides nicht, gibt es keinen Beleg. */
+    var tot = (a.summary && a.summary.distanceKm) || a.distanceKm, end = D[D.length - 1], f = tot > 0 && Math.abs(end / 1000 / tot - 1) < 0.1 ? 0.001 : tot > 0 && Math.abs(end / tot - 1) < 0.1 ? 1 : null; if (!f) return null;
+    var best = null, s0 = -1, last = -1;
+    for (var i = 0; i < T.length; i++) {
+      if (H[i] >= hx * 0.85 && H[i] <= hx * 1.06) { if (s0 < 0 || T[i] - T[last] > 60) s0 = i; last = i; if (D[i] > D[s0] && (!best || T[i] - T[s0] > best.sec)) best = { sec: T[i] - T[s0], km: (D[i] - D[s0]) * f }; }
+    }
+    return best && best.sec >= 900 && best.km >= 2 ? { km: Math.round(best.km * 100) / 100, min: best.sec / 60 } : null;
+  }
   function _wasHard(a, o, needSec) {
     var sm = a.summary || {}, day = a.startedAt ? String(a.startedAt).slice(0, 10) : (a.date || null), hx = o.hrMax || null, lt = null;
     try { if (!hx && O.hfMaxAt) hx = O.hfMaxAt(day) || null; if (!hx && O.sourceContract) hx = (O.sourceContract.hfMax(o.profile) || {}).value || null; } catch (e) {}
@@ -145,6 +160,10 @@
   }
   function runningInput(profile, opts) {
     var o = Object.assign({ profile: profile }, opts || {}), byId = {};
+    /* v8-485 · Das eigene Rennen zaehlt auch ohne die Markierung „Wettkampf“: am Zieltag, Zieldistanz (−2 bis +5 % wegen der GPS-Messung) und als
+       Ganzes hart. Vorher galt es nur als harter Trainingslauf, also als schwacher Beleg. Gewertet wird die amtliche Distanz, nicht die der Uhr. */
+    var RD = {}, KM = { run_5k: 5, run_10k: 10, half_marathon: 21.0975, marathon: 42.195 }; ((profile && profile.goals) || []).forEach(function (g) { if (g && KM[g.category] && /^\d{4}-\d\d-\d\d$/.test(String(g.targetDate))) RD[g.targetDate] = KM[g.category]; });
+    var RL = (profile && profile.performance && profile.performance.raceLog) || {}; Object.keys(RL).forEach(function (d) { if (RL[d] && RL[d].km > 0 && !RD[d]) RD[d] = RL[d].km; });
     (Array.isArray(o.activities) ? o.activities : []).forEach(function (a) { if (a) [a.id, a.clientRecordId, a.sourceRecordId].forEach(function (k) { if (k) byId[String(k)] = a; }); });
     var races = [], workouts = [], goalTarget = null;
 
@@ -207,9 +226,10 @@
       if (!(km > 0) || !(min > 0)) return;
       var day = a.startedAt ? String(a.startedAt).slice(0, 10) : (a.date || a.localDate || null);
       if (_isRace(a)) { races.push({ distanceKm: km, durationMin: min, date: day, kind: 'race' }); return; }
+      if (RD[day] && km >= RD[day] * 0.98 && km <= RD[day] * 1.05 && _wasHard(a, o, min * 60)) { races.push({ distanceKm: RD[day], durationMin: min, date: day, kind: 'race' }); return; }
       /* v8-479: die Anstrengung entscheidet, nicht der Name. Derselbe lockere 10er ergab als „Long Run“ oder „Tempo“ eine Prognose
          und als „Easy“ keine. Beleg ist nur ein Lauf, der als Ganzes hart war. */
-      if (min >= 15 && _wasHard(a, o, min * 60)) workouts.push({ distanceKm: km, durationMin: min, date: day, type: 'tempo' });
+      if (min >= 15 && _wasHard(a, o, min * 60)) { var hb = _hardBlock(a, o); workouts.push({ distanceKm: hb ? hb.km : km, durationMin: hb ? hb.min : min, date: day, type: 'tempo' }); }
     });
 
     var sane = _plausible(races, workouts, o.today, (profile && profile.performance && profile.performance.confirmedRefs) || {}); races = sane.races; workouts = sane.workouts;
@@ -230,7 +250,8 @@
     var tests = ((profile && profile.performance && profile.performance.tests) || [])
       .filter(function (t) { return t && String(t.sportId || '').toLowerCase() === 'cycling'; });
     var latest = tests.sort(function (a, b) { return String(b.date || '').localeCompare(String(a.date || '')); })[0] || null;
-    var ftp = null; var n = parseFloat(f.ftp); if (n > 0) ftp = n;
+    /* v8-482: die im Profil unter Ausdauerwerte gespeicherte FTP hatte keinen Leser und blieb wirkungslos. Sie gilt vor dem alten Sportfeld. */
+    var ftp = null, own = profile && profile.performance && profile.performance.ftp; var n = parseFloat(own && own.valueWatts) || parseFloat(f.ftp); if (n > 0) ftp = n;
     return { today: o.today || null, test: latest, ftpWatts: ftp,
       thresholdHr: parseFloat(f.thresholdHr) > 0 ? parseFloat(f.thresholdHr) : null,
       level: f.level || null };

@@ -673,6 +673,18 @@
   }
 
   // Logout/Kontowechsel: nur den eigenen Key leeren (kein Fremddaten-Übertrag).
+  /* v8-482 · Saetze einer Garmin-Krafteinheit als workoutSnapshot (gleiche Form wie ein ORVIA-Workout). Nur Anzeige und Auswertung auf diesem
+     Geraet: kein Server-Schreiben, kein 'pending'. Ein vorhandener Snapshot aus einem ORVIA-Workout wird nie ersetzt. */
+  function setGarminSets(id, snapshot, meta) {
+    var all = readAll(), i = all.findIndex(function (x) { return x && x.id === id; }); if (i < 0) return { ok: false, error: 'not_found' };
+    var a = all[i]; if (a.source !== 'garmin' || (a.workoutSnapshot && a.workoutSnapshot.length && !a.garminSets)) return { ok: false, error: 'not_garmin' };
+    a.workoutSnapshot = Array.isArray(snapshot) && snapshot.length ? snapshot : null; a.garminSets = meta || null; return { ok: writeAll(all) };
+  }
+  /* Eigene Korrekturen je Satz. Liegen in metrics.corrections: der Worker laesst diesen Schluessel stehen, der Abgleich fuehrt ihn zusammen. */
+  function setSetEdits(id, edits) {
+    var all = readAll(), i = all.findIndex(function (x) { return x && x.id === id; }); if (i < 0) return { ok: false, error: 'not_found' };
+    var a = all[i], m = Object.assign({}, a.metrics), c = Object.assign({}, m.corrections); c.sets = { at: now(), edits: edits || {} }; m.corrections = c; a.metrics = m; a.syncStatus = 'pending'; a.updatedAt = now(); return { ok: writeAll(all) };
+  }
   function clearForUserSwitch() { _rev++; try { localStorage.removeItem(key()); localStorage.removeItem(tkey()); } catch (e) {} }
 
   var api = {
@@ -687,7 +699,7 @@
     mergeServerActivities: mergeServerActivities, SERVER_ONLY_METRIC_KEYS: SERVER_ONLY_METRIC_KEYS.slice(),
     deleteActivity: deleteActivity, isTombstoned: isTombstoned, tombstones: tombstones,
     pendingDeletes: pendingDeletes, removeTombstone: removeTombstone, markDeleteSynced: markDeleteSynced,
-    snapshotExercises: snapshotExercises, clearForUserSwitch: clearForUserSwitch
+    snapshotExercises: snapshotExercises, setGarminSets: setGarminSets, setSetEdits: setSetEdits, clearForUserSwitch: clearForUserSwitch
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   O.activityStore = api;

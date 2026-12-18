@@ -199,28 +199,65 @@
 
   /* ---------------- B-08 · Progressionsvorschlag je Satz ---------------- */
   const ACTIONS = ['increase', 'hold', 'reduce', 'deload'];
-  const REASONS = ['range_topped', 'effort_capped', 'rir_unknown', 'within_range', 'below_range', 'stagnation', 'no_data'];
+  const REASONS = ['range_topped', 'effort_capped', 'rir_unknown', 'within_range', 'below_range', 'stagnation', 'no_data',
+    'step_large', 'reserve_left', 'endurance', 'break', 'break_long', 'plateau_bw', 'single_low', 'below_range_bw', 'within_range_limit', 'user_hold', 'add_load', 'less_help', 'no_help_left', 'min_load', 'after_decline'];
+  const NOTES = ['effort_missing', 'step_assumed', 'set_fatigue', 'decline', 'decline_endurance'];
   const actionDe = a => ACTIONS.indexOf(a) >= 0 ? T('gym.prog.' + a) : '–';
   const reasonDe = r => REASONS.indexOf(r) >= 0 ? T('gym.prog.' + r) : '';
   /* Wird von loadLast nach dem Laden der letzten Leistung gerufen. `prev` ist
      das Repo-Ergebnis (date/sets/history). Rendert in #woSuggest, sonst nichts. */
+  /* v8-483 · Eigene Vorgaben je Uebung: { step, hold, resetAt }. resetAt = „anderes Geraet / Studio“: aeltere Saetze zaehlen ab dann nicht mehr. */
+  const exKey = cur => { const we = (cur && cur.workoutExercise) || {}; return we.exercise_id ? String(we.exercise_id) : null; };
+  const prefsOf = k => { try { return (k && PROFILE && PROFILE.strengthPrefs && PROFILE.strengthPrefs[k]) || {}; } catch (e) { return {}; } };
+  const setPref = (k, patch) => { try { if (!k) return; const all = Object.assign({}, PROFILE.strengthPrefs), n = Object.assign({}, all[k], patch); Object.keys(n).forEach(x => { if (n[x] == null || n[x] === false) delete n[x]; }); if (Object.keys(n).length) all[k] = n; else delete all[k]; PROFILE.strengthPrefs = all; saveProfile(); } catch (e) {} };
+  const today = () => { try { return todayStr(); } catch (e) { return null; } };
+  G.kindOf = function (ex) {
+    const n = String((ex && (ex.name_de || ex.name)) || '');
+    if (/assist|unterst(ü|ue)tzt|gravitron/i.test(n)) return 'assisted';
+    return ex && ex.bodyweight === true ? 'bodyweight' : 'loaded';
+  };
+  /* Ausdauer zuletzt deutlich mehr als sonst? Minuten der letzten sieben Tage gegen den Schnitt der drei Wochen davor, ab +20 % [Heuristik].
+     Fehlt eine Dauer, zaehlt die Einheit nicht; ohne Vergleichswochen keine Aussage. */
+  G.enduranceTrend = function (acts, day) {
+    const d0 = Date.parse(day + 'T12:00:00Z'); if (!(d0 > 0) || !Array.isArray(acts)) return null;
+    const w = [0, 0, 0, 0];
+    acts.forEach(a => { if (!a || !/^(running|cycling|swimming)$/.test(a.sportId || '') || (a.status && a.status !== 'completed')) return;
+      const AC = O.activityConfig, dy = AC && AC.dayOfActLocal && AC.tzNow ? AC.dayOfActLocal(a, AC.tzNow()) : String(a.startedAt || '').slice(0, 10); const n = Math.floor((d0 - Date.parse(dy + 'T12:00:00Z')) / 6048e5), m = a.durationSeconds > 0 ? a.durationSeconds / 60 : 0; if (n >= 0 && n < 4 && m > 0) w[n] += m; });
+    const prev = (w[1] + w[2] + w[3]) / 3;
+    return w[1] > 0 && w[2] > 0 && w[3] > 0 ? (w[0] > prev * 1.2 ? 'up' : 'steady') : null;
+  };
+  let _last = null;
   G.renderSuggestion = function (cur, prev) {
     const el = document.getElementById('woSuggest'); if (!el) return;
+    _last = { cur: cur, prev: prev };
     const SP = O.strengthProgression, A = AD();
     if (!SP || !A || !prev || !Array.isArray(prev.history)) { el.innerHTML = ''; return; }
-    const we = (cur && cur.workoutExercise) || {};
-    const hist = A.historyFromExerciseRows(prev.history);
-    const res = SP.suggest({ history: hist, repRange: A.repRangeFromWorkoutExercise(we) || undefined });
-    if (!res.perSet.length) { el.innerHTML = ''; return; }
+    const we = (cur && cur.workoutExercise) || {}, k = exKey(cur), pf = prefsOf(k);
+    const all = A.historyFromExerciseRows(prev.history), hist = pf.resetAt ? all.filter(h => h.date >= pf.resetAt) : all;
+    let endu = null; try { endu = G.enduranceTrend(O.activityStore.listActivities(), today()); } catch (e) {}
     const range = A.repRangeFromWorkoutExercise(we) || SP.DEFAULT_RANGE;
+    const res = SP.suggest({ history: hist, repRange: range, today: today(), kind: G.kindOf(cur && cur.exercise), endurance: endu === 'up' ? 'up' : null, prefs: { step: pf.step, hold: pf.hold === true } });
+    const tune = k && all.length ? '<button type="button" class="wo-mini" onclick="ORVIA.workoutGym.tune()">' + esc(T('gym.prog.tune')) + '</button>' : '';
+    if (!res.perSet.length) { el.innerHTML = pf.resetAt && all.length ? '<div class="wo-sg-row muted">' + esc(T('gym.prog.fresh')) + '</div>' + tune : ''; return; }
+    const bwT = T('gym.prog.bodyweight');
     const rows = res.perSet.map(p => {
-      if (p.action === 'none' || p.weight == null) return '<div class="wo-sg-row muted">' + esc(T('common.setN', { n: p.setNumber })) + ': ' + esc(reasonDe(p.reason)) + '</div>';
+      if (p.action === 'none' || p.reps == null) return '<div class="wo-sg-row muted">' + esc(T('common.setN', { n: p.setNumber })) + ': ' + esc(reasonDe(p.reason)) + '</div>';
       const cls = p.action === 'increase' ? 'up' : (p.action === 'deload' || p.action === 'reduce' ? 'down' : '');
       return '<button class="wo-sg-row ' + cls + '" onclick="ORVIA.workoutGym._take(' + p.weight + ',' + p.reps + ')">' +
-        '<span class="wo-sg-n">' + esc(T('common.setN', { n: p.setNumber })) + '</span><span class="wo-sg-v">' + fmtKg(p.weight) + ' × ' + p.reps + '</span>' +
+        '<span class="wo-sg-n">' + esc(T('common.setN', { n: p.setNumber })) + '</span><span class="wo-sg-v">' + (p.weight == null ? esc(bwT) : fmtKg(p.weight)) + ' × ' + p.reps + '</span>' +
         '<span class="wo-sg-a">' + esc(actionDe(p.action)) + (reasonDe(p.reason) ? ' · ' + esc(reasonDe(p.reason)) : '') + '</span></button>';
     }).join('');
-    el.innerHTML = '<div class="wo-sg-h">' + esc(T('gym.prog.header')) + ' <span class="muted">' + esc(T('gym.prog.headerSub', { min: range.min, max: range.max })) + '</span></div>' + rows;
+    const notes = res.notes.filter(n => NOTES.indexOf(n) >= 0).map(n => '<div class="wo-sg-a" style="padding:4px 2px">' + esc(T('gym.prog.note_' + n, { step: fmtKg(res.step) })) + '</div>').join('');
+    el.innerHTML = '<div class="wo-sg-h">' + esc(T('gym.prog.header')) + ' <span class="muted">' + esc(T('gym.prog.headerSub', { min: range.min, max: range.max })) + '</span></div>' + rows + notes + tune;
   };
-  G._take = function (w, r) { const ew = document.getElementById('wiW'), er = document.getElementById('wiR'); if (ew) ew.value = w; if (er) er.value = r; };
+  G.tune = function () {
+    const k = exKey(_last && _last.cur); if (!k) return; const pf = prefsOf(k);
+    const btn = (txt, js, on) => '<button type="button" class="wo-mini' + (on ? ' on' : '') + '" onclick="' + js + '">' + esc(txt) + '</button>';
+    sheet('<h3 class="wo-sheet-t">' + esc(T('gym.prog.tune_title')) + '</h3>' +
+      '<p class="wo-sheet-p">' + esc(T('gym.prog.tune_step')) + '</p><div class="wo-inrow wo-tune">' + btn(T('gym.prog.tune_auto'), 'ORVIA.workoutGym._tune(\'step\',null)', !pf.step) + [1, 1.25, 2, 2.5, 5].map(x => btn(fmtKg(x), 'ORVIA.workoutGym._tune(\'step\',' + x + ')', pf.step === x)).join('') + '</div>' +
+      '<p class="wo-sheet-p">' + esc(T('gym.prog.tune_hold')) + '</p><div class="wo-inrow wo-tune">' + btn(T('gym.prog.tune_hold_on'), 'ORVIA.workoutGym._tune(\'hold\',true)', pf.hold === true) + btn(T('gym.prog.tune_hold_off'), 'ORVIA.workoutGym._tune(\'hold\',null)', !pf.hold) + '</div>' +
+      '<p class="wo-sheet-p">' + esc(T('gym.prog.tune_reset')) + '</p><div class="wo-inrow wo-tune">' + btn(T('gym.prog.tune_reset_on'), 'ORVIA.workoutGym._tune(\'resetAt\',\'today\')', !!pf.resetAt) + btn(T('gym.prog.tune_reset_off'), 'ORVIA.workoutGym._tune(\'resetAt\',null)', !pf.resetAt) + '</div>' + backBtn());
+  };
+  G._tune = function (f, v) { const k = exKey(_last && _last.cur); setPref(k, { [f]: v === 'today' ? today() : v }); if (_last) G.renderSuggestion(_last.cur, _last.prev); G.tune(); };
+  G._take = function (w, r) { const ew = document.getElementById('wiW'), er = document.getElementById('wiR'); if (ew) ew.value = w == null ? '' : w; if (er) er.value = r; };
 })();

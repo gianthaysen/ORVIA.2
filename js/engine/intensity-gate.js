@@ -24,7 +24,7 @@
    ============================================================ */
 (function (root) {
   root.ORVIA = root.ORVIA || {};
-  var O = root.ORVIA, VERSION = 'intensity-gate@6';
+  var O = root.ORVIA, VERSION = 'intensity-gate@7';
   var LOWER = { knee: 1, hip: 1, shin: 1, ankle: 1, foot: 1, thigh: 1, lower_leg: 1 };   /* v8-472: Oberschenkel (ITBS) und Unterschenkel fehlten */
   var KM_NONE = 10, KM_ONE = 20, EASY_MIN = 0.8, CLEAR_DAYS = 7, CLEAR_CHECKS = 2;
   var HARD = { interval: 1, tempo: 1 };
@@ -223,8 +223,8 @@
     var starts = [], hourOf = i.hourOf || function () { return null; };
     /* Ende in Stunden ab 0 Uhr des Starttags (ueber Mitternacht > 24), null ohne Uhrzeit. */
     var clock = function (u) { var h = u && u.startedAt ? hourOf(u.startedAt) : null; return h == null ? null : { start: h, end: h + (u.durationSeconds > 0 ? u.durationSeconds / 3600 : (u.minutes || 60) / 60) }; };
-    var wk = [], pm = 0, pk = 0; for (var w = 0; w < 12; w++) wk.push(0);
-    for (var n = 0; n <= ti + 84; n++) {
+    var wk = [], pm = 0, pk = 0; for (var w = 0; w < 16; w++) wk.push(0);
+    for (var n = 0; n <= ti + 112; n++) {
       var d = iso(t - n), e = (db[d] && typeof db[d] === 'object') ? db[d] : null, ses = (e && e.sessions) || null, km = 0, us = [];
       if (acts[d] || ses) { try { us = i.unitsOf(acts[d] || [], ses || {}).units || []; } catch (x) { us = []; } }
       var race = !!(ses && ses.Laufen && ses.Laufen.sub === 'Wettkampf') || (acts[d] || []).some(function (a) { return a && a.sportId === 'running' && a.metrics && a.metrics.runType === 'race'; });   /* v8-479: auch von Hand eingetragen, auch auf dem zweiten Geraet */
@@ -245,10 +245,10 @@
           if (u.distKm > 0 && u.minutes > 0) { pk += u.distKm; pm += u.minutes; }
         } else if (n <= 9 && (u.sportId === 'cycling' || u.sportId === 'swimming') && u.intensityHard) { var co = clock(u); H.others.push({ date: d, type: u.sportId === 'cycling' ? 'bike' : 'swim', done: true, endH: co ? co.end : null }); }
       });
-      if (km > 0) H.runDays.push(d);
+      if (km > 0 && n <= ti + 84) H.runDays.push(d);
       if (n <= ti) H.nowKm += km;
       if (km > 0 && n > ti) { var wn = Math.floor((n - ti - 1) / 7); if (wn < 12) H.weeksN[wn]++; }
-      if (n > ti) { var wi = Math.floor((n - ti - 1) / 7); if (wi < 12) wk[wi] += km; }
+      if (n > ti) { var wi = Math.floor((n - ti - 1) / 7); if (wi < 16) wk[wi] += km; }
       if (n <= 9) {
         /* Beine: aus Fokus, protokollierten Uebungen oder Titel. Anstrengend (RPE ab 7) ohne jede Angabe ⇒ vorsichtshalber ja (maybe). */
         var g = ses && ses.Gym, legs = false, known = false, LEG = /bein|leg ?(day|press|ext|curl)|squat|unterk|kniebeuge|ausfallschritt|lunge|kreuzheben|deadlift|hip ?thrust|waden|calf/i;
@@ -258,7 +258,11 @@
         ga.forEach(function (a) {
           var sn = Array.isArray(a.workoutSnapshot) ? a.workoutSnapshot : [];
           if (sn.length) { known = true; var sets = 0; sn.forEach(function (x4) { if (x4 && LEG.test(String(x4.exerciseNameSnapshot || ''))) sets += (x4.sets || []).length; }); if (sets >= 6) legs = true; }
-          else { var ti2 = String(a.title || (a.summary && a.summary.name) || ''); if (LEG.test(ti2)) { known = true; legs = true; } else if (/ober|push|pull|brust|rücken|arme|core/i.test(ti2)) known = true; }
+          else { var ti2 = String(a.title || (a.summary && a.summary.name) || ''); if (LEG.test(ti2)) { known = true; legs = true; } else if (/ober|push|pull|brust|rücken|arme|core/i.test(ti2)) known = true;
+            else {   /* v8-483: die Uhr nennt nur „Krafttraining“. Ist die Einheit einer geplanten zugeordnet, gilt deren Schwerpunkt — sonst strich jeder Oberkoerpertag den harten Lauf am Folgetag. */
+              var pl = ''; try { pl = String((i.linkOf && i.linkOf(a)) || '').split(':').pop(); } catch (x5) { }
+              if (/ober|push|pull|brust|rücken|arme|core/i.test(pl)) known = true; else if (/ganzk/i.test(pl) || LEG.test(pl)) { known = true; if (!/leicht/i.test(pl)) legs = true; }
+            } }
         });
         var maybeLegs = !legs && !known && us.some(function (u) { return u.sportId === 'gym' && u.rpe >= 7; });
         if (legs || maybeLegs) { var gl = (acts[d] || []).filter(function (a) { return a && a.sportId === 'gym'; }).map(clock).filter(Boolean).map(function (x3) { return x3.end; }); H.others.push({ date: d, type: 'legs', done: true, maybe: maybeLegs, endH: gl.length ? Math.max.apply(null, gl) : null }); }
@@ -283,7 +287,7 @@
     (i.debriefs || []).forEach(function (r) { var m = r && r.pain && String(r.id || r.key || '').match(/(\d{4}-\d{2}-\d{2})/); if (m && H.runDays.indexOf(m[1]) >= 0) H.reactions.push({ date: iso(day(m[1]) + 1), v: 3 }); });
     /* Nur Beschwerden, die das Laufen betreffen. Automatisch angelegte ohne Staerke fuehrt das Protokoll. */
     H.constraints = (i.constraints || []).filter(function (c) { return c && c.status === 'active' && ((c.intensity != null && +c.intensity >= 3) || c.currentlyTrainable === false || (c.affectedActivities || []).indexOf('running') >= 0); }).map(function (c) { return { region: c.bodyRegion }; });
-    H.weeksKm = wk.map(function (x) { return Math.round(x * 10) / 10; });
+    H.weeksLong = wk.map(function (x) { return Math.round(x * 10) / 10; }); H.weeksKm = H.weeksLong.slice(0, 12);   /* v8-483: 16 Wochen fuer das eigene Niveau */
     /* Uebliche fruehe Startzeit: 25. Perzentil der letzten 30 Tage, ab drei Laeufen. */
     if (starts.length >= 3) { starts.sort(function (a, b) { return a - b; }); H.startHour = starts[Math.floor((starts.length - 1) * 0.25)]; } else H.startHour = null;
     H.paceMin = pk > 3 ? Math.max(4, Math.min(10, pm / pk)) : null;

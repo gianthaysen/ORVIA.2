@@ -665,7 +665,8 @@
     return '<div class="wo-input"><div class="wo-inrow">' +
       '<label>kg<input type="number" inputmode="decimal" id="wiW" placeholder="' + (cur.sets && cur.sets.length ? (cur.sets[cur.sets.length - 1].weight ?? '') : '') + '"></label>' +
       '<label>Wdh<input type="number" inputmode="numeric" id="wiR" placeholder="' + (cur.workoutExercise.min_reps || '') + '"></label>' +
-      (pro ? '<label>RIR<input type="number" inputmode="numeric" id="wiRir" placeholder="2"></label>' : '') + '</div>' +
+      /* v8-483: die Reserve stand nur im Profi-Modus. Ohne sie steigt das Gewicht nie. Leer lassen bleibt erlaubt. */
+      '<label>' + esc(T('wo.set.reserve')) + '<input type="number" inputmode="numeric" min="0" max="10" id="wiRir" placeholder="–"></label></div>' +
       (pro ? '<div class="wo-inrow"><label>Typ<select id="wiType">' + Object.keys(SET_TYPE_DE).map(k => '<option value="' + k + '"' + (k === 'working' ? ' selected' : '') + '>' + SET_TYPE_DE[k] + '</option>').join('') + '</select></label></div>' : '') +
       (gy('platesButtonHTML') ? '<div class="wo-inrow wo-tools">' + gy('platesButtonHTML') + '</div>' : '') +
       '<button class="btn cta wo-savebtn" onclick="ORVIA.workoutUI.saveSet()"><span class="cta-txt"><span class="cta-main">' + T('wo.set.save') + '</span></span></button></div>';
