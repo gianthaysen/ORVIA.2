@@ -8,13 +8,15 @@
    ============================================================ */
 (function () {
   var O = window.ORVIA = window.ORVIA || {}, NAME = 'orvia_evidence', C = function () { return O.evidenceCore; }, uid = function () { return (O.user && O.user.id) || null; };
-  var mem = { uid: null, E: {}, S: {}, bad: 0, volatile: false, ready: null }, state = { phase: 'idle', at: null, error: null }, busy = null, noTable = false;
+  var mem = { uid: null, E: {}, S: {}, bad: 0, volatile: false, ready: null }, state = { phase: 'idle', at: null, error: null }, busy = null, noTable = false, TIMEOUT = 45000;
+  /* v8-486: eine Anfrage, die nie antwortet, blockierte den Abgleich bis zum Neustart der App */
+  function lim(p) { return new Promise(function (res, rej) { var t = setTimeout(function () { rej(new Error('timeout')); }, O.evidenceStore._timeout || TIMEOUT); Promise.resolve(p).then(function (v) { clearTimeout(t); res(v); }, function (e) { clearTimeout(t); rej(e); }); }); }
   function idb() { return new Promise(function (res, rej) { var r = indexedDB.open(NAME, 1); r.onupgradeneeded = function () { r.result.createObjectStore('items', { keyPath: 'k' }).createIndex('uid', 'uid'); r.result.createObjectStore('meta', { keyPath: 'uid' }); }; r.onsuccess = function () { res(r.result); }; r.onerror = function () { rej(r.error); }; r.onblocked = function () { rej(new Error('blocked')); }; }); }
   function tx(store, mode, fn) { return idb().then(function (db) { return new Promise(function (res, rej) { var t = db.transaction(store, mode), out = fn(t.objectStore(store)); t.oncomplete = function () { db.close(); res(out && out.result !== undefined ? out.result : undefined); }; t.onerror = t.onabort = function () { db.close(); rej(t.error); }; }); }); }
   function entryId(e) { return C().idOf(e.kind, e.key, { day: e.day, due: e.due || null, prev: e.prev || null, build: e.build, body: e.body }); }
   function stateId(body) { return C().idOf('state', 'act', body); }
   function intact(t, x) { try { return x.id === (t === 'state' ? stateId(x.body) : entryId(x)); } catch (_) { return false; } }
-  function take(t, x, synced) { if (!intact(t, x)) { mem.bad++; return false; } var m = t === 'state' ? mem.S : mem.E, o = m[x.id]; if (o && (o.synced || !synced)) { if (synced && x.received_at) o.received_at = o.received_at || x.received_at; return false; } m[x.id] = Object.assign({}, x, { synced: !!synced }); return true; }
+  function take(t, x, synced) { if (!x || !intact(t, x)) { mem.bad++; return false; } var m = t === 'state' ? mem.S : mem.E, o = m[x.id]; if (o && (o.synced || !synced)) { if (synced && x.received_at) o.received_at = o.received_at || x.received_at; return false; } m[x.id] = Object.assign({}, x, { synced: !!synced }); return true; }
 
   /* Konto laden. Wechselt das Konto, wird der Speicher im Arbeitsspeicher zuerst geleert. */
   function open() {
@@ -47,17 +49,17 @@
   }
   async function run() {
     await open(); var sb = O.sb, u = uid(), m = mem, same = function () { return uid() === u && mem === m; }; if (!sb || !sb.from || !u || !same()) return state; if (navigator.onLine === false) return (state = { phase: 'offline', at: state.at, error: null });
-    var chk = function (r) { if (r.error) { if (missing(r.error)) { noTable = true; var e = new Error('no_table'); throw e; } throw new Error(r.error.message || 'query'); } return r; }, info = await meta(u);
+    var chk = function (r) { if (!r || typeof r !== 'object') throw new Error('bad_answer'); if (r.error) { if (missing(r.error)) { noTable = true; var e = new Error('no_table'); throw e; } throw new Error(r.error.message || 'query'); } return r; }, info = await meta(u);
     try {
-      var rs = chk(await sb.from('evidence_resets').select('up_to').eq('user_id', u)).data || []; if (!same()) return state;
+      var rs = chk(await lim(sb.from('evidence_resets').select('up_to').eq('user_id', u))).data || []; if (!same()) return state;
       if (rs[0] && rs[0].up_to !== info.reset) { await forget(Date.parse(rs[0].up_to)); info = await meta(u, { reset: rs[0].up_to, cursor: null }); }
-      var back = async function (table, t, cols) { var from = info.cursor ? new Date(Date.parse(info.cursor) - 6e5).toISOString() : null, max = null, pos = 0; for (;;) { var q = sb.from(table).select(cols).eq('user_id', u); if (from) q = q.gte('received_at', from); var l = chk(await q.order('received_at', { ascending: true }).order('id', { ascending: true }).range(pos, pos + 499)).data || []; if (!same()) return null; var f = []; l.forEach(function (x) { max = x.received_at; if (take(t, x, true)) f.push({ t: t, x: (t === 'state' ? m.S : m.E)[x.id] }); else if ((t === 'state' ? m.S : m.E)[x.id] && !(t === 'state' ? m.S : m.E)[x.id].synced) { } }); await persist(f); if (l.length < 500) return max; pos += 500; } };
+      var back = async function (table, t, cols) { var from = info.cursor ? new Date(Date.parse(info.cursor) - 6e5).toISOString() : null, max = null, pos = 0; for (;;) { var q = sb.from(table).select(cols).eq('user_id', u); if (from) q = q.gte('received_at', from); var l = chk(await lim(q.order('received_at', { ascending: true }).order('id', { ascending: true }).range(pos, pos + 499))).data || []; if (!same()) return null; var f = []; l.forEach(function (x) { max = x.received_at; if (take(t, x, true)) f.push({ t: t, x: (t === 'state' ? m.S : m.E)[x.id] }); else if ((t === 'state' ? m.S : m.E)[x.id] && !(t === 'state' ? m.S : m.E)[x.id].synced) { } }); await persist(f); if (l.length < 500) return max; pos += 500; } };
       await back('evidence_states', 'state', 'id,made_at,body,received_at'); var cur = await back('evidence_entries', 'entry', 'id,kind,key,day,due,prev,build,body,made_at,received_at'); if (!same()) return state; if (cur) info = await meta(u, { cursor: cur });
       /* Serverstand kleiner als das, was als gesendet gilt (z. B. aeltere Sicherung eingespielt): alles noch einmal anbieten */
-      for (var tb of [['evidence_states', m.S], ['evidence_entries', m.E]]) { var c = chk(await sb.from(tb[0]).select('id', { count: 'exact', head: true }).eq('user_id', u)).count, done = Object.keys(tb[1]).filter(function (k) { return tb[1][k].synced; }); if (!same()) return state; if (c != null && c < done.length) done.forEach(function (k) { tb[1][k].synced = false; }); }
+      for (var tb of [['evidence_states', m.S], ['evidence_entries', m.E]]) { var c = chk(await lim(sb.from(tb[0]).select('id', { count: 'exact', head: true }).eq('user_id', u))).count, done = Object.keys(tb[1]).filter(function (k) { return tb[1][k].synced; }); if (!same()) return state; if (typeof c === 'number' && c < done.length) done.forEach(function (k) { tb[1][k].synced = false; }); }
       for (var p of [['evidence_states', 'state', m.S], ['evidence_entries', 'entry', m.E]]) {
         var open_ = Object.keys(p[2]).filter(function (k) { return !p[2][k].synced; }), size = p[1] === 'state' ? 25 : 100;
-        for (var i = 0; i < open_.length; i += size) { var part = open_.slice(i, i + size), rows = part.map(function (k) { var x = Object.assign({}, p[2][k], { user_id: u }); delete x.synced; delete x.received_at; return x; }); chk(await sb.from(p[0]).upsert(rows, { onConflict: 'user_id,id', ignoreDuplicates: true })); if (!same()) return state; part.forEach(function (k) { if (p[2][k]) p[2][k].synced = true; }); await persist(part.filter(function (k) { return p[2][k]; }).map(function (k) { return { t: p[1], x: p[2][k] }; })); }
+        for (var i = 0; i < open_.length; i += size) { var part = open_.slice(i, i + size), rows = part.map(function (k) { var x = Object.assign({}, p[2][k], { user_id: u }); delete x.synced; delete x.received_at; return x; }); chk(await lim(sb.from(p[0]).upsert(rows, { onConflict: 'user_id,id', ignoreDuplicates: true }))); if (!same()) return state; part.forEach(function (k) { if (p[2][k]) p[2][k].synced = true; }); await persist(part.filter(function (k) { return p[2][k]; }).map(function (k) { return { t: p[1], x: p[2][k] }; })); }
       }
       noTable = false; return (state = { phase: 'ok', at: new Date().toISOString(), error: null });
     } catch (e) { if (e.message === 'no_table') return (state = { phase: 'no_table', at: state.at, error: null }); throw e; }
@@ -65,7 +67,7 @@
   /* Alles loeschen: zuerst auf dem Server (wenn es die Tabellen gibt), dann hier. Scheitert der Server, bleibt alles stehen. */
   async function wipe() {
     await open(); if (busy) { try { await busy; } catch (_) { } } var u = uid(); if (!u) return { ok: false, code: 'no_session' }; var sb = O.sb;
-    if (sb && sb.rpc) { var r = await sb.rpc('orvia_evidence_delete', { p_up_to: null }); if (r.error && !/PGRST202/.test(r.error.code || '') && !missing(r.error)) return { ok: false, code: 'server' }; if (!r.error) { var m = await sb.from('evidence_resets').select('up_to').eq('user_id', u); await meta(u, { cursor: null, reset: m.data && m.data[0] ? m.data[0].up_to : null }); } }
+    if (sb && sb.rpc) { var r = await lim(sb.rpc('orvia_evidence_delete', { p_up_to: null })).catch(function () { return { error: { code: 'timeout' } }; }); if (r.error && !/PGRST202/.test(r.error.code || '') && !missing(r.error)) return { ok: false, code: 'server' }; if (!r.error) { var m = await lim(sb.from('evidence_resets').select('up_to').eq('user_id', u)).catch(function () { return {}; }); await meta(u, { cursor: null, reset: m && m.data && m.data[0] ? m.data[0].up_to : null }); } }
     if (uid() !== u) return { ok: false, code: 'no_session' }; await forget(0, true); return { ok: true };
   }
   /* Dieses Geraet raeumen: nach einer Kontoloeschung alles, nach dem Abmelden nur, was der Server schon hat (Ungesendetes ginge sonst verloren). */
@@ -73,6 +75,6 @@
     if (!u) return 0; var n = 0; try { var l = await tx('items', 'readonly', function (s) { return s.index('uid').getAll(IDBKeyRange.only(u)); }), gone = (l || []).filter(function (r) { return all || r.synced; }); n = gone.length; await tx('items', 'readwrite', function (s) { gone.forEach(function (r) { s.delete(r.k); }); }); await tx('meta', 'readwrite', function (s) { s.delete(u); }); } catch (_) { }
     if (mem.uid === u) mem = { uid: null, E: {}, S: {}, bad: 0, volatile: false, ready: null }; return n;
   }
-  O.evidenceStore = { dropLocal: dropLocal, open: open, append: append, entries: entries, states: states, sync: sync, wipe: wipe, entryId: entryId, status: function () { var l = entries(), o = l.filter(function (x) { return !x.synced; }).length; return Object.assign({ entries: l.length, states: Object.keys(mem.S).length, open: o, altered: mem.bad, volatile: mem.volatile, uid: mem.uid }, state); }, _reset: function () { mem = { uid: null, E: {}, S: {}, bad: 0, volatile: false, ready: null }; noTable = false; } };
+  O.evidenceStore = { dropLocal: dropLocal, open: open, append: append, entries: entries, states: states, sync: sync, wipe: wipe, entryId: entryId, status: function () { var l = entries(), o = l.filter(function (x) { return !x.synced; }).length; return Object.assign({ entries: l.length, states: Object.keys(mem.S).length, open: o, altered: mem.bad, volatile: mem.volatile, uid: mem.uid }, state); }, _reset: function () { mem = { uid: null, E: {}, S: {}, bad: 0, volatile: false, ready: null }; noTable = false; busy = null; } };
   try { window.addEventListener('online', function () { sync(); }); } catch (_) { }
 })();
