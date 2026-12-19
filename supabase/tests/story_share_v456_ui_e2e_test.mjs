@@ -102,6 +102,7 @@ const decode = () => page.evaluate(async () => { const st = ORVIA.storyShare._st
   return { w: bm.width, h: bm.height, type: st.blob.type, corners: [px(0, 0), px(c.width - 1, 0), px(0, c.height - 1), px(c.width - 1, c.height - 1)].map(p => p[3]), opaque, file: st.file && { name: st.file.name, type: st.file.type, size: st.file.size } }; });
 
 sec('S · Story: Teilen-Symbol');
+await page.evaluate(() => Object.defineProperty(navigator,'canShare',{configurable:true,writable:true,value:undefined}));
 await story(RUN);
 const s1 = await page.evaluate(() => { const sh = document.querySelector('#gmStory .wst-share'), x = document.querySelector('#gmStory .wst-x'); if (!sh) return null; const a = sh.getBoundingClientRect(), b = x.getBoundingClientRect();
   return { label: sh.getAttribute('aria-label'), overlap: !(a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom), w: a.width, svg: !!sh.querySelector('svg') }; });

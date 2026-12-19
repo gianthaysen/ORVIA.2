@@ -18,9 +18,14 @@
 
   /* plan-journal-Eintrag → decision */
   function ofJournal(e) { var b = {}; Object.keys(e).forEach(function (k) { if (['t', 'build', 'week', 'kind', 'changes'].indexOf(k) < 0) b[k] = e[k]; }); var d = e.kind === 'day' ? e.week : new Date(e.t).toLocaleDateString('sv-SE'); return { kind: 'decision', key: e.kind + '|' + e.week, day: d, made_at: e.t, build: e.build || '?', body: b }; }
+  function scope() {
+    var id = O.user && O.user.id;
+    return id && (O.journalScopeFor ? O.journalScopeFor(id) : id);
+  }
   function note(e) {
+    var own = scope(); if (!own) return;
     if (!e || e.kind === 'sync' || !S()) return; var x = ofJournal(e); if (e.kind === 'day') x.body.missing = safe(function () { var w = dayWatch(todayStr()); return ['hrv_ms', 'sleep_score', 'sleep_duration_min', 'resting_hr', 'body_battery'].filter(function (k) { return w[k] == null; }); });
-    var u = O.user && O.user.id; S().open().then(function (ok) { if (ok && O.user && O.user.id === u) safe(function () { adopt(e.t); S().append({ entries: [x] }); }); });
+    var u = O.user && O.user.id; S().open().then(function (ok) { if (ok && O.user && O.user.id === u && scope() === own) safe(function () { adopt(e.t); S().append({ entries: [x] }); }); });
   }
   /* Altes Protokoll dieses Geraets einmalig uebernehmen. Die Zeit ist die damalige, die Kennzeichnung sagt, dass es vorher nicht gegen Aenderung geschuetzt war. */
   function adopt(before) { var k = 'orvia_evidence_adopted_' + O.user.id; if (localStorage.getItem(k)) return 0; var l = safe(function () { return planJournal(); }, []) || []; var n = S().append({ entries: l.filter(function (e) { return e && e.t && e.week && e.kind !== 'sync' && (!before || e.t < before); }).map(function (e) { var x = ofJournal(e); x.body.adopted = true; return x; }) }); localStorage.setItem(k, new Date().toISOString()); return n; }
@@ -90,14 +95,27 @@
      und C lernt nur aus Ergebnissen frueherer Tage (pastOf filtert auf < heute). */
   var key = null, rowsMemo = null, list0 = function () { return (_trainHistory() || {}).nowKm || 0; };
   function capture() {
-    if (!S() || !E() || !O.user || !O.user.id || !O.activityStore || !O.performanceResolver) return 0; var T = todayStr(), e0 = DB[T] || {}, k = [O.user.id, T, _storeRev(), JSON.stringify([e0.testFeel, e0.morning && e0.morning.feel, e0.issues, prof().weekPlanMeta, setting()]), list0()].join('|'); if (k === key) return 0;
+    if (!scope() || !S() || !E() || !O.user || !O.user.id || !O.activityStore || !O.performanceResolver) return 0; var T = todayStr(), e0 = DB[T] || {}, k = [O.user.id, T, _storeRev(), JSON.stringify([e0.testFeel, e0.morning && e0.morning.feel, e0.issues, prof().weekPlanMeta, setting()]), list0()].join('|'); if (k === key) return 0;
     var list = activities(), n = adopt(); n += S().append({ entries: settle(list, results(list).concat(days(list))).concat(choices()) });
     var r = forecastRun(list); if (r) n += S().append({ states: r.states, entries: [r.entry] });
     rowsMemo = rowsOf(list); var F = found(), sk = 'orvia_evidence_study_' + O.user.id, due = localStorage.getItem(sk); if (on() && O.personalEffects && (!due || E().diff(due, T) >= 7)) { var st = O.personalEffects.study({ rows: rowsMemo, today: T, since: setting().since || null, found: F }); n += S().append({ entries: st.news.map(function (x) { return { kind: 'finding', key: 'effect|' + x.id, day: T, body: x }; }) }); localStorage.setItem(sk, T); F = found(); }
     var f = forecastDay(rowsMemo, F); if (f) n += S().append({ entries: [f] }); key = k; return n;
   }
   var timer = null;
-  function tick() { if (timer) return; timer = setTimeout(function () { timer = null; S().open().then(function (ok) { if (!ok) return; var n = safe(capture, 0); if (n || S().status().phase === 'idle') S().sync(); }); }, 1500); }
+  function tick() {
+    var own = scope(); if (!own || (timer && timer.owner === own)) return;
+    var task = timer = { owner: own };
+    setTimeout(function () {
+      if (timer !== task) return;
+      timer = null;
+      if (scope() !== own) return;
+      S().open().then(function (ok) {
+        if (!ok || scope() !== own) return;
+        var n = safe(capture, 0);
+        if (scope() === own && (n || S().status().phase === 'idle')) S().sync();
+      });
+    }, 1500);
+  }
   function report() {
     var list = activities(), rows = rowsOf(list), runs = list.filter(function (x) { return x.a.sportId === 'running' && x.d >= E().shift(todayStr(), -56); }), es = S().entries(), F = found();
     return O.evidenceReport.build({ entries: es, states: S().states(), today: todayStr(), effects: on() ? O.personalEffects.study({ rows: rows, today: todayStr(), since: setting().since || null, found: F }) : null, frozen: frozen(), v: modelKey(), runs: runs.length, noStream: runs.filter(function (x) { return !((x.a.metrics || {}).streams || {}).heart_rate; }).length, ftpTests: es.filter(function (e) { return e.kind === 'outcome' && /^result\|ftp/.test(e.key); }).length });

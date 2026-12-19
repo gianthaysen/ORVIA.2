@@ -248,7 +248,19 @@
     // Phase-4.2: aktive Live-Workout-Kopie + State des vorherigen Nutzers leeren (kein Fremddaten-Übertrag).
     try { if (window.ORVIA && window.ORVIA.workoutStore) window.ORVIA.workoutStore.clearForUserSwitch(); } catch (e) {}
   }
+  // Bind the in-memory journal to a data scope, independently of the current auth user.
+  var journalScope = null;
+  O.journalScopeFor = function (id) {
+    if (!id) return null;
+    try {
+      var owner = localStorage.getItem('orvia_data_owner'), active = localStorage.getItem('orvia_active_user');
+      if ((owner && owner !== id) || (active && active !== id)) return null;
+      if (journalScope === null && !owner && !active) journalScope = { id: id };
+      return journalScope && journalScope.id === id ? journalScope : null;
+    } catch (_) { return null; }
+  };
   function applyUserScope(userId) {
+    journalScope = false;
     try {
       var prev = localStorage.getItem('orvia_active_user');
       var owner = localStorage.getItem('orvia_data_owner');
@@ -260,6 +272,7 @@
          gesetzt, wenn bereits Tagesdaten existierten) — ein fehlender Eintrag fuehrte
          beim naechsten Start erneut in den Loeschpfad. */
       if (userId) localStorage.setItem('orvia_data_owner', userId);
+      if (userId) journalScope = { id: userId };
     } catch (e) {}
   }
   window.orviaClearLocal = clearLocalUserData;

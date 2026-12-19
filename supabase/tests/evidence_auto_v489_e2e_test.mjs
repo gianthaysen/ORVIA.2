@@ -1,7 +1,7 @@
 /* ORVIA · evidence_auto (v8-489) — die Messgrundlage zeichnet OHNE Oeffnen der Seite „Wie gut liegt ORVIA?“ auf und uebertraegt zum Server.
    Anders als die Langzeitsimulation laeuft hier der echte Weg der App: renderDay → _journalDay → evidenceLog.tick (1,5 s verzoegert) → capture → sync.
    Der Server ist nachgebildet (sim/evidence-page.js, wie Migration 0055). */
-import { createRequire } from 'node:module'; try { createRequire(import.meta.url)('playwright'); } catch (e) { console.log('⏭️  ÜBERSPRUNGEN — playwright fehlt'); process.exit(0); }
+import { createRequire } from 'node:module'; try { createRequire(import.meta.url)('playwright'); } catch (e) { console.log('⏭️  ÜBERSPRUNGEN — playwright fehlt'); process.exit(2); }
 import path from 'node:path'; import { fileURLToPath } from 'node:url'; import { simulate } from './sim/run.mjs'; const H = path.dirname(fileURLToPath(import.meta.url));
 let pass = 0, fail = 0; const ok = (n, c, i) => { console.log((c ? '✅' : '❌') + ' ' + n + (c || i == null ? '' : '  — ' + JSON.stringify(i).slice(0, 600))); c ? pass++ : fail++; };
 const [r] = await simulate(['hm'], 2, { mod: A => { A.feel = 1; return A; }, page: async pg => { await pg.evaluate(() => { window.__tick = ORVIA.evidenceLog.tick; }); await pg.addScriptTag({ path: path.join(H, 'sim/evidence-page.js') });

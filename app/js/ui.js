@@ -632,7 +632,7 @@ function _planDayPut(log,occ,patch){
 var PLAN_JOURNAL_KEY='orvia_plan_journal_v1';
 function planJournal(){try{return JSON.parse(localStorage.getItem(PLAN_JOURNAL_KEY+'_'+((ORVIA.user&&ORVIA.user.id)||''))||'[]');}catch(_){return [];}}
 function _journalAdd(snap){
-  try{var u=ORVIA.user&&ORVIA.user.id;if(!u||!ORVIA.planJournal)return;var r=ORVIA.planJournal.next(planJournal(),snap);if(r.added){localStorage.setItem(PLAN_JOURNAL_KEY+'_'+u,JSON.stringify(r.log));if(ORVIA.evidenceLog)ORVIA.evidenceLog.note(r.log[r.log.length-1]);}}catch(_){ }
+  try{var u=ORVIA.user&&ORVIA.user.id;if(!u||!ORVIA.planJournal||(ORVIA.journalScopeFor&&!ORVIA.journalScopeFor(u)))return;var r=ORVIA.planJournal.next(planJournal(),snap);if(r.added){localStorage.setItem(PLAN_JOURNAL_KEY+'_'+u,JSON.stringify(r.log));if(ORVIA.evidenceLog)ORVIA.evidenceLog.note(r.log[r.log.length-1]);}}catch(_){ }
 }
 function _buildNo(){try{return document.querySelector('meta[name="orvia-build"]').content.replace('orvia-','');}catch(_){return '?';}}
 function _journalPlan(raw,out,w,ti){
