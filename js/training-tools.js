@@ -12,12 +12,13 @@
   /* ---------- Garmin-Saetze ---------- */
   var raw = {}, busy = false;   /* Rohantwort nur im Arbeitsspeicher */
   function map() { return PROFILE.garminExercises || {}; }
-  /* Gewichtseinheit und Auswertung sind ZWEI Freigaben des Nutzers. Ohne sie zeigt ORVIA die Saetze nur an. */
+  /* Gewichtseinheit: fuer Garmin Connect belegt (Gramm, satztest 18.12.2026), garmin-sets rechnet sie selbst um. unitOff schaltet das ab.
+     Auswertung bleibt eine Freigabe des Nutzers (use). Ohne sie zeigt ORVIA die Saetze nur an; auch mit ihr zaehlen nur gepruefte Saetze (garmin-sets.counts). */
   function gate() { return PROFILE && PROFILE.garminSets || {}; }
-  function unit() { return gate().unit === 1000 ? 1000 : null; }
+  function unit() { var g = gate(); return g.unit === 1000 ? 1000 : g.unitOff ? false : null; }
   function edits(a) { var c = a.metrics && a.metrics.corrections && a.metrics.corrections.sets; return c && c.edits || {}; }
   function parsed(a) { var r = raw[a.id]; return r && r.sets ? O.garminSets.parse(r.sets, { map: map(), edits: edits(a), unit: unit() }) : null; }
-  function store(a, p) { if (!p || !p.ok || !gate().use || !unit() || a.linkedActivityId || (a.garminSets && a.garminSets.mark === p.mark)) return false; return O.activityStore.setGarminSets(a.id, O.garminSets.toSnapshot(p), { mark: p.mark, missing: p.missing, at: new Date().toISOString() }).ok; }
+  function store(a, p) { if (!p || !p.ok || !gate().use || !p.unitFrom || a.linkedActivityId || (a.garminSets && a.garminSets.mark === p.mark)) return false; return O.activityStore.setGarminSets(a.id, O.garminSets.toSnapshot(p), { mark: p.mark, missing: p.missing, at: new Date().toISOString() }).ok; }
   function load(a) {
     if (raw[a.id] && raw[a.id].done) return Promise.resolve(raw[a.id]); var repo = O.repos && O.repos.activity; if (!repo || !repo.fetchExt) return Promise.resolve(null);
     return Promise.resolve(repo.fetchExt(a.id)).then(function (r) { if (!r || !r.success) return null; return keep(a.id, r.data && r.data.ext); }).catch(function () { return null; });
@@ -46,14 +47,14 @@
     }
     var m = p.missing, w = [ m.exercise ? T('x_uebung', { n: m.exercise }) : null, m.kg ? T('x_kg', { n: m.kg }) : null, m.reps ? T('x_wdh', { n: m.reps }) : null].filter(Boolean);
     return p.exercises.map(function (e) {
-      var rows = e.sets.map(function (s, i) { return '<button type="button" class="gymset-row tt-set' + (s.dropped ? ' tt-off' : '') + '" onclick="ORVIA.trainingTools.editSet(\'' + id + '\',\'' + s.id + '\')"><span>' + E(T('satz', { n: i + 1 })) + '</span><strong>' + setText(s) + '</strong><em>' + E([s.durationS ? s.durationS + ' s' : null, s.restS ? T('pause', { s: gmAaClock(s.restS) }) : null, s.edited ? T('geaendert') : null].filter(Boolean).join(' · ')) + '</em></button>'; }).join('');
+      var rows = e.sets.map(function (s, i) { return '<button type="button" class="gymset-row tt-set' + (s.dropped ? ' tt-off' : '') + '" onclick="ORVIA.trainingTools.editSet(\'' + id + '\',\'' + s.id + '\')"><span>' + E(T('satz', { n: i + 1 })) + '</span><strong>' + setText(s) + '</strong><em>' + E([s.durationS ? s.durationS + ' s' : null, s.restS ? T('pause', { s: gmAaClock(s.restS) }) : null, s.check !== 'ok' ? T('c_' + s.check) : null, s.confirmed ? T('bestaetigt') : null, s.edited ? T('geaendert') : null].filter(Boolean).join(' · ')) + '</em></button>'; }).join('');
       var sup = e.supersetWith ? p.exercises.filter(function (x) { return x.key === e.supersetWith; })[0] : null;
       return '<div class="gymex"><div class="gymex-head"><b>' + E(e.name) + '</b><span>' + E([e.assisted ? T('hilfe') : null, e.singleSide ? T('seite') : null, sup ? T('supersatz', { n: sup.name }) : null].filter(Boolean).join(' · ')) + '</span></div>' + rows + (e.known ? '' : '<button type="button" class="btn sec tt-as" onclick="ORVIA.trainingTools.assign(\'' + id + '\',\'' + E(e.key) + '\')">' + E(T('zuordnen')) + '</button>') + '</div>';
     }).join('') + gateHtml(p, id) + (w.length ? '<p class="muted" style="margin-top:10px">' + E(w.join(' · ')) + '</p>' : '') + '<button type="button" class="btn sec" style="margin-top:12px" onclick="ORVIA.trainingTools.template(\'' + id + '\')">' + E(T('vorlage')) + '</button>';
   }
   function gateHtml(p, id) {
     var b = function (f, k, s) { return '<button type="button" class="btn' + (s ? ' sec' : '') + ' tt-as" onclick="ORVIA.trainingTools.' + f + '(\'' + id + '\')">' + E(T(k)) + '</button>'; }, t = function (k) { return '<p class="muted" style="margin-top:10px">' + E(T(k)) + '</p>'; };
-    if (p.unitOpen) return t('einheit_offen') + b('checkUnit', 'einheit_pruefen'); if (!unit()) return '';
+    if (p.unitOpen) return t(p.unitFrom === 'odd_response' ? 'einheit_abweichend' : 'einheit_offen') + b('checkUnit', 'einheit_pruefen'); if (!p.unitFrom) return '';
     return gate().use ? t('aus_an') + b('useSets', 'aus_stop', 1) : t('aus_aus') + b('useSets', 'aus_start');
   }
   /* Einheit belegen: der Nutzer liest die kg in Garmin Connect ab, ORVIA prueft den Faktor. Ein einziger Widerspruch verhindert die Freigabe. */
@@ -80,17 +81,17 @@
   }
   function editSet(aid, sid) {
     var a = find(aid), p = a && parsed(a), s = null, e = null; if (!p || !p.ok) return; p.exercises.forEach(function (x) { x.sets.forEach(function (y) { if (y.id === sid) { s = y; e = x; } }); }); if (!s) return;
-    openSheet({ id: '_ttSet', title: E(e.name), body: '<div class="gm-field"><label for="tt_kg">' + E(T('gewicht')) + '</label><input id="tt_kg" inputmode="decimal" value="' + (s.kg != null ? fmtDe(s.kg) : '') + '"></div><div class="gm-field"><label for="tt_re">' + E(T('wiederholungen')) + '</label><input id="tt_re" inputmode="numeric" value="' + (s.reps != null ? s.reps : '') + '"></div><label class="tt-chk"><input type="checkbox" id="tt_dr"' + (s.dropped ? ' checked' : '') + '> ' + E(T('nicht_werten')) + '</label><p class="muted">' + E(T('korrektur_t')) + '</p><p class="ob2-err" id="tt_er" role="alert"></p>',
+    openSheet({ id: '_ttSet', title: E(e.name), body: '<div class="gm-field"><label for="tt_kg">' + E(T('gewicht')) + '</label><input id="tt_kg" inputmode="decimal" value="' + (s.kg != null ? fmtDe(s.kg) : '') + '"></div><div class="gm-field"><label for="tt_re">' + E(T('wiederholungen')) + '</label><input id="tt_re" inputmode="numeric" value="' + (s.reps != null ? s.reps : '') + '"></div>' + (s.check === 'maybe_duplicate' ? '<label class="tt-chk"><input type="checkbox" id="tt_okc"' + (s.confirmed ? ' checked' : '') + '> ' + E(T('echt')) + '</label>' : '') + '<label class="tt-chk"><input type="checkbox" id="tt_dr"' + (s.dropped ? ' checked' : '') + '> ' + E(T('nicht_werten')) + '</label><p class="muted">' + E(T('korrektur_t')) + '</p><p class="ob2-err" id="tt_er" role="alert"></p>',
       actions: '<button class="btn" id="tt_ok">' + E(T('speichern')) + '</button>' + (s.edited ? '<button class="btn sec" id="tt_un">' + E(T('zurueck')) + '</button>' : '') });
     var put = function (v) { var x = Object.assign({}, edits(a)); if (v) x[sid] = v; else delete x[sid]; O.activityStore.setSetEdits(aid, x); _closeM('_ttSet'); again(aid); try { O.activitySync && O.activitySync.flushPendingActivities(); } catch (_) { } };
     var n = function (id) { var v = $(id).value.trim().replace(',', '.'); return v === '' ? null : Number(v); };
-    $('tt_ok').onclick = function () { var k = n('tt_kg'), r = n('tt_re'); if ((k != null && !(k >= 0 && k <= 500)) || (r != null && !(r >= 1 && r <= 200 && r % 1 === 0))) { $('tt_er').textContent = T('wert_falsch'); return; } var v = {}; if (k != null && k !== s.kg) v.kg = k; if (r != null && r !== s.reps) v.reps = r; if ($('tt_dr').checked) v.drop = true; var o = edits(a)[sid] || {}; if (k != null && v.kg == null && o.kg != null) v.kg = o.kg; if (r != null && v.reps == null && o.reps != null) v.reps = o.reps; put(Object.keys(v).length ? v : null); };
+    $('tt_ok').onclick = function () { var k = n('tt_kg'), r = n('tt_re'); if ((k != null && !(k >= 0 && k <= 500)) || (r != null && !(r >= 1 && r <= 200 && r % 1 === 0))) { $('tt_er').textContent = T('wert_falsch'); return; } var v = {}; if (k != null && k !== s.kg) v.kg = k; if (r != null && r !== s.reps) v.reps = r; if ($('tt_dr').checked) v.drop = true; if ($('tt_okc') && $('tt_okc').checked && !v.drop) v.ok = true; var o = edits(a)[sid] || {}; if (k != null && v.kg == null && o.kg != null) v.kg = o.kg; if (r != null && v.reps == null && o.reps != null) v.reps = o.reps; put(Object.keys(v).length ? v : null); };
     if ($('tt_un')) $('tt_un').onclick = function () { put(null); };
   }
   /* Vorlage aus einer absolvierten Einheit. Uebernommen wird nur Belegtes: Uebung, Satzzahl, Spanne der Wiederholungen, zuletzt bewegtes Gewicht. */
   function templateOf(a) {
     var p = parsed(a); if (!p || !p.ok) return null; var skip = [], ex = [];
-    p.exercises.forEach(function (e) { var S = e.sets.filter(function (s) { return !s.dropped; }); if (!S.length) return; var id = e.exerciseId; if (!id && e.slug && typeof _gmExLib !== 'undefined' && _gmExLib) id = Object.keys(_gmExLib).filter(function (k) { return _gmExLib[k].slug === e.slug; })[0] || null; if (!id) { skip.push(e.name); return; }
+    p.exercises.forEach(function (e) { var S = e.sets.filter(O.garminSets.counts); if (!S.length) return; var id = e.exerciseId; if (!id && e.slug && typeof _gmExLib !== 'undefined' && _gmExLib) id = Object.keys(_gmExLib).filter(function (k) { return _gmExLib[k].slug === e.slug; })[0] || null; if (!id) { skip.push(e.name); return; }
       var r = S.map(function (s) { return s.reps; }).filter(function (x) { return x != null; }), k = S.map(function (s) { return s.kg; }).filter(function (x) { return x != null; }); ex.push({ exerciseId: id, name: e.name, sets: S.length, minReps: r.length ? Math.min.apply(null, r) : null, maxReps: r.length ? Math.max.apply(null, r) : null, targetWeightKg: k.length && !e.assisted ? k[k.length - 1] : null, targetRir: null }); });
     return { exercises: ex, skipped: skip };
   }

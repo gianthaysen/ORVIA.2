@@ -410,6 +410,22 @@
     }
     return { ok: false, error: 'Aktivitaet nicht gefunden' };
   }
+  /* v8-492 · Aktivitaet bearbeiten: mehrere Angaben als EIN Schreibvorgang (activity-edit.apply, alles oder nichts).
+     Dieselbe Aktivitaet wird ersetzt (gleiche id/clientRecordId) — es entsteht nie eine zweite. Danach syncStatus 'pending';
+     der Abgleich traegt metrics.corrections zum Server (clientgefuehrter Schluessel, der Worker laesst ihn stehen). */
+  function editActivity(id, changes, meta) {
+    var AE = O.activityEdit || (typeof require === 'function' ? (function () { try { return require('./activity-edit.js'); } catch (e) { return null; } })() : null);
+    if (!AE) return { ok: false, errors: { _: 'unavailable' } };
+    var all = readAll(), i = findIndexByRef(all, id);
+    if (i < 0 || isTombstoned(all[i])) return { ok: false, errors: { _: 'not_found' } };
+    var before = all[i], r = (meta && meta.restoreAll) ? AE.restoreAll(before, meta) : AE.apply(before, changes, meta);
+    if (!r.ok) return { ok: false, errors: r.errors };
+    if (!r.changed.length) return { ok: true, activity: before, previous: before, changed: [], unchanged: true };
+    var n = r.activity; n.syncStatus = 'pending'; n.updatedAt = now();
+    all[i] = n;
+    if (!writeAll(all)) return { ok: false, errors: { _: 'persist_failed' } };
+    return { ok: true, activity: n, previous: before, changed: r.changed };
+  }
   function getActivityBySource(source, sourceRecordId) { var all = readAll(); for (var i = 0; i < all.length; i++) if (all[i].source === source && all[i].sourceRecordId === sourceRecordId) return all[i]; return null; }
 
   /* Bugfix (2026-08-05, Nutzer-Feedback "Saetze verschwinden nach 1-2 Tagen"): die
@@ -692,7 +708,7 @@
     getActivityById: getActivityById, getActivityBySource: getActivityBySource,
     planLinkOf: planLinkOf, unlinkActivityFromPlan: unlinkActivityFromPlan, linkActivityToPlan: linkActivityToPlan,
     ensureLocal: ensureLocal, ensureLocalMany: ensureLocalMany, linkManyToPlan: linkManyToPlan, findIndexByRef: findIndexByRef,
-    correctActivityDuration: correctActivityDuration, setActivityCorrection: setActivityCorrection, repairWorkoutSnapshot: repairWorkoutSnapshot,
+    correctActivityDuration: correctActivityDuration, setActivityCorrection: setActivityCorrection, editActivity: editActivity, repairWorkoutSnapshot: repairWorkoutSnapshot,
     recordingFor: recordingFor, setActivityLink: setActivityLink,
     getWorkoutDetailsForActivity: getWorkoutDetailsForActivity,
     listActivities: listActivities, revision: revision, markSynced: markSynced, pendingActivities: pendingActivities,

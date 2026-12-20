@@ -200,7 +200,7 @@
   /* ---------------- B-08 · Progressionsvorschlag je Satz ---------------- */
   const ACTIONS = ['increase', 'hold', 'reduce', 'deload'];
   const REASONS = ['range_topped', 'effort_capped', 'rir_unknown', 'within_range', 'below_range', 'stagnation', 'no_data',
-    'step_large', 'reserve_left', 'endurance', 'break', 'break_long', 'plateau_bw', 'single_low', 'below_range_bw', 'within_range_limit', 'user_hold', 'add_load', 'less_help', 'no_help_left', 'min_load', 'after_decline'];
+    'step_large', 'reserve_left', 'endurance', 'break', 'break_long', 'plateau_bw', 'single_low', 'below_range_bw', 'within_range_limit', 'user_hold', 'add_load', 'less_help', 'no_help_left', 'min_load', 'after_decline', 'reserve_short', 'set_pain', 'technique', 'day_reduced'];
   const NOTES = ['effort_missing', 'step_assumed', 'set_fatigue', 'decline', 'decline_endurance'];
   const actionDe = a => ACTIONS.indexOf(a) >= 0 ? T('gym.prog.' + a) : '–';
   const reasonDe = r => REASONS.indexOf(r) >= 0 ? T('gym.prog.' + r) : '';
@@ -236,7 +236,7 @@
     const all = A.historyFromExerciseRows(prev.history), hist = pf.resetAt ? all.filter(h => h.date >= pf.resetAt) : all;
     let endu = null; try { endu = G.enduranceTrend(O.activityStore.listActivities(), today()); } catch (e) {}
     const range = A.repRangeFromWorkoutExercise(we) || SP.DEFAULT_RANGE;
-    const res = SP.suggest({ history: hist, repRange: range, today: today(), kind: G.kindOf(cur && cur.exercise), endurance: endu === 'up' ? 'up' : null, prefs: { step: pf.step, hold: pf.hold === true } });
+    const res = SP.suggest({ history: hist, repRange: range, today: today(), kind: G.kindOf(cur && cur.exercise), endurance: endu === 'up' ? 'up' : null, prefs: { step: pf.step, hold: pf.hold === true, minRir: pf.minRir }, dayState: G.dayState() });
     const tune = k && all.length ? '<button type="button" class="wo-mini" onclick="ORVIA.workoutGym.tune()">' + esc(T('gym.prog.tune')) + '</button>' : '';
     if (!res.perSet.length) { el.innerHTML = pf.resetAt && all.length ? '<div class="wo-sg-row muted">' + esc(T('gym.prog.fresh')) + '</div>' + tune : ''; return; }
     const bwT = T('gym.prog.bodyweight');
@@ -249,12 +249,16 @@
     }).join('');
     const notes = res.notes.filter(n => NOTES.indexOf(n) >= 0).map(n => '<div class="wo-sg-a" style="padding:4px 2px">' + esc(T('gym.prog.note_' + n, { step: fmtKg(res.step) })) + '</div>').join('');
     el.innerHTML = '<div class="wo-sg-h">' + esc(T('gym.prog.header')) + ' <span class="muted">' + esc(T('gym.prog.headerSub', { min: range.min, max: range.max })) + '</span></div>' + rows + notes + tune;
+    try { if (O.evidenceLog && k) O.evidenceLog.lift(k, today(), res, hist); } catch (e) {}   /* v8-487: Vorschlag merken, liest nur */
   };
+  /* v8-492: Tagesentscheidung nur aus dem schon berechneten Stand lesen; eine Neuberechnung mitten im Training waere teuer und koennte rekursiv werden (v8-185). */
+  G.dayState = function () { try { return typeof _decisionCache !== 'undefined' && _decisionCache && typeof _decisionDay !== 'undefined' && _decisionDay === today() ? _decisionCache.dayState || null : null; } catch (e) { return null; } };
   G.tune = function () {
     const k = exKey(_last && _last.cur); if (!k) return; const pf = prefsOf(k);
     const btn = (txt, js, on) => '<button type="button" class="wo-mini' + (on ? ' on' : '') + '" onclick="' + js + '">' + esc(txt) + '</button>';
     sheet('<h3 class="wo-sheet-t">' + esc(T('gym.prog.tune_title')) + '</h3>' +
       '<p class="wo-sheet-p">' + esc(T('gym.prog.tune_step')) + '</p><div class="wo-inrow wo-tune">' + btn(T('gym.prog.tune_auto'), 'ORVIA.workoutGym._tune(\'step\',null)', !pf.step) + [1, 1.25, 2, 2.5, 5].map(x => btn(fmtKg(x), 'ORVIA.workoutGym._tune(\'step\',' + x + ')', pf.step === x)).join('') + '</div>' +
+      '<p class="wo-sheet-p">' + esc(T('gym.prog.tune_rir')) + '</p><div class="wo-inrow wo-tune">' + btn(T('gym.prog.tune_rir_1'), 'ORVIA.workoutGym._tune(\'minRir\',null)', !pf.minRir || pf.minRir === 1) + btn(T('gym.prog.tune_rir_2'), 'ORVIA.workoutGym._tune(\'minRir\',2)', pf.minRir === 2) + '</div><p class="wo-sheet-p muted">' + esc(T('gym.prog.tune_rir_hint')) + '</p>' +
       '<p class="wo-sheet-p">' + esc(T('gym.prog.tune_hold')) + '</p><div class="wo-inrow wo-tune">' + btn(T('gym.prog.tune_hold_on'), 'ORVIA.workoutGym._tune(\'hold\',true)', pf.hold === true) + btn(T('gym.prog.tune_hold_off'), 'ORVIA.workoutGym._tune(\'hold\',null)', !pf.hold) + '</div>' +
       '<p class="wo-sheet-p">' + esc(T('gym.prog.tune_reset')) + '</p><div class="wo-inrow wo-tune">' + btn(T('gym.prog.tune_reset_on'), 'ORVIA.workoutGym._tune(\'resetAt\',\'today\')', !!pf.resetAt) + btn(T('gym.prog.tune_reset_off'), 'ORVIA.workoutGym._tune(\'resetAt\',null)', !pf.resetAt) + '</div>' + backBtn());
   };

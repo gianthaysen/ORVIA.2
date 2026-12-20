@@ -3975,11 +3975,11 @@ body.profile-open #tab-mehr{max-width:430px;margin:0 auto}
      v8-441 (Karte V2): Bis v8-440 lag hinter dem Kopf ein fast deckendes dunkles Band (v8-436: ein
      Ortsname stand quer hinter der Datumszeile). Durch das Band schimmerten Kartenlinien noch mit ~8 %
      durch, und es verdeckte die Stimmung der Sportart. Jetzt ist die Karte hinter dem Kopf ganz
-     ausgeblendet (bis 91 px — v8-480: der Kopf endet bei 90, zwei Pixel Karte schienen durch — unter dem sicheren Rand — der Kopf sitzt in px, nicht in Prozent der
-     Kartenhoehe) und ab 124 px voll da — dort beginnt die Strecke; unten derselbe Auslauf wie im
+     ausgeblendet. Der zweizeilige Kopf endet bei 104 px plus sicherem Rand.
+     Bis 108 px bleibt die Karte unsichtbar, ab 122 px ist sie voll sichtbar. Unten wie im
      Kartenfeld der Seite. */
-  -webkit-mask-image:linear-gradient(180deg,transparent 0,transparent calc(var(--sat,0px) + 91px),#000 calc(var(--sat,0px) + 124px),rgba(0,0,0,.96) 52%,rgba(0,0,0,.70) 68%,rgba(0,0,0,.30) 85%,transparent 100%);
-  mask-image:linear-gradient(180deg,transparent 0,transparent calc(var(--sat,0px) + 91px),#000 calc(var(--sat,0px) + 124px),rgba(0,0,0,.96) 52%,rgba(0,0,0,.70) 68%,rgba(0,0,0,.30) 85%,transparent 100%)}
+  -webkit-mask-image:linear-gradient(180deg,transparent 0,transparent calc(var(--sat,0px) + 108px),#000 calc(var(--sat,0px) + 122px),rgba(0,0,0,.96) 52%,rgba(0,0,0,.70) 68%,rgba(0,0,0,.30) 85%,transparent 100%);
+  mask-image:linear-gradient(180deg,transparent 0,transparent calc(var(--sat,0px) + 108px),#000 calc(var(--sat,0px) + 122px),rgba(0,0,0,.96) 52%,rgba(0,0,0,.70) 68%,rgba(0,0,0,.30) 85%,transparent 100%)}
 /* derselbe Goldhauch im auslaufenden Teil der Karte wie im Kartenfeld (liegt unter der Karte, endet am Rand bei null) */
 .gm-story .wst-mapbg::before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(70% 18% at 50% 82%,var(--map-gold-under),transparent 100%)}
 /* v8-456: Zeichendauer je Strecke (Standard 2 s/km, --st-draw vom Aufrufer), gleichmaessig — Tempo des Strichs = Streckenlaenge */
@@ -4550,6 +4550,11 @@ body.profile-open #tab-mehr{max-width:430px;margin:0 auto}
 .pv-btb{flex:1;min-width:0}.pv-btt{font-size:17px;font-weight:820;font-variant-numeric:tabular-nums}.pv-btt.muted{color:var(--faint)}.pv-bts{font-size:10.5px;color:var(--faint);margin-top:2px}
 .pv-row{padding:11px 0;cursor:default}.pv-row .p-v.pv-est{color:var(--attention)}
 .pv-links{margin-top:14px}
+/* v8-489 · Karte „Wie gut liegt ORVIA?“ im Reiter Leistung */
+.pvev-card{margin:0 18px 14px;padding:14px;border-radius:var(--r-mid,16px);background:linear-gradient(150deg,rgba(201,174,124,.10),var(--card-2,#0c131d) 60%);border:1px solid var(--hair);cursor:pointer}.pvev-card:focus-visible{outline:2px solid var(--gold,#c9ae7c);outline-offset:2px}
+.pvev-top{display:flex;align-items:center;gap:12px}.pvev-ic{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;background:rgba(201,174,124,.16);color:var(--gold,#c9ae7c);flex:none}.pvev-b{flex:1;min-width:0}.pvev-t{font-weight:700;font-size:15px}.pvev-d{font-size:12.5px;color:var(--muted);margin-top:2px}
+.pvev-stats{display:grid;grid-template-columns:1fr 1fr 1.4fr;gap:8px;margin-top:12px}.pvev-stats>div{padding:9px 10px;border-radius:12px;background:var(--surface-2);min-width:0}.pvev-stats b{display:block;font-size:17px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.2}.pvev-stats b.pvev-st{font-size:12.5px;line-height:1.3;overflow-wrap:anywhere}.pvev-stats span{display:block;font-size:10.5px;letter-spacing:.04em;color:var(--muted);margin-top:3px}
+.pvev-foot{font-size:12.5px;color:var(--muted);margin-top:10px;line-height:1.45}
 .datacell .dn.muted{color:var(--faint)}
 .pv-sheet .gm-field{margin-bottom:12px}.pv-sheet-note{margin:0 0 12px;font-size:12.5px}
 .pv-err{color:var(--crit);min-height:1em}.pv-impact{color:var(--activity);margin-bottom:8px}
@@ -5945,3 +5950,20 @@ html[data-swipe-dir="prev"] [id^="tab-"]:not(.hide){animation:tabInPrev .34s cub
 label.tt-chk,.gm-field label.tt-chk{display:flex;align-items:center;gap:8px;min-height:44px;font-size:14px;color:var(--muted)}.tt-chk input{width:20px;height:20px;min-height:0;margin:0;flex:none;accent-color:var(--accent)}
 .tt-w .gm-chips{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}.tt-w .gm-chip{padding:10px 0;min-height:44px}
 .tt-as{margin:10px 0 2px;min-height:44px;padding:8px 14px;font-size:14px}
+
+/* v8-492 · Aktivitaet bearbeiten */
+.ae-form{display:flex;flex-direction:column;gap:12px;margin:8px 0 4px}
+.ae-f{border:1px solid var(--line,#e5e7eb);border-radius:12px;padding:10px 12px}
+.ae-f.is-corr{border-color:var(--accent,#2563eb)}
+.ae-f label{display:block;font-weight:600;font-size:14px;margin-bottom:6px}
+.ae-row{display:flex;align-items:center;gap:8px}
+.ae-in{flex:1;min-width:0;font:inherit;padding:10px 12px;border-radius:10px;border:1px solid var(--line,#d1d5db);background:var(--surface,#fff);color:inherit}
+.ae-in[aria-invalid="true"]{border-color:#dc2626}
+.ae-chk{width:22px;height:22px}
+.ae-u{color:var(--muted,#6b7280);font-size:14px}
+.ae-err{color:#b91c1c;font-size:13px;margin-top:6px}
+.ae-src{font-size:13px;color:var(--muted,#6b7280);margin-top:6px;overflow-wrap:anywhere}
+.ae-badge{display:inline-block;font-size:12px;font-weight:700;padding:1px 6px;border-radius:6px;background:var(--surface-2,#eef2ff);color:var(--accent,#2563eb)}
+.ae-link{background:none;border:0;padding:0;font:inherit;color:var(--accent,#2563eb);font-weight:600;text-decoration:underline;cursor:pointer}
+.ae-hist{font-size:13px;margin-top:6px}.ae-hist ul{margin:4px 0 0 16px;padding:0}
+.ae-prev{font-size:14px;margin:10px 0;padding:10px 12px;border-radius:12px;background:var(--surface-2,#f3f4f6)}.ae-prev ul{margin:4px 0 6px 16px;padding:0}

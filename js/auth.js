@@ -215,8 +215,16 @@
       // lokalen nutzerspezifischen Zustand bereinigen — VOR dem Nullen von O.user, falls
       // der Cleanup noch Infos zum vorherigen Nutzer benötigt. orviaClearLocal() ist idempotent
       // und löscht NICHT die (user-gescopte) Offline-Queue.
-      try { if (window.orviaClearLocal) window.orviaClearLocal(); }
-      catch (e) { console.error('[ORVIA auth] Lokaler Logout-Cleanup fehlgeschlagen.', e); }
+      /* v8-494.2: Die lokalen Daten liegen tabuebergreifend im selben Speicher. Hat inzwischen ein ANDERES Konto
+         (anderer Tab) Eigentuemer/aktives Konto gesetzt, gehoeren sie nicht mehr dem Konto dieses Tabs — dann nicht
+         leeren. Geleert wird, wenn sie nachweislich dem bisherigen Konto dieses Tabs gehoeren oder niemand angemeldet ist. */
+      var prevU = O.user && O.user.id, lsOwner = null, lsActive = null;
+      try { lsOwner = localStorage.getItem('orvia_data_owner'); lsActive = localStorage.getItem('orvia_active_user'); } catch (e) {}
+      var mayClearLocal = prevU ? ((!lsOwner || lsOwner === prevU) && (!lsActive || lsActive === prevU)) : !lsActive;
+      if (mayClearLocal) {
+        try { if (window.orviaClearLocal) window.orviaClearLocal(); }
+        catch (e) { console.error('[ORVIA auth] Lokaler Logout-Cleanup fehlgeschlagen.', e); }
+      }
       activeUserId = null;
       offlineAccess = false;
       onAuthed._initFor = null;   // INCIDENT-FIX: Latch freigeben für nächsten Login
@@ -854,23 +862,42 @@
     location.reload();
   };
 
+  /* v8-494: Konto-Aktionen gelten nur fuer das Konto, das sie BEGONNEN hat (who, vor der ersten Eingabe festgehalten).
+     Waehrend prompt() kann ein anderer Tab die gemeinsame Sitzung auf ein anderes Konto umstellen. Erst unmittelbar vor dem
+     Serveraufruf: App-Konto, Sitzungskonto und Datenbereich muessen noch who sein; sonst passiert nichts.
+     Liefert die geprueften Sitzungsdaten oder null. */
+  async function sessionOf(who) {
+    try {
+      if (!who || !O.user || O.user.id !== who) return null;
+      if (O.journalScopeFor && !O.journalScopeFor(who)) return null;
+      var g = await sb.auth.getSession(), se = g && g.data && g.data.session;
+      if (!se || !se.user || se.user.id !== who || !O.user || O.user.id !== who) return null;
+      return se;
+    } catch (e) { return null; }
+  }
+  function startedBy() { return (O.user && O.user.id) || null; }
+
   /* H4 (2026-07-11): echte Konto-Flows für eingeloggte Nutzer. */
   window.orviaChangePassword = async function () {
+    var who = startedBy();
     var p1 = prompt('' + T('auth.neues_passwort_min_8_zeichen') + '');
     if (p1 == null) return;
     if (!AL.pwValid(p1)) { alert('' + T('auth.passwort_erfuellt_die_regeln_nicht') + ''); return; }
     var p2 = prompt('' + T('auth.neues_passwort_wiederholen') + '');
     if (p2 !== p1) { alert(SAFE_MESSAGES.password_mismatch); return; }
     try {
+      if (!(await sessionOf(who))) { alert('' + T('auth.konto_gewechselt_nichts') + ''); return; }
       var r = await sb.auth.updateUser({ password: p1 });
       if (r && r.error) throw r.error;
       alert('' + T('auth.passwort_geaendert') + '');
     } catch (e) { alert('' + T('auth.passwort_aenderung_fehlgeschlagen') + '' + ((e && e.message) || 'unbekannt')); }
   };
   window.orviaChangeEmail = async function () {
+    var who = startedBy();
     var mail = prompt('' + T('auth.neue_e_mail_adresse') + '');
     if (!mail) return;
     try {
+      if (!(await sessionOf(who))) { alert('' + T('auth.konto_gewechselt_nichts') + ''); return; }
       // Bestätigungslink nutzt den bereits vorhandenen pkce_email_change-Callback-Router.
       var r = await sb.auth.updateUser({ email: mail.trim() }, { emailRedirectTo: authRedirectUrl('email_change') });
       if (r && r.error) throw r.error;
@@ -881,25 +908,48 @@
      (löscht den Auth-User; alle Tabellen hängen mit on delete cascade daran).
      Fail-closed: ohne Server-Erfolg wird lokal NICHTS gelöscht. */
   window.orviaDeleteAccount = async function () {
+    var who = startedBy();
     var sure = prompt('' + T('auth.konto_dauerhaft_loeschen_alle_cloud') + '');
     if (sure !== 'LÖSCHEN') { if (sure != null) alert('' + T('auth.nicht_bestaetigt_es_wurde_nichts') + ''); return; }
     try {
-      var sess = await sb.auth.getSession();
-      var token = sess && sess.data && sess.data.session && sess.data.session.access_token;
+      var se = await sessionOf(who);
+      if (!se) { alert(who ? '' + T('auth.konto_gewechselt_nichts') + '' : '' + T('auth.keine_aktive_sitzung') + ''); return; }
+      var token = se.access_token, sess = { data: { session: se } };
       if (!token) { alert('' + T('auth.keine_aktive_sitzung') + ''); return; }
       var resp = await fetch(CFG.SUPABASE_URL + '/functions/v1/delete-account', {
         method: 'POST',
         headers: { 'Authorization': 'Bearer ' + token, 'apikey': CFG.SUPABASE_ANON_KEY, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ confirm: true })
+        body: JSON.stringify({ confirm: true, expect: who })   /* v8-494: Server kann zusaetzlich pruefen (delete-account, vorbereitet) */
       });
       var body = null; try { body = await resp.json(); } catch (e) {}
       if (!resp.ok || !(body && body.ok)) {
         alert(T('auth.serverseitige_loeschung_fehlgeschlagen_status', { status: resp.status }));
         return;
       }
-      var evUid = sess.data.session.user && sess.data.session.user.id;
+      var evUid = who;
+      /* v8-494.1: Das Konto who ist auf dem Server geloescht. Abmelden und lokales Leeren nur, wenn Sitzung, App und
+         Datenbereich IMMER NOCH who gehoeren — hat ein anderer Tab inzwischen ein anderes Konto angemeldet, bleibt dessen
+         Sitzung und dessen lokale Daten unberuehrt; geraeumt wird dann nur die Aufzeichnung von who (nach Kennung). */
+      if (!(await sessionOf(who))) {
+        try { if (O.evidenceStore) await O.evidenceStore.dropLocal(who, true); } catch (e) {}
+        alert('' + T('auth.konto_geloescht_anderes_aktiv') + '');
+        return;
+      }
       try { await sb.auth.signOut(); } catch (e) {}
       try { if (O.evidenceStore) await O.evidenceStore.dropLocal(evUid, true); } catch (e) {}   /* v8-485: Aufzeichnung liegt in IndexedDB */
+      // Nach signOut und dropLocal kann bereits ein anderes Konto aktiv sein.
+      // Ohne weitere Wartezeit direkt vor der gemeinsamen Bereinigung prüfen.
+      var mayClear = false;
+      try {
+        var active = localStorage.getItem('orvia_active_user');
+        var owner = localStorage.getItem('orvia_data_owner');
+        mayClear = (!O.user || O.user.id === who) &&
+          (!active || active === who) && (!owner || owner === who);
+      } catch (_) {}
+      if (!mayClear) {
+        alert(T('auth.konto_geloescht_anderes_aktiv'));
+        return;
+      }
       try { if (window.orviaClearLocal) window.orviaClearLocal(); } catch (e) {}   /* v8-485: hiess hier clearLocalUserData und lief deshalb nie */
       try {
         localStorage.removeItem('orvia_profile_v1');

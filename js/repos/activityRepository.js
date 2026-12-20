@@ -66,7 +66,15 @@
             var out = Object.assign({}, sv);
             Object.keys(local[k]).forEach(function (mk) {
               var l = local[k][mk], r = sv[mk];
-              if (!r || !l || String(l.at || '') >= String(r.at || '')) out[mk] = l;
+              var win = (!r || !l || String(l.at || '') >= String(r.at || '')) ? l : r, lose = win === l ? r : l;
+              /* v8-492: der unterlegene Wert verschwindet nicht spurlos — er kommt in den Verlauf des Siegers (method 'overwritten'). */
+              if (win && lose && typeof win === 'object' && typeof lose === 'object' && Object.prototype.hasOwnProperty.call(lose, 'manual') && lose.at && JSON.stringify(lose.manual) !== JSON.stringify(win.manual)) {
+                var h = [].concat(Array.isArray(win.hist) ? win.hist : [], Array.isArray(lose.hist) ? lose.hist : [], [{ v: lose.manual, at: lose.at, method: 'overwritten' }]), seen = {};
+                h = h.filter(function (x) { var q = String(x && x.at) + '|' + JSON.stringify(x && x.v); if (!x || seen[q]) return false; seen[q] = 1; return true; })
+                  .sort(function (p, q) { return String(p.at) < String(q.at) ? -1 : String(p.at) > String(q.at) ? 1 : 0; }).slice(-10);
+                win = Object.assign({}, win, { hist: h });
+              }
+              out[mk] = win;
             });
             merged[k] = out;
             return;

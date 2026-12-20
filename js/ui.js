@@ -632,7 +632,7 @@ function _planDayPut(log,occ,patch){
 var PLAN_JOURNAL_KEY='orvia_plan_journal_v1';
 function planJournal(){try{return JSON.parse(localStorage.getItem(PLAN_JOURNAL_KEY+'_'+((ORVIA.user&&ORVIA.user.id)||''))||'[]');}catch(_){return [];}}
 function _journalAdd(snap){
-  try{var u=ORVIA.user&&ORVIA.user.id;if(!u||!ORVIA.planJournal)return;var r=ORVIA.planJournal.next(planJournal(),snap);if(r.added){localStorage.setItem(PLAN_JOURNAL_KEY+'_'+u,JSON.stringify(r.log));if(ORVIA.evidenceLog)ORVIA.evidenceLog.note(r.log[r.log.length-1]);}}catch(_){ }
+  try{var u=ORVIA.user&&ORVIA.user.id;if(!u||!ORVIA.planJournal||(ORVIA.journalScopeFor&&!ORVIA.journalScopeFor(u)))return;var r=ORVIA.planJournal.next(planJournal(),snap);if(r.added){localStorage.setItem(PLAN_JOURNAL_KEY+'_'+u,JSON.stringify(r.log));if(ORVIA.evidenceLog)ORVIA.evidenceLog.note(r.log[r.log.length-1]);}}catch(_){ }
 }
 function _buildNo(){try{return document.querySelector('meta[name="orvia-build"]').content.replace('orvia-','');}catch(_){return '?';}}
 function _journalPlan(raw,out,w,ti){
@@ -644,10 +644,15 @@ function _journalPlan(raw,out,w,ti){
   }catch(_){ }
 }
 function _journalDay(){
-  try{var d=getDecision();if(!d||!d._r)return;var gr=Calc.readinessGrouped(d._r.parts);
-    _journalAdd({kind:'day',t:new Date().toISOString(),build:_buildNo(),week:todayStr(),day:[d.score,d.dayState,(d.recommendedSession||{}).label||null].join(' · '),reasons:(d.triggers||[]).map(function(t){return t.title;}),basis:{why:null,readiness:d._r.score,grouped:gr&&gr.score,groups:gr&&gr.groups,parts:d._r.parts.map(function(p){return [p[0],Math.round(p[1]),p[2]];}),watchOnly:!!(d.basis&&d.basis.watchOnly)}});}catch(_){ }
+  /* v8-489: Messgrundlage und Testprotokoll laufen auch an Tagen ohne Tagesentscheidung (vorher kehrte die Funktion davor zurueck:
+     Ergebnisse und Rennen solcher Tage wurden erst am naechsten Tag mit Entscheidung erfasst). */
+  try{_journalDayLog();}catch(_){ }
   if(window.ORVIA&&ORVIA.testLog)ORVIA.testLog.note();
   if(window.ORVIA&&ORVIA.evidenceLog)ORVIA.evidenceLog.tick();   /* v8-485: Gedaechtnis der Vorhersagen und Ergebnisse, liest nur */
+}
+function _journalDayLog(){
+  try{var d=getDecision();if(!d||!d._r)return;var gr=Calc.readinessGrouped(d._r.parts);
+    _journalAdd({kind:'day',t:new Date().toISOString(),build:_buildNo(),week:todayStr(),day:[d.score,d.dayState,(d.recommendedSession||{}).label||null].join(' · '),reasons:(d.triggers||[]).map(function(t){return t.title;}),basis:{why:null,readiness:d._r.score,grouped:gr&&gr.score,groups:gr&&gr.groups,parts:d._r.parts.map(function(p){return [p[0],Math.round(p[1]),p[2]];}),watchOnly:!!(d.basis&&d.basis.watchOnly)}});}catch(_){ }
 }
 /* Was kommt von der Uhr wirklich an? Reine Bestandsaufnahme, nichts wird veraendert. */
 function dataCheck(){
@@ -11078,7 +11083,9 @@ function gmActRecordingHtml(a,vm,aid){
 function gmActDurNoteHtml(a){
   var h='';
   var _E=window.ORVIA&&ORVIA.activityEffective;
-  if(_E&&_E.isEditable(a,'duration')&&a.durationSeconds!=null){
+  /* v8-492: Dauer jeder abgeschlossenen Aktivitaet ist jetzt aenderbar; dieser Kurzweg bleibt fuer ORVIA-Workouts (Server-Sitzung
+     wird mitgezogen), alle anderen bearbeiten ueber „Aktivitaet bearbeiten". */
+  if(_E&&_E.isEditable(a,'duration')&&a.durationSeconds!=null&&(a.source==='orvia_workout'||a.source==='live')){
     var _dr=_E.resolveMetric(a,'duration');
     var _aidQ=gmEsc(a.clientRecordId||a.id);
     if(_dr.corrected){
@@ -11098,6 +11105,7 @@ function gmActDurNoteHtml(a){
 function gmActCorrHtml(a,vm){
   var _aidCorr=a.clientRecordId||a.id;
   return '<div class="gm-corr" style="margin:0 18px 14px">'+
+    (typeof gmOpenActivityEditSheet==='function'?'<button class="cta wide-ghost" style="width:100%;margin-bottom:8px" onclick="gmOpenActivityEditSheet(\''+gmEsc(String(_aidCorr))+'\')">'+_uiT('ae.bearbeiten')+'</button>':'')+
     (vm.planLink?'<button class="cta wide-ghost" style="width:100%;margin-bottom:8px" onclick="unlinkActivityPlanCanonical(\''+gmEsc(String(_aidCorr))+'\',\''+gmEsc(String(vm.planLink))+'\')">Vom Wochenplan lösen</button>':'')+
     '<button class="cta wide-ghost danger-btn" style="width:100%" onclick="deleteActivityCanonical(\''+gmEsc(String(_aidCorr))+'\')">Aktivität löschen</button></div>';
 }
@@ -13980,6 +13988,7 @@ function gmGateBuild(){
   if(!r.ok){_gmGate.state='error';_gmGate.msg='' + _uiT('ui.exporter') + ''+r.reason;return null;}
   r.payloadHash=SP.fingerprint(gmGatePlanned());
   r.mappingVersion=MAP.VERSION;
+  r.who=(O.user&&O.user.id)||null; /* v8-494: gebaut fuer dieses Konto */
   _gmGate.built=r;_gmGate.state='built';_gmGate.msg='';
   return r;
 }
@@ -13994,6 +14003,9 @@ async function gmGateSend(){
   try{var s=sb?await sb.auth.getSession():null;token=s&&s.data&&s.data.session&&s.data.session.access_token;}catch(_){ }
   if(!base){_gmGate.state='error';_gmGate.msg='' + _uiT('ui.worker_nicht_konfiguriert') + '';return gmRerenderConnections();}
   if(!token){_gmGate.state='error';_gmGate.msg='' + _uiT('ui.keine_aktive_sitzung_bitte_neu') + '';return gmRerenderConnections();}
+  /* v8-494: Testtraining nur auf die Uhr des Kontos, fuer das es gebaut wurde (anderer Tab kann die Sitzung gewechselt haben) */
+  var _su=s&&s.data&&s.data.session&&s.data.session.user&&s.data.session.user.id;
+  if(!b.who||_su!==b.who||!ORVIA.user||ORVIA.user.id!==b.who||(ORVIA.journalScopeFor&&!ORVIA.journalScopeFor(b.who))){_gmGate.state='error';_gmGate.built=null;_gmGate.msg=''+_uiT('ui.konto_gewechselt_neu_bauen')+'';return gmRerenderConnections();}
   var body={clientRef:gmGateRef(),occurrenceId:gmGateOcc(),payloadVersion:b.version,
     mappingVersion:b.mappingVersion,payloadHash:b.payloadHash,workout:b.workout,
     stepBindings:b.stepBindings,deviceTest:true};

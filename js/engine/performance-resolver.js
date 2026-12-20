@@ -36,7 +36,7 @@
      verwarf der Guard jede echte Aktivitaet und der Beleg 'harte Laeufe' war im
      Produktivpfad immer leer — die Leistungszonen stuetzten sich nur auf Tests und
      Zielzeit. Verhaltensaenderung, also neue Version. */
-  var VERSION = 'performance-resolver@10';
+  var VERSION = 'performance-resolver@11';
 
   /* Distanzangaben aus dem Profil sind Freitext („10 km", „half_marathon",
      „400m"). Sie werden hier EINMAL gedeutet, statt an jeder Auswertungsstelle
@@ -151,7 +151,9 @@
       var fast = function (x) { return x.durationMin * Math.pow(r.distanceKm / x.distanceKm, r.distanceKm < x.distanceKm ? 1.25 : 1.06); }, slow = function (x) { return x.durationMin * Math.pow(r.distanceKm / x.distanceKm, r.distanceKm < x.distanceKm ? 1.06 : 1.25); };
       var lim = train || r.auto ? 0.94 : 0.88;
       if (r.durationMin < Math.min.apply(null, oth.map(fast)) * lim) { pending.push({ distanceKm: r.distanceKm, durationMin: r.durationMin, date: r.date, key: key(r) }); return false; }
-      if (train) { var rec = oth.filter(function (x) { return age(x) <= 180; }).map(slow); if (rec.length && r.durationMin > Math.min.apply(null, rec) * 1.06) return false; }
+      /* v8-487: ein hartes Training am (verschobenen) Wettkampftag sieht aus wie das Rennen. Ohne Bestaetigung zaehlt es nur, wenn es nicht
+         deutlich langsamer ist als andere Leistungen der letzten 180 Tage: eine schnelle Zeit belegt Leistung auch ohne Startnummer, eine langsame beweist nichts. */
+      if (train || r.unmarked) { var rec = oth.filter(function (x) { return age(x) <= 180; }).map(slow); if (rec.length && r.durationMin > Math.min.apply(null, rec) * 1.06) return false; }
       return true;
     };
     /* Zwei auffaellige Leistungen stuetzen sich gegenseitig: dann ist base schon schnell genug und beide zaehlen. */
@@ -226,7 +228,7 @@
       if (!(km > 0) || !(min > 0)) return;
       var day = a.startedAt ? String(a.startedAt).slice(0, 10) : (a.date || a.localDate || null);
       if (_isRace(a)) { races.push({ distanceKm: km, durationMin: min, date: day, kind: 'race' }); return; }
-      if (RD[day] && km >= RD[day] * 0.98 && km <= RD[day] * 1.05 && _wasHard(a, o, min * 60)) { races.push({ distanceKm: RD[day], durationMin: min, date: day, kind: 'race' }); return; }
+      if (RD[day] && km >= RD[day] * 0.98 && km <= RD[day] * 1.05 && _wasHard(a, o, min * 60)) { races.push({ distanceKm: RD[day], durationMin: min, date: day, kind: 'race', unmarked: true, auto: true }); return; }   /* v8-487: unbestaetigt — siehe keep() */
       /* v8-479: die Anstrengung entscheidet, nicht der Name. Derselbe lockere 10er ergab als „Long Run“ oder „Tempo“ eine Prognose
          und als „Easy“ keine. Beleg ist nur ein Lauf, der als Ganzes hart war. */
       if (min >= 15 && _wasHard(a, o, min * 60)) { var hb = _hardBlock(a, o); workouts.push({ distanceKm: hb ? hb.km : km, durationMin: hb ? hb.min : min, date: day, type: 'tempo' }); }

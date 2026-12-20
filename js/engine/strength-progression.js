@@ -44,7 +44,11 @@
    ============================================================ */
 (function (root) {
   var O = root.ORVIA = root.ORVIA || {};
-  var VERSION = 'strength-progression@2';
+  var VERSION = 'strength-progression@3';
+  /* v8-492 · Mindestreserve vor einer Steigerung, einstellbar je Uebung: 1 (bisheriger Standard) oder 2 Wiederholungen.
+     Keine der beiden Einstellungen ist pauschal besser; 2 steigert seltener und laesst mehr Abstand zum Muskelversagen. */
+  var MIN_RIR_CHOICES = [1, 2], DEFAULT_MIN_RIR = 1;
+  function minRirOf(v) { return MIN_RIR_CHOICES.indexOf(v) >= 0 ? v : DEFAULT_MIN_RIR; }
 
   var DEFAULT_RANGE = { min: 6, max: 10 };
   var DEFAULT_INCREMENT = 2.5;          /* kleinste sinnvolle Laststufe (kg) */
@@ -99,7 +103,7 @@
     var range = o.repRange || DEFAULT_RANGE, kind = o.kind || 'loaded', known = o.stepKnown === true;
     var min = _num(range.min), max = _num(range.max);
     var inc = _num(o.increment); if (inc == null || inc <= 0) inc = DEFAULT_INCREMENT;
-    var w = _num(o.weight), reps = _num(o.reps), rir = rirOf(o);
+    var w = _num(o.weight), reps = _num(o.reps), rir = rirOf(o), need = minRirOf(o.minRir);
 
     var base = { setNumber: o.setNumber != null ? o.setNumber : null,
       weight: null, reps: null, action: null, reason: null };
@@ -124,6 +128,11 @@
     if (reps >= max) {
       if (rir == null) return out(bw ? null : w, max, 'hold', 'rir_unknown');
       if (rir < 1)     return out(bw ? null : w, max, 'hold', 'effort_capped');
+      if (rir < need)  return out(bw ? null : w, max, 'hold', 'reserve_short');   /* v8-492: eingestellte Mindestreserve nicht erreicht */
+      /* v8-492 · Gruende gegen MEHR Last, die nicht in den Wiederholungen stehen. Nur wenn sie angegeben sind; nichts wird geraten. */
+      if (_num(o.pain) != null && o.pain > 0) return out(bw ? null : w, max, 'hold', 'set_pain');          /* Schmerz im Satz angegeben */
+      if (o.techniqueOk === false) return out(bw ? null : w, max, 'hold', 'technique');                    /* Technik als unsauber markiert */
+      if (o.dayState === 'RED' || o.dayState === 'ORANGE') return out(bw ? null : w, max, 'hold', 'day_reduced');   /* Tagesentscheidung sagt reduzieren/aussetzen [H] */
       if (bw) return out(inc, min, 'increase', 'add_load');
       if (asst) return w > 0 ? out(Math.max(0, w - inc), min, 'increase', 'less_help') : out(0, max, 'hold', 'no_help_left');
       var next = _up(w, inc, known);
@@ -176,7 +185,7 @@
   function suggest(opts) {
     var o = opts || {}, pf = o.prefs || {};
     var hist = Array.isArray(o.history) ? o.history.filter(function (s) { return s && Array.isArray(s.sets); }) : [];
-    var base = { version: VERSION, perSet: [], reason: null, step: null, stepFrom: null, breakDays: null, notes: [] };
+    var base = { version: VERSION, perSet: [], reason: null, step: null, stepFrom: null, breakDays: null, notes: [], minRir: minRirOf(pf.minRir) };
     if (!hist.length) return Object.assign(base, { reason: 'no_history' });
 
     var last = hist[hist.length - 1];
@@ -190,7 +199,7 @@
       var sn = s && s.setNumber != null ? s.setNumber : null, w = _num(s && s.weight);
       var prev = sn == null ? null : _setsOf(hist.slice(0, -1), sn).filter(Boolean).slice(-1)[0] || null;
       var proven = !!(prev && w != null && (kind === 'assisted' ? _num(prev.weight) <= w : _num(prev.weight) >= w) && _num(prev.reps) >= range.min);
-      return suggestSet({ setNumber: sn, weight: w, reps: s && s.reps, rir: s && s.rir, rpe: s && s.rpe,
+      return suggestSet({ setNumber: sn, weight: w, reps: s && s.reps, rir: s && s.rir, rpe: s && s.rpe, minRir: pf.minRir, pain: s && s.pain, techniqueOk: s && s.techniqueOk, dayState: o.dayState || null,
         repRange: range, increment: st.step, stepKnown: known, kind: kind, hold: pf.hold === true, breakDays: gap, endurance: o.endurance || null, proven: proven,
         stagnant: sn == null ? false : isStagnant(hist, sn, o.stagnationSessions, { max: range.max, bodyweight: bw }) });
     });
@@ -212,7 +221,7 @@
 
   var api = { VERSION: VERSION, DEFAULT_RANGE: DEFAULT_RANGE, DEFAULT_INCREMENT: DEFAULT_INCREMENT,
     DEFAULT_STAGNATION: DEFAULT_STAGNATION, DELOAD_FACTOR: DELOAD_FACTOR, BREAK_DAYS: BREAK_DAYS, LONG_BREAK_DAYS: LONG_BREAK_DAYS, rirOf: rirOf, stepOf: stepOf,
-    suggestSet: suggestSet, isStagnant: isStagnant, suggest: suggest };
+    suggestSet: suggestSet, isStagnant: isStagnant, suggest: suggest, MIN_RIR_CHOICES: MIN_RIR_CHOICES, DEFAULT_MIN_RIR: DEFAULT_MIN_RIR, minRirOf: minRirOf };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   O.strengthProgression = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -22,6 +22,7 @@
    ============================================================ */
 (function (root) {
   root.ORVIA = root.ORVIA || {};
+  var tie = function (a, b) { var x = JSON.stringify(a, Object.keys(a || {}).sort()), y = JSON.stringify(b, Object.keys(b || {}).sort()); return x < y ? -1 : x > y ? 1 : 0; };   /* v8-492: gleiche Sortierschluessel ergeben auf jedem Geraet dieselbe Reihenfolge (vorher lieferte der Vergleich bei Gleichstand fuer beide Richtungen dasselbe Vorzeichen: das Ergebnis hing von der Sortierroutine des Browsers ab) */
   var VERSION = 'athlete-model@3';
   var WARM = 360, BLOCK = 300, MIN_N = 3, MIN_CHANGE = 0.02, DAMP = 0.7, MAX_STEP = 0.04, GAP_DAYS = 21, HR_BAND = 15;
   var RIEGEL = 1.06, ENDURANCE = 0.06;
@@ -112,7 +113,7 @@
 
     /* Uhr: erst wenn zwei Messungen im Abstand von mindestens sieben Tagen zusammenpassen. */
     function lastWatch(c) {
-      var l = (i.watch || []).filter(function (x) { return x && x.value > 0 && x.date && x.date <= T && day(T) - day(x.date) <= 60; }).sort(function (a, b) { return a.date < b.date ? -1 : 1; }), z = l[l.length - 1]; if (!z) return null;
+      var l = (i.watch || []).filter(function (x) { return x && x.value > 0 && x.date && x.date <= T && day(T) - day(x.date) <= 60; }).sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : tie(a, b); }), z = l[l.length - 1]; if (!z) return null;
       var ok = l.some(function (x) { return day(z.date) - day(x.date) >= 7 && Math.abs(x.value / z.value - 1) <= 0.02; }); if (!ok) return null;
       if (!c) return mk(z.value, z.date, 'watch', { q: 'moderate', eff: effAround(z.date) });
       var ch = z.value / c.value - 1; if (z.date <= c.from || Math.abs(ch) < MIN_CHANGE || Math.abs(ch) > 0.15 || day(T) - day(c.made || c.from) < GAP_DAYS) return null;
@@ -161,7 +162,7 @@
   /* log:{ key:{ sport, made, due, from, lo, mid, hi } } · measured(due) = gemessener Stand am Stichtag oder null
      response: eigener Zuwachs im Verhaeltnis zum erwarteten, mit 2 % Vorwissen gedaempft und erst ab drei getrennten Zeitraeumen. */
   function check(log, sport, today, measured) {
-    var l = Object.keys(log || {}).map(function (k) { return log[k]; }).filter(function (f) { return f && f.sport === sport && f.due <= today; }).sort(function (a, b) { return a.due < b.due ? -1 : 1; }), n = 0, inside = 0, last = null, prev = null, ga = 0, ge = 0, m = 0;
+    var l = Object.keys(log || {}).map(function (k) { return log[k]; }).filter(function (f) { return f && f.sport === sport && f.due <= today; }).sort(function (a, b) { return a.due < b.due ? -1 : a.due > b.due ? 1 : tie(a, b); }), n = 0, inside = 0, last = null, prev = null, ga = 0, ge = 0, m = 0;
     l.forEach(function (f) {
       var v = measured(f.due); if (!(v > 0)) return; n++;
       var ok = v >= f.lo - 0.05 && v <= f.hi + 0.05; if (ok) inside++;

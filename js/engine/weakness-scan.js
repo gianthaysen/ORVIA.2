@@ -1,0 +1,49 @@
+/* ============================================================
+   ORVIA · engine/weakness-scan (v8-487) — Schwachstellen mit Datengrundlage und Rueckpruefung, SCHATTENBETRIEB
+   Jeder Befund: { id, sport, state, n, need, value, lo, hi, unit, basis, rule }
+     state  insufficient  zu wenig Daten (need sagt, was fehlt)     none       nichts Auffaelliges belegbar
+            candidate     80-%-Bereich liegt ganz auf der schlechten Seite     persisted / faded   Rueckpruefung NUR an Daten nach dem Fund
+   Es gibt KEINE automatische Trainingsaenderung: mayAdjust ist immer false. Ein Kandidat ist eine Vermutung, keine Diagnose.
+   basis 'measured' = aus eigenen Messungen, 'rule' = gegen eine Produktregel von ORVIA. PUR.
+   ============================================================ */
+(function (root) {
+  var O = root.ORVIA = root.ORVIA || {}, VERSION = 'weakness-scan@1', Z = 1.2816, C = function () { return O.evidenceCore; };
+  var tie = function (a, b) { var x = JSON.stringify(a, Object.keys(a || {}).sort()), y = JSON.stringify(b, Object.keys(b || {}).sort()); return x < y ? -1 : x > y ? 1 : 0; };   /* v8-492: gleiche Sortierschluessel ergeben auf jedem Geraet dieselbe Reihenfolge (vorher lieferte der Vergleich bei Gleichstand fuer beide Richtungen dasselbe Vorzeichen: das Ergebnis hing von der Sortierroutine des Browsers ab) */
+  var num = function (v) { return typeof v === 'number' && isFinite(v) ? v : null; }, avg = function (l) { return l.reduce(function (a, b) { return a + b; }, 0) / l.length; }, rd = function (v, n) { var f = Math.pow(10, n == null ? 3 : n); return v == null ? null : Math.round(v * f) / f; };
+  var day = function (d) { return Date.parse(d + 'T12:00:00Z') / 864e5; };
+  /* t-Faktor fuer 80 % zweiseitig */ function t80(df) { var T = [3.078, 1.886, 1.638, 1.533, 1.476, 1.44, 1.415, 1.397, 1.383, 1.372]; return df < 1 ? 9 : df <= 10 ? T[df - 1] : 1.2816 + 0.9 / df; }
+  function mean(l) { var m = avg(l), s = l.length > 1 ? Math.sqrt(l.reduce(function (a, b) { return a + (b - m) * (b - m); }, 0) / (l.length - 1)) : null, h = s == null ? null : t80(l.length - 1) * s / Math.sqrt(l.length); return { m: m, lo: h == null ? null : m - h, hi: h == null ? null : m + h }; }
+  function slope(p) { var n = p.length, mx = avg(p.map(function (q) { return q.x; })), my = avg(p.map(function (q) { return q.y; })), sx = 0, sxy = 0, e = 0; p.forEach(function (q) { sx += (q.x - mx) * (q.x - mx); sxy += (q.x - mx) * (q.y - my); }); if (!(sx > 0) || n < 3) return null; var b = sxy / sx; p.forEach(function (q) { var r = q.y - my - b * (q.x - mx); e += r * r; }); var h = t80(n - 2) * Math.sqrt(e / (n - 2) / sx); return { b: b, lo: b - h, hi: b + h }; }
+  var mk = function (id, sport, o) { return Object.assign({ id: id, sport: sport, state: 'insufficient', n: 0, need: null, value: null, lo: null, hi: null, unit: null, basis: 'measured', rule: null, mayAdjust: false }, o); };
+  var judge = function (r, worse) { r.state = worse ? 'candidate' : 'none'; return r; };
+
+  /* LAUFEN: Wie stark faellt das Tempo mit der Strecke? Eigener Exponent aus je einem kurzen (3–12 km) und langen (ab 15 km) Ergebnis gegen 1,06 */
+  function fade(i) {
+    var l = (i.results || []).filter(function (r) { return r.km > 0 && r.min > 0; }), e = [], v = []; l.forEach(function (a) { l.forEach(function (b) { if (a.km >= 3 && a.km <= 12 && b.km >= 15 && Math.abs(day(a.day) - day(b.day)) <= 120) { var q = Math.log(b.km / a.km); e.push(Math.log(b.min / a.min) / q); v.push((0.019 * 0.019 + 0.03 * 0.03) / (q * q)); } }); });
+    var r = mk('run.fade', 'running', { n: e.length, need: 'short_and_long', unit: 'exponent', rule: 1.06 }); if (!e.length) return r; var longs = {}; l.forEach(function (x) { if (x.km >= 15) longs[x.day] = 1; }); var m = avg(e), se = Math.sqrt(avg(v) / Math.max(1, Math.min(e.length, Object.keys(longs).length)));   /* Paare teilen sich Rennen: gezaehlt werden die langen */
+    r.value = rd(m); r.lo = rd(m - Z * se); r.hi = rd(m + Z * se); return judge(r, r.lo > 1.06);
+  }
+  /* LAUFEN: Pulsdrift in Laeufen ab 60 min: zweite gegen erste Haelfte. Vergleichswert −5 % ist eine verbreitete Praxisregel, kein Grenzwert aus Studien [HEURISTIK] */
+  function drift(i) { var l = (i.runs || []).filter(function (x) { return num(x.drift) != null && x.min >= 55; }).map(function (x) { return x.drift; }), r = mk('run.drift', 'running', { n: l.length, need: 4, unit: 'share', basis: 'rule', rule: -0.05 }); if (l.length < 4) return r; var m = mean(l); r.value = rd(m.m); r.lo = rd(m.lo); r.hi = rd(m.hi); return judge(r, m.hi < -0.05); }
+  function regular(i) { var w = (i.weeksKm || []).slice(0, 12), r = mk('run.regular', 'running', { n: w.length, need: 12, unit: 'weeks', basis: 'rule', rule: 10 }); if (w.length < 12) return r; r.value = w.filter(function (v) { return v > 0; }).length; return judge(r, r.value < 10); }
+  function volume(i) { var r = mk('run.volume', 'running', { need: 'goal', unit: 'share', basis: 'rule', rule: 0.75 }), w = (i.weeksKm || []).slice(0, 12); if (!i.need || !(i.need.km > 0) || w.length < 4) return r; r.n = w.length; r.value = rd(Math.min(Math.max.apply(null, w) / i.need.km, (i.longest || 0) / i.need.long), 2); return judge(r, r.value < 0.75); }
+  function trendOf(id, sport, l, min, err, unit) { l = l.filter(function (x) { return x && num(x.v) > 0 && typeof x.day === 'string'; });   /* v8-489: NaN, unendlich, 0 und fehlendes Datum sind keine Messung (vorher zaehlten sie mit) */
+    var r = mk(id, sport, { n: l.length, need: min, unit: unit }); if (l.length < min) return r; var s = slope(l.map(function (x) { return { x: day(x.day) / 28, y: Math.log(x.v) }; })), a = l[0], z = l[l.length - 1]; if (l.length === 2) { var c = Math.log(z.v / a.v), h = Z * Math.SQRT2 * err; r.value = rd(c); r.lo = rd(c - h); r.hi = rd(c + h); return judge(r, c + h < 0); } if (!s) return r; r.value = rd(s.b); r.lo = rd(s.lo); r.hi = rd(s.hi); return judge(r, s.hi < 0); }
+  /* RAD: FTP-Verlauf aus datierten Tests. Testfehler 3 % angenommen [HEURISTIK] */
+  function ftp(i) { return trendOf('bike.ftp', 'cycling', (i.ftpTests || []).slice().sort(function (a, b) { return a.day < b.day ? -1 : a.day > b.day ? 1 : tie(a, b); }), 2, 0.03, 'log_change'); }
+  /* SCHWIMMEN: Wie stark faellt das Tempo mit der Strecke? Steigung von ln(Zeit) ueber ln(Strecke) gegen 1,06 (Riegel, fuer Schwimmen nur naeherungsweise [HEURISTIK]) */
+  function swim(i) { var l = (i.swims || []).filter(function (s) { return s.km > 0 && s.min > 0; }), r = mk('swim.fade', 'swimming', { n: l.length, need: 6, unit: 'exponent', basis: 'rule', rule: 1.06 }), k = l.map(function (s) { return s.km; }); if (l.length < 6 || Math.max.apply(null, k) < 2 * Math.min.apply(null, k)) return r; var s = slope(l.map(function (q) { return { x: Math.log(q.km), y: Math.log(q.min) }; })); if (!s) return r; r.value = rd(s.b); r.lo = rd(s.lo); r.hi = rd(s.hi); return judge(r, s.lo > 1.06); }
+  /* KRAFT: je Uebung Verlauf der geschaetzten Hoechstlast (Epley, nur Saetze bis 10 Wiederholungen; die Formel selbst ist ungenau, der VERLAUF derselben Uebung brauchbar) */
+  function lifts(i) { return Object.keys(i.lifts || {}).map(function (k) { var l = i.lifts[k].slice().sort(function (a, b) { return a.day < b.day ? -1 : a.day > b.day ? 1 : tie(a, b); }), span = l.length ? day(l[l.length - 1].day) - day(l[0].day) : 0, r = trendOf('lift.' + k, 'gym', l, 6, 0.03, 'log_per_4_weeks'); if (span < 42) { r.state = 'insufficient'; r.need = '6_weeks'; return r; } if (r.state !== 'insufficient') { r.state = r.hi < 0 ? 'candidate' : 'none'; r.flat = r.lo <= 0 && r.hi >= 0 && r.hi < 0.01; } return r; }); }
+  /* ALLE SPORTARTEN: folgen auf Wochen, die in einer Belastung ueber allen vier Vorwochen lagen, mehr Beschwerden? weeks: [{ day, above:bool, painNext, painNow }] */
+  function tolerance(i) { var a = [], b = []; (i.weeks || []).forEach(function (w) { if (num(w.painNext) == null || num(w.painNow) == null || w.above == null) return; (w.above ? a : b).push(w.painNext - w.painNow); }); var r = mk('cross.load', 'all', { n: a.length, need: 6, unit: 'pain_points' }); if (a.length < 6 || b.length < 6) return r; var d = avg(a) - avg(b), v = function (l) { var m = avg(l); return l.reduce(function (s, x) { return s + (x - m) * (x - m); }, 0) / (l.length - 1) / l.length; }, h = t80(Math.min(a.length, b.length) - 1) * Math.sqrt(v(a) + v(b)); r.value = rd(d, 2); r.lo = rd(d - h, 2); r.hi = rd(d + h, 2); return judge(r, r.lo > 0); }
+
+  function scan(i) { return [fade(i), drift(i), regular(i), volume(i), ftp(i), swim(i)].concat(lifts(i), [tolerance(i)]); }
+  var after = function (l, d) { return (l || []).filter(function (x) { return x.day > d; }); };
+  /* Rueckpruefung: dieselbe Rechnung, aber nur mit Daten NACH dem Fund. Reicht die neue Datenmenge nicht: bleibt 'candidate' mit pending. */
+  function recheck(i, found) {
+    return scan(i).map(function (r) { var f = (found || {})[r.id]; if (!f) return r; var L = {}; Object.keys(i.lifts || {}).forEach(function (k) { L[k] = after(i.lifts[k], f.day); }); var wk = Math.floor((day(i.today) - day(f.day)) / 7), j = Object.assign({}, i, { results: after(i.results, f.day), runs: after(i.runs, f.day), ftpTests: after(i.ftpTests, f.day), swims: after(i.swims, f.day), weeks: after(i.weeks, f.day), lifts: L, weeksKm: wk >= 12 ? i.weeksKm : [] });
+      var n = scan(j).filter(function (q) { return q.id === r.id; })[0]; if (!n || n.state === 'insufficient') return Object.assign({}, r, { state: 'candidate', since: f.day, pending: true, newN: n ? n.n : 0 }); return Object.assign({}, n, { state: n.state === 'candidate' ? 'persisted' : 'faded', since: f.day }); });
+  }
+  var api = { VERSION: VERSION, scan: scan, recheck: recheck }; if (typeof module !== 'undefined' && module.exports) module.exports = api; O.weaknessScan = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -145,6 +145,16 @@ function closeActivity() { if (window._actModal) { try { window._actModal.remove
 var EDIT_TYPES = ['Laufen', 'Rad', 'Schwimmen', 'Gym', 'Mobilität', 'Wandern'];
 function closeEditActivity() { if (window._editModal) { try { window._editModal.remove(); } catch (e) {} window._editModal = null; } }
 function openEditActivity(date, typ) {
+  /* v8-492: Bearbeitet wird nur noch die kanonische Aktivitaet (Aktivitaet bearbeiten, Quelle/manuell/wirksam). Der alte
+     Editor schrieb in DB[date].sessions — eine zweite Datenhaltung. Gibt es die kanonische Einheit, oeffnet ihr Editor;
+     sonst bleibt der alte Weg fuer reine Alt-Eintraege ohne kanonisches Gegenstueck. */
+  try {
+    var st = window.ORVIA && ORVIA.activityStore, cfg = window.ORVIA && ORVIA.activityConfig;
+    if (st && typeof gmOpenActivityEditSheet === 'function') {
+      var hit = (st.listActivities() || []).filter(function (a) { return a && !(st.isTombstoned && st.isTombstoned(a)) && (cfg && cfg.dayOfActLocal ? cfg.dayOfActLocal(a, cfg.tzNow && cfg.tzNow()) : String(a.startedAt || '').slice(0, 10)) === date && (typeof _planActualNorm !== 'function' || _planActualNorm(a.sportId) === _planActualNorm(typ)); });
+      if (hit.length === 1) return gmOpenActivityEditSheet(hit[0].clientRecordId || hit[0].id);
+    }
+  } catch (_) {}
   var e = DB[date]; if (!e || !e.sessions || !e.sessions[typ]) return;
   var s = e.sessions[typ];
   var chips = EDIT_TYPES.map(function (t, i) { return '<button type="button" class="gm-chip' + (t === typ ? ' on' : '') + '" data-v="' + t + '" onclick="gmPick(this,\'eaType\')">' + t + '</button>'; }).join('');

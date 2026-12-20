@@ -56,7 +56,7 @@
           return !NONPROGRESSION_TYPES[t];
         });
       return { date: r.session.local_date,
-        sets: raw.map(function (s, i) { return { setNumber: i + 1, weight: _num(s.weight), reps: _int(s.reps), rir: _int(s.rir), rpe: _num(s.rpe), setType: s.set_type || 'working' }; }) };
+        sets: raw.map(function (s, i) { return { setNumber: i + 1, weight: _num(s.weight), reps: _int(s.reps), rir: _int(s.rir), rpe: _num(s.rpe), pain: _int(s.pain), setType: s.set_type || 'working' }; }) };   /* v8-492: pain weitergereicht; technique (int, Skala nirgends festgelegt) bewusst NICHT */
     });
     list.sort(function (a, b) { return a.date < b.date ? -1 : (a.date > b.date ? 1 : 0); });
     /* gleiche Uebung zweimal am selben Tag: beide bleiben, Reihenfolge stabil */

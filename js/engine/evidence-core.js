@@ -6,9 +6,11 @@
                   korrigierte Aktivitaet bekommt einen NEUEN Zustand, der alte bleibt: jede alte Prognose laesst sich nachrechnen.
    2 MODELLE      N  naiver Massstab (letztes Ergebnis hochgerechnet bzw. Median der letzten 28 Tage)
                   A  eingefrorene Startfassung v8-481 (js/baseline)    B  heutige Fassung ohne persoenliche Kalibrierung
+                  E  alle Ergebnisse gewichtet und um die Formentwicklung berichtigt (performance-blend)
                   C  B plus persoenliche Korrektur aus bereits GEPRUEFTEN eigenen Ergebnissen
                   Alle rechnen mit demselben Zustand. C lernt nur aus Ergebnissen, die vor dem Tag der Prognose lagen.
-   3 ERGEBNISSE   Aussagekraft je Quelle: race > test > comparable > subjective. 'estimate' (eigene Schaetzung) prueft NIE etwas.
+   3 ERGEBNISSE   Aussagekraft je Quelle: race > test > comparable > subjective. 'unconfirmed' = am Wettkampftag ueber die Zieldistanz gelaufen, aber nicht als
+                  Wettkampf bestaetigt: koennte hartes Training sein und prueft deshalb nichts. 'estimate' (eigene Schaetzung) prueft NIE etwas.
    4 METRIKEN     Fehler, Schieflage, Abdeckung der Spannen, unabhaengige Beobachtungen. Ein Rennen ist EINE Beobachtung, egal wie viele Prognosen es gab.
 
    Grenzen: Verglichen wird die Leistungsschaetzung aus Rennen, Tests und harten Laeufen. Der laufende Leistungsverlauf der App (Epochen) steckt in
@@ -16,7 +18,8 @@
    PUR: keine Uhr, kein DOM, kein Speicher.
    ============================================================ */
 (function (root) {
-  var O = root.ORVIA = root.ORVIA || {}, VERSION = 'evidence-core@1';
+  var O = root.ORVIA = root.ORVIA || {}, VERSION = 'evidence-core@2';
+  var tie = function (a, b) { var x = JSON.stringify(a, Object.keys(a || {}).sort()), y = JSON.stringify(b, Object.keys(b || {}).sort()); return x < y ? -1 : x > y ? 1 : 0; };   /* v8-492: gleiche Sortierschluessel ergeben auf jedem Geraet dieselbe Reihenfolge (vorher lieferte der Vergleich bei Gleichstand fuer beide Richtungen dasselbe Vorzeichen: das Ergebnis hing von der Sortierroutine des Browsers ab) */
   var num = function (v) { return typeof v === 'number' && isFinite(v) ? v : null; }, rd = function (v, n) { var f = Math.pow(10, n || 0); return v == null ? null : Math.round(v * f) / f; };
   var dnum = function (d) { return Math.floor(Date.parse(d + 'T12:00:00Z') / 864e5); }, diff = function (a, b) { return dnum(b) - dnum(a); }, shift = function (d, n) { return new Date((dnum(d) + n) * 864e5).toISOString().slice(0, 10); };
 
@@ -89,13 +92,15 @@
   function riegel(min, a, b) { return min * Math.pow(b / a, 1.06); }
   /* → { N, A, B, C } je { ok, why?, times:{ km:{ lo, mid, hi } } } */
   function predictTimes(i) {
-    var s = i.state, kms = i.kms, acts = i.acts || {}, out = {}, res = (i.results || []).filter(function (r) { return r.day < s.day && r.km > 0 && r.min > 0; }).sort(function (a, b) { return a.day < b.day ? 1 : -1; })[0];
+    var s = i.state, kms = i.kms, acts = i.acts || {}, out = {}, res = (i.results || []).filter(function (r) { return r.day < s.day && r.km > 0 && r.min > 0; }).sort(function (a, b) { return a.day < b.day ? 1 : a.day > b.day ? -1 : tie(a, b); })[0];
     out.N = res ? { ok: true, src: 'last_result', refDate: res.day, times: kms.reduce(function (o, km) { o[km] = { mid: rd(riegel(res.min, res.km, km), 2), lo: null, hi: null }; return o; }, {}) } : { ok: false, why: 'no_result_yet' };
     out.A = i.frozen ? timesOf(i.frozen.make(env(s, acts), {}), s, acts, kms, false) : { ok: false, why: 'module_missing' };
     out.B = withEnv(s, acts, function () { return timesOf(O, s, acts, kms, true); });
     /* Nur Gleiches mit Gleichem: Vorhersagen aus hartem Training liegen systematisch zu langsam (Untergrenze), solche aus Rennen und Tests nicht. */
     var cls = out.B.ok ? CLS(out.B.src) : null, b = bias((i.past || []).filter(function (p) { return !p.cls || p.cls === cls; }), s.day);
     out.C = i.personal === false ? { ok: false, why: 'off' } : !out.B.ok ? { ok: false, why: out.B.why } : !b.n ? { ok: false, why: 'no_checked_result' } : { ok: true, src: out.B.src, n: b.n, factor: rd(b.f, 4), used: b.used, times: kms.reduce(function (o, km) { var t = out.B.times[km], w = b.sd != null && b.n >= 3 ? Math.max(0.02, 2 * b.sd * Math.sqrt(1 + 1 / b.n)) : null, mid = t.mid * b.f; o[km] = { mid: rd(mid, 2), lo: w ? rd(mid * (1 - w), 2) : null, hi: w ? rd(mid * (1 + w), 2) : null }; return o; }, {}) };
+    /* E: refs mit Formfaktor liegen fest im Zustand, damit die Rechnung wiederholbar ist */
+    var BL = O.performanceBlend, er = (s.refs || []).filter(function (r) { return r.date < s.day; }); out.E = BL && er.length ? { ok: true, n: er.length, times: kms.reduce(function (o, km) { var nd = (s.need || {})[km] || [0, 0], am = O.athleteModel, q = am.ready(Math.max.apply(null, (s.weeks || []).slice(0, 4).concat(0)), nd[0], s.long || 0, nd[1]), p = BL.predict({ refs: er, day: s.day, km: km, mode: er.length < 2 ? 'best' : null, surcharge: s.pace > 0 ? am.raceTime(s.pace, km, q) / am.raceTime(s.pace, km, 1) : 1 }); o[km] = p ? { mid: rd(p.mid, 2), lo: rd(p.lo, 2), hi: rd(p.hi, 2) } : { mid: null, lo: null, hi: null }; return o; }, {}) } : { ok: false, why: 'no_result_yet' };
     return out;
   }
   function median(l) { var s = l.slice().sort(function (a, b) { return a - b; }), m = s.length >> 1; return !s.length ? null : s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; }
@@ -106,18 +111,18 @@
   }
 
   /* ---------- Ergebnisse ---------- */
-  var RANK = { race: 4, test: 3, comparable: 2, subjective: 1, estimate: 0 };
+  var RANK = { race: 4, test: 3, comparable: 2, unconfirmed: 2, subjective: 1, estimate: 0 };
   /* preds: [{ key, day, due, at, body:{ models, shown } }] · obs: [{ key, day, at, src, km, min }] → Paare. Je Beobachtung und Modell gilt die juengste
      Vorhersage, die VORHER gemacht wurde (Zeitpunkt, sonst Vortag) und deren Pruefzeitraum den Tag enthaelt. Distanz ±3 %. */
   function pairTimes(preds, obs) {
     var out = [], seen = {}, skip = { estimate: 0, no_prediction: 0, distance: 0 };
-    (obs || []).slice().sort(function (a, b) { return a.day < b.day ? -1 : 1; }).forEach(function (o) {
+    (obs || []).slice().sort(function (a, b) { return a.day < b.day ? -1 : a.day > b.day ? 1 : tie(a, b); }).forEach(function (o) {
       if (!(RANK[o.src] >= 3)) { skip.estimate++; return; } var dk = o.day + '|' + Math.round(o.km); if (seen[dk]) return; seen[dk] = 1;
-      var fits = (preds || []).filter(function (p) { return p.due >= o.day && (p.at && o.at ? Date.parse(p.at) < Date.parse(o.at) : p.day < o.day); }).sort(function (a, b) { return a.day < b.day ? 1 : -1; }); if (!fits.length) { skip.no_prediction++; return; }
+      var fits = (preds || []).filter(function (p) { return p.due >= o.day && (p.at && o.at ? Date.parse(p.at) < Date.parse(o.at) : p.day < o.day); }).sort(function (a, b) { return a.day < b.day ? 1 : a.day > b.day ? -1 : String(a.at) < String(b.at) ? 1 : String(a.at) > String(b.at) ? -1 : tie(a, b); }); if (!fits.length) { skip.no_prediction++; return; }
       var row = { key: o.key, day: o.day, src: o.src, km: o.km, act: o.min, lead: null, m: {} }, any = false;
-      var read = function (p, g) { var ms = p.body.models || {}, x = g === 'shown' ? p.body.shown : ms[g]; if (!x || x.ok === false || !x.times) return null; var k = Object.keys(x.times).filter(function (q) { return Math.abs(+q / o.km - 1) <= 0.03; })[0]; if (!k) return null; var t = x.times[k], f = Math.pow(o.km / +k, 1.06); return { mid: t.mid * f, lo: t.lo == null ? null : t.lo * f, hi: t.hi == null ? null : t.hi * f }; };
-      ['N', 'A', 'B', 'C', 'shown'].forEach(function (g) { var v = read(fits[0], g); if (v) { row.m[g] = v; any = true; } });
-      row.srcB = ((fits[0].body.models || {}).B || {}).src || null; row.pred = fits[0].key; row.lead = diff(fits[0].day, o.day); if (!any) { skip.distance++; return; } out.push(row);
+      var read = function (p, g) { var ms = p.body.models || {}, x = g === 'shown' ? p.body.shown : ms[g]; if (!x || x.ok === false || !x.times) return null; var k = Object.keys(x.times).filter(function (q) { return Math.abs(+q / o.km - 1) <= 0.03; })[0]; if (!k) return null; var t = x.times[k], f; if (!(t.mid > 0)) return null; f = Math.pow(o.km / +k, 1.06); return { mid: t.mid * f, lo: t.lo == null ? null : t.lo * f, hi: t.hi == null ? null : t.hi * f }; };
+      ['N', 'A', 'B', 'C', 'E', 'shown'].forEach(function (g) { var v = read(fits[0], g); if (v) { row.m[g] = v; any = true; } });
+      row.srcB = ((fits[0].body.models || {}).B || {}).src || null; row.pred = fits[0].key; row.proof = proofOf(fits[0], o); row.lead = diff(fits[0].day, o.day); if (!any) { skip.distance++; return; } out.push(row);
     });
     return { rows: out, skipped: skip };
   }
@@ -128,19 +133,27 @@
     return Object.keys(by).map(function (k) { return by[k]; }).filter(function (x) { return !x.body.void; });
   }
   function results(entries) { return effective(entries).filter(function (x) { return x.key.slice(0, 7) === 'result|'; }).map(function (x) { return { key: x.key, day: x.day, at: x.body.start || null, src: x.body.src, km: x.body.km, min: x.body.min, fixed: x.fixed }; }); }
-  function forecasts(entries) { return (entries || []).filter(function (e) { return e.kind === 'forecast' && e.key.slice(0, 4) === 'run|'; }).map(function (e) { return { key: e.id, day: e.day, due: e.due, at: e.made_at, body: e.body }; }); }
+  /* Tage, ueber die dieser Planstand etwas sagt: heute bis Sonntag. Ohne Einheit heisst das „frei geplant“, nicht „nicht erfasst“ (bis v8-486 fehlten freie Tage ganz) */
+  function planDays(e) { var o = {}, m = String(e.key).split('|')[1]; if (/^\d{4}-\d\d-\d\d$/.test(m || '')) for (var i = 0; i < 7; i++) { var d = shift(m, i); if (d >= e.day) o[d] = []; } return o; }
+  /* v8-492: Nachtraeglich uebernommene Eintraege (body.adopted) sind nie eine Vorhersage. seen = Eingang beim Server (received_at, setzt nur der Server). */
+  function forecasts(entries) { return (entries || []).filter(function (e) { return e.kind === 'forecast' && e.key.slice(0, 4) === 'run|' && !(e.body && e.body.adopted); }).map(function (e) { return { key: e.id, day: e.day, due: e.due, at: e.made_at, seen: e.received_at || null, body: e.body }; }); }
+  /* Beleg einer Vorhersage gegenueber dem Ergebnis: server = lag nachweislich vor dem Ereignis beim Server · late = erst danach angekommen (z. B. offline),
+     nur die Geraeteuhr verbuergt die Reihenfolge · device = noch nicht beim Server. Gezaehlt wird jede; getrennt ausgewiesen, damit niemand Nachgereichtes fuer Vorhersage haelt. */
+  function proofOf(p, o) { if (!p.seen) return 'device'; var t = o.at ? Date.parse(o.at) : Date.parse(o.day + 'T00:00:00Z'); return Date.parse(p.seen) < t ? 'server' : 'late'; }
   /* Gepruefte Vorhersagen von B bis vor diesem Tag — einzige Lerngrundlage von C. since: Zuruecksetzung durch den Nutzer */
   var CLS = function (src) { return src == null ? null : /hard_workout|long_run/.test(src) ? 'training' : 'result'; };
   function pastOf(entries, day, since) { return pairTimes(forecasts(entries), results(entries)).rows.filter(function (r) { return r.day < day && (!since || r.day > since) && r.m.B; }).map(function (r) { return { day: r.day, act: r.act, pred: r.m.B.mid, key: r.key, cls: CLS(r.srcB) }; }); }
 
   /* ---------- Metriken ---------- */
   function wilson(k, n) { if (!n) return null; var z = 1.96, p = k / n, d = 1 + z * z / n, c = p + z * z / (2 * n), h = z * Math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)); return [rd((c - h) / d, 2), rd((c + h) / d, 2)]; }
+  /* score = Interval Score fuer 80-%-Bereiche: Breite + 2/0,2 × Abstand, wenn daneben. Kleiner ist besser. Ein breiterer Bereich gewinnt nur, wenn er genug
+     Treffer bringt; Abdeckung allein zaehlt nie als Verbesserung. */
   /* pairs: [{ act, pred, lo, hi }] in zeitlicher Reihenfolge, rel = relative Fehler */
   function metrics(pairs, rel) {
     var l = (pairs || []).filter(function (p) { return num(p.act) != null && num(p.pred) != null; }), n = l.length; if (!n) return { n: 0 };
     var e = l.map(function (p) { return rel ? p.pred / p.act - 1 : p.pred - p.act; }), abs = e.map(Math.abs), avg = function (a) { return a.reduce(function (x, y) { return x + y; }, 0) / a.length; };
     var two = l.filter(function (p) { return num(p.lo) != null && num(p.hi) != null; }), hit = two.filter(function (p) { return p.act >= p.lo && p.act <= p.hi; }).length, m = avg(e), r1 = 0, v = 0; for (var i = 0; i < n; i++) { v += (e[i] - m) * (e[i] - m); if (i) r1 += (e[i] - m) * (e[i - 1] - m); } r1 = n >= 8 && v > 0 ? Math.max(0, Math.min(0.95, r1 / v)) : 0;
-    return { n: n, nEff: Math.max(1, Math.round(n * (1 - r1) / (1 + r1))), mae: rd(avg(abs), 4), medae: rd(median(abs), 4), bias: rd(m, 4), maeAbs: rd(avg(l.map(function (p) { return Math.abs(p.pred - p.act); })), 2), intervals: two.length, inside: hit, coverage: wilson(hit, two.length), width: two.length ? rd(avg(two.map(function (p) { return (p.hi - p.lo) / (rel ? p.act : 1); })), 4) : null };
+    return { n: n, nEff: Math.max(1, Math.round(n * (1 - r1) / (1 + r1))), mae: rd(avg(abs), 4), medae: rd(median(abs), 4), bias: rd(m, 4), maeAbs: rd(avg(l.map(function (p) { return Math.abs(p.pred - p.act); })), 2), intervals: two.length, inside: hit, coverage: wilson(hit, two.length), score: two.length ? rd(avg(two.map(function (p) { var u = rel ? p.act : 1; return (p.hi - p.lo + 10 * (Math.max(0, p.lo - p.act) + Math.max(0, p.act - p.hi))) / u; })), 4) : null, width: two.length ? rd(avg(two.map(function (p) { return (p.hi - p.lo) / (rel ? p.act : 1); })), 4) : null };
   }
   /* Ist Modell b genauer als a? Nur Faelle, in denen BEIDE eine Aussage machten. Vorzeichen-Wechsel-Test, exakt bis 12 Faelle, darueber 4096 feste Ziehungen.
      Unter sechs Faellen kann dieser Test rechnerisch nie unter 5 % kommen (2 × 0,5^5 = 6,3 %): dann gibt es keine Aussage. Abhaengige Tageswerte werden
@@ -160,6 +173,6 @@
     return { n: n, mean: m, p: more / tot };
   }
 
-  var api = { VERSION: VERSION, RANK: RANK, MIN_PAIRS: MIN_PAIRS, canon: canon, sha256: sha256, idOf: idOf, compactActivity: compactActivity, inflate: inflate, isCandidate: isCandidate, predictTimes: predictTimes, predictDay: predictDay, bias: bias, effective: effective, results: results, forecasts: forecasts, pastOf: pastOf, pairTimes: pairTimes, metrics: metrics, compare: compare, flip: flip, wilson: wilson, median: median, diff: diff, shift: shift };
+  var api = { proofOf: proofOf, VERSION: VERSION, RANK: RANK, MIN_PAIRS: MIN_PAIRS, canon: canon, sha256: sha256, idOf: idOf, compactActivity: compactActivity, inflate: inflate, isCandidate: isCandidate, predictTimes: predictTimes, predictDay: predictDay, bias: bias, effective: effective, results: results, forecasts: forecasts, planDays: planDays, pastOf: pastOf, pairTimes: pairTimes, metrics: metrics, compare: compare, flip: flip, wilson: wilson, median: median, diff: diff, shift: shift };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; O.evidenceCore = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -635,9 +635,15 @@
         minutes: min, durationUnit: 'min',
         rpe: rpe, rpeSource: rpe != null ? 'measured' : null,
         distKm: _distKmOf(sp, a.summary && a.summary.distanceKm, a.summary && a.summary.distanceM),
-        hr: rpe == null ? hrIntensity(a, sp, _hrOn(a)) : null,
+        hr: rpe == null && a.hrExcluded !== true ? hrIntensity(a, sp, _hrOn(a)) : null,   /* v8-492: vom Nutzer als Messfehler ausgeschlossene HF zaehlt nicht */
         _a: a
       };
+    });
+    /* v8-492 · vom Nutzer aus der Belastung genommen (Aktivitaet bearbeiten → „nicht in die Belastung"). Die Referenzen oben
+       bleiben, damit eine gespiegelte Alt-Sitzung derselben Einheit nicht ersatzweise mitzaehlt. */
+    canonUnits = canonUnits.filter(function (u) {
+      if (u._a && u._a.loadExcluded === true) { excluded.push({ kind: 'activity', sportId: u.sportId, source: u.source, dedupe: { decision: 'excluded_user', rule: 'user_excluded_from_load' } }); return false; }
+      return true;
     });
     // Legacy-Sessions gegen den Vertrag prüfen.
     var legacyCounted = [];
