@@ -63,10 +63,12 @@
     if (!ev) return '';
     var s = ev.status || {}, store = s.volatile ? T('ev.sp_volatile') : s.phase === 'ok' ? (s.open ? T('ev.sp_open', { n: s.open }) : T('ev.sp_ok')) : s.phase === 'no_table' ? T('ev.sp_no_table') : (s.phase === 'offline' || s.phase === 'error') ? T('ev.sp_' + s.phase, { n: s.open || 0 }) : T('ev.sp_idle');
     var n = function (v) { return ev.ready ? String(v) : '—'; }, foot = !ev.ready ? T('ev.lade') : !ev.forecasts ? T('ev.karte_leer') : !ev.results ? T('ev.karte_ohne_erg') : !ev.checked ? T('ev.karte_ohne_paar') : T('ev.karte_mit_erg', { n: ev.checked });
+    var mode = typeof uiDetailMode === 'function' ? uiDetailMode() : 'fortgeschritten';
+    var notice = s.volatile || ['no_table','offline','error'].indexOf(s.phase)>=0;
     return '<div class="pvev-card tap" role="button" tabindex="0" data-gm-slot="profile-evidence" onclick="gmOpenProfPage(\'evidence\')" onkeydown="if(event.key===\'Enter\'||event.key===\' \'){event.preventDefault();gmOpenProfPage(\'evidence\')}">' +
-      '<div class="pvev-top"><div class="pvev-ic">' + ic('gauge', 'sm') + '</div><div class="pvev-b"><div class="pvev-t">' + esc(T('ev.titel')) + '</div><div class="pvev-d">' + esc(T('ev.zeile')) + '</div></div>' + ic('chev', 'sm') + '</div>' +
-      '<div class="pvev-stats"><div><b>' + esc(n(ev.forecasts)) + '</b><span>' + esc(T('ev.vorh')) + '</span></div><div><b>' + esc(n(ev.results)) + '</b><span>' + esc(T('ev.erg')) + '</span></div><div><b class="pvev-st">' + esc(store) + '</b><span>' + esc(T('ev.speicher')) + '</span></div></div>' +
-      '<div class="pvev-foot">' + esc(foot) + '</div></div>';
+      '<div class="pvev-top"><div class="pvev-ic">' + ic('gauge', 'sm') + '</div><div class="pvev-b"><div class="pvev-t">' + esc(T('ev.titel')) + '</div><div class="pvev-d">' + esc(foot) + '</div></div>' + ic('chev', 'sm') + '</div>' +
+      (mode==='profi' && ev.ready ? '<div class="pvev-foot">'+esc(n(ev.forecasts))+' Prognosen · '+esc(n(ev.results))+' Ergebnisse</div>' : '') +
+      (notice ? '<div class="pvev-foot">'+esc(store)+'</div>' : '') + '</div>';
   }
   function collect() {
     var d = { today: today(), profile: null, sports: [], goals: [], mainGoalId: null, planInput: null, engine: null, feasibility: null,
@@ -221,9 +223,11 @@
     var bar = p.pct != null ? '<div class="goal-line"><i style="width:' + p.pct + '%' + (role !== 'main' ? ';background:linear-gradient(90deg,var(--activity),var(--ready))' : '') + '"></i></div>' : '<div class="goal-line none"></div>';
     var alloc = '';
     if (o.pill) { var sh = goalShare(g, d); if (sh) alloc = '<div class="goalmeta pv-share"><span>' + esc(T('pv.zielanteil')) + '</span><span>' + esc(sh.text) + '</span></div>'; }
-    return '<div class="goal-card tap' + (role !== 'main' ? ' sec' : '') + '" onclick="openGoalDetail(\'' + esc(g.id) + '\')">' +
-      '<div class="goal-top"><div style="min-width:0"><h4>' + esc(goalTitle(g)) + '</h4><p>' + esc(sub) + '</p></div>' + badge + '</div>' +
-      bar + '<div class="goalmeta"><span>' + p.left + '</span><span>' + goalRight(g, d) + '</span></div>' + raceLine(g, d) + alloc + '</div>';
+    var km=({half_marathon:21.0975,marathon:42.195,run_5k:5,run_10k:10})[g.category],t=g.targetValue, tm=g.metricType==='time'&&t>0;
+    var pace=km&&tm?Math.round(t/km):null, pred=isMain&&d.engine&&d.engine.state!=='nodata'&&d.engine.tPred>0&&tm?fmtSec(Math.round(d.engine.tPred*60)):null;
+    var face='<div class="bib '+(km?'track':'')+'"><div class="spread"><span>'+esc(T(ROLE_KEY[role]||'pv.role_longterm'))+'</span><span>'+esc(g.targetDate?deDate(g.targetDate):'Termin offen')+'</span></div><h4>'+esc(goalTitle(g))+'</h4>'+(km?km.toLocaleString('de-DE',{maximumFractionDigits:1})+' km':esc(catLabel(g.category)))+'　 '+goalRight(g,d)+'</div>';
+    var stats='<div class="spread figures"><div><small>'+(tm?'Zielzeit':'Zielwert')+'</small><b>'+(tm?esc(fmtSec(+t)):p.left)+'</b></div>'+(pace?'<div><small>Zielpace</small><b>'+Math.floor(pace/60)+':'+String(pace%60).padStart(2,'0')+' <small>/km</small></b></div>':'')+'<span>›</span></div>';
+    return '<div role="button" tabindex="0" onkeydown="if(event.key===&quot;Enter&quot;||event.key===&quot; &quot;){event.preventDefault();this.click()}" class="ticket4 goal-card-vista '+(isMain?'main5':'next5')+'" onclick="openGoalDetail(\''+esc(g.id)+'\')">'+face+stats+bar+(tm?'<div class="goalmeta">'+p.left+'</div>':'')+badge+alloc+raceLine(g,d)+'</div>';
   }
 
   /* ---------- Reiter Übersicht ---------- */

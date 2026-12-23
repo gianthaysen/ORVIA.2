@@ -89,7 +89,7 @@
     Object.keys(errs || {}).forEach(function (k) {
       var e = document.getElementById('aeE_' + k), i = document.getElementById('aeF_' + k);
       if (e) { e.hidden = false; e.textContent = T('ae.err_' + errs[k]) === 'ae.err_' + errs[k] ? T('ae.err_invalid_value') : T('ae.err_' + errs[k]); }
-      if (i) { i.setAttribute('aria-invalid', 'true'); if (!first) first = i; }
+      if (i) { var group=i.closest && i.closest('details'); if(group) group.open=true; i.setAttribute('aria-invalid', 'true'); if (!first) first = i; }
     });
     return first;
   }
@@ -112,9 +112,15 @@
     if (!sh || !ae || !a) { if (typeof root.toast === 'function') root.toast(T('ae.nicht_verfuegbar')); return; }
     _aid = a.clientRecordId || a.id;
     var fs = ae.fieldsFor(a), anyCorr = fs.some(function (f) { return f.corrected; });
+    var mode=typeof uiDetailMode==='function'?uiDetailMode():'fortgeschritten';
+    var more=[], main=[];
+    fs.forEach(function(f){
+      var extra = mode!=='profi' && !f.corrected && (f.type==='bool' || (f.key==='kind' && !f.value && /gym|strength/i.test(a.sportId)) || (mode==='anfaenger' && ['environment'].indexOf(f.key)>=0));
+      (extra?more:main).push(fieldHtml(a,f));
+    });
     var q = esc(String(_aid));
     sh.innerHTML = '<div class="grab"></div><div class="sh-head"><div><h3 id="aeTitle">' + esc(T('ae.titel')) + '</h3><div class="sh-sub">' + esc(T('ae.sub')) + '</div></div></div>' +
-      (fs.length ? '<form class="ae-form" role="group" aria-labelledby="aeTitle" onsubmit="event.preventDefault();gmActEditSave()">' + fs.map(function (f) { return fieldHtml(a, f); }).join('') + '</form>'
+      (fs.length ? '<form class="ae-form" role="group" aria-labelledby="aeTitle" onsubmit="event.preventDefault();gmActEditSave()">' + main.join('') + (more.length?'<details class="ov-extra"><summary>Weitere Angaben</summary>'+more.join('')+'</details>':'') + '</form>'
         : '<div class="mini-note">' + esc(T('ae.leer')) + '</div>') +
       '<div id="aePrev" aria-live="polite"></div>' +
       (anyCorr ? '<button type="button" class="cta wide-ghost" style="width:100%;margin:8px 0" onclick="gmActEditRestoreAll(\'' + q + '\')">' + esc(T('ae.alle_original')) + '</button>' : '') +

@@ -3395,7 +3395,7 @@ function renderDay(){if(typeof invalidateDecision==='function')invalidateDecisio
   }catch(_){ }})();
   if(typeof renderCheckinCompact==='function')renderCheckinCompact();
   document.getElementById('greet').textContent=today?(hr<11?'' + _uiT('ui.guten_morgen') + '':hr<18?'Hi':'' + _uiT('ui.guten_abend') + ''):'' + _uiT('ui.ausgewaehlter_tag') + '';
-  document.getElementById('dateLabel').textContent=fmtDate(cur);
+  document.getElementById('dateLabel').textContent=new Date(cur+'T12:00').toLocaleDateString('de-DE',{day:'2-digit',month:'long'});
   document.getElementById('nextDay').style.visibility=(cur>=todayStr())?'hidden':'visible';
   const tb=document.getElementById('todayBtn');if(tb)tb.style.display=today?'none':'inline-flex';
   activeTypes=new Set(Object.keys((entry(cur).sessions)||{}).filter(k=>k!=='_ts'));
@@ -7289,7 +7289,7 @@ function gmHero(d){
     '<div class="ring-c"><div class="big">'+(d.hasScore?gmEsc(String(d.score)):'—')+'</div><div class="u">'+(lvl==='a'?'' + _uiT('ui.dein_score') + '':'ORVIA-SCORE')+' '+icon('chev','xs')+'</div>'+
     '<div class="statuspill sp-'+d.statusColor+'" style="background:'+(TINT[d.statusColor]||'var(--surface)')+';color:'+(SC[d.statusColor]||'var(--muted)')+'">'+icon(d.statusColor==='ready'?'bolt':d.statusColor==='crit'?'shield':'gauge','xs')+' '+gmEsc(d.pillWord||(lvl==='a'?d.simpleStatus:d.status))+'</div></div></div>';
   var reco;
-  if(lvl!=='a'&&d.hasScore){
+  if(d.hasScore){
     /* v8-468: Empfehlung, „Zuletzt geaendert" und tote Anpassen-Chips wiederholten die
        Tagesentscheidung direkt darunter. Sie steht jetzt genau dort, einmal. */
     reco='';
@@ -7305,13 +7305,16 @@ function gmHero(d){
     var rc=(lvl==='a'&&d.simpleReco)?d.simpleReco:d.reco;
     reco='<div class="reco flow '+(lvl==='a'?'big ':'')+rc.cls+'"'+(lvl==='a'?' style="margin-top:16px"':'')+'><div class="rc-ic">'+icon(rc.ic)+'</div><div><div class="rt">'+gmEsc(rc.t)+'</div><div class="rd">'+gmEsc(rc.d)+'</div></div></div>';
   }
+  if (d.hasScore && lvl==='a') reco='';
+  var load=d.load||{};
+  var insights=lvl==='p' && [load.atl,load.ctl,load.tsb].every(function(n){return n!=null;}) ? '<button class="ov-load" onclick="openMetric(\'load\')" aria-label="Belastung ansehen">'+['ATL','CTL','TSB'].map(function(k){return '<span>'+k+' <b>'+gmEsc(load[k.toLowerCase()])+'</b></span>';}).join('')+'</button>':'';
   var aura='<div class="hero-aura" data-aura="'+(d.hasScore?d.statusColor:'neutral')+'" aria-hidden="true"></div>';
   if(lvl==='a'){
-    return '<div class="hero simple">'+aura+'<div class="hero-top">'+scoreRing+'<div class="hero-right"><div class="lead">'+gmEsc(d.simpleLead)+'</div></div></div>'+reco+gmCtaRow(d)+gmBatt(d)+'</div>';
+    return '<div class="hero simple">'+aura+'<div class="hero-top">'+scoreRing+'<div class="hero-right"><div class="lead">'+gmEsc(d.simpleLead)+'</div>'+(d.why?'<details class="ov-why"><summary>Warum?</summary>'+gmEsc(d.why)+'</details>':'')+'</div></div>'+reco+gmCtaRow(d)+(d.battery==null?'':'<details class="ov-why"><summary>Energiereserve</summary>'+gmBatt(d)+'</details>')+'</div>';
   }
   return '<div class="hero">'+aura+'<div class="hero-top">'+scoreRing+'<div class="hero-right"><div class="lead">'+gmEsc(d.lead)+'</div><div class="why">'+gmEsc(d.why)+'</div>'+
-    '<div class="deltas">'+d.deltas.map(function(x){return '<span class="delta '+x[0]+'">'+arrow(x[0])+' '+gmEsc(x[1])+'</span>';}).join('')+'</div></div></div>'+
-    reco+gmCtaRow(d)+gmBatt(d)+'</div>';
+    '<div class="deltas">'+d.deltas.slice(0,lvl==='p'?d.deltas.length:2).map(function(x){return '<span class="delta '+x[0]+'">'+arrow(x[0])+' '+gmEsc(x[1])+'</span>';}).join('')+'</div></div></div>'+
+    insights+reco+gmCtaRow(d)+(d.battery==null?'':gmBatt(d))+'</div>';
 }
 /* ============ S4a (v14): Tagesentscheidung als GM-Karte ============
    Prototyp v14 dashAdp: Kopf (Zustand), „Heute" (empfohlene Einheit + Grund),
@@ -7408,7 +7411,8 @@ function gmDecisionCard(d){
     body='<div class="adp-btns"><button class="pri" onclick="gmAdpChoose(\'planned\')">' + _uiT('ui.adp_wie_geplant') + '</button>'+
       '<button onclick="adaptFeelDifferent()">' + _uiT('ui.ich_fuehle_mich_anders_check') + '</button></div>';
   }
-  return '<div class="card adx-decision adp-'+st.toLowerCase()+'" id="gmAdp">'+head+safety+rec+avoid+week+body+'</div>';
+  if(!d.avoidedSession && avoid && lvl==='f') avoid='<details class="ov-why"><summary>' + _uiT('vista.n_chste_schl_sseleinheit') + '</summary>'+avoid+'</details>';
+  return '<div class="card adx-decision adp-'+st.toLowerCase()+'" id="gmAdp">'+head+safety+rec+(d.avoidedSession?avoid:'')+week+body+(d.avoidedSession?'':avoid)+'</div>';
 }
 function gmRenderDecisionCard(){
   var el=document.getElementById('adaptBox');if(!el)return;
@@ -7793,7 +7797,14 @@ function renderCommand(){
   var el=document.getElementById('command');if(!el)return;
   if(typeof applyLevelClass==='function')applyLevelClass();
   if(typeof orviaApplyTheme==='function')orviaApplyTheme();
-  try{var mb=document.getElementById('modeBadge');if(mb){var l=gmLevel();mb.innerHTML=l==='p'?icon('bolt','xs')+'' + _uiT('ui.profi_ansicht') + '':l==='a'?'' + _uiT('ui.einfache_ansicht') + '':'';}}catch(_){ }
+  try{
+    var mb=document.getElementById('modeBadge');
+    if(mb){
+      var view=uiDetailMode();
+      mb.innerHTML='<select aria-label="Ansicht wechseln" onchange="setUiDetailMode(this.value);gmRenderDecisionCard();renderCheckinCompact();renderModules()">'+
+        ['anfaenger','fortgeschritten','profi'].map(function(k,i){return '<option value="'+k+'"'+(view===k?' selected':'')+'>'+['Anfänger','Fortgeschritten','Profi'][i]+'</option>';}).join('')+'</select>';
+    }
+  }catch(_){ }
   if(typeof cur!=='undefined'&&cur!==todayStr()){gmSetHTML(el,'');return;}
   var state=(typeof window!=='undefined'&&window._gmStateOverride)||gmDashState();
   /* GM6.1 §2: im Zustand 'offline' (Cache vorhanden) bleibt der Check-in sichtbar. */
@@ -9908,7 +9919,7 @@ function renderGMActivity(){
     var dl=(vm.date?((typeof fmtDate==='function')?fmtDate(vm.date):vm.date):'—')+((vm.time&&!(vm.source==='legacy_local'&&vm.time==='00:00'))?' · '+vm.time:'');
     var kp=gmActCardKpis(a,vm);
     return '<article class="activity-card" role="button" tabindex="0" data-aid="'+gmEsc(aid)+'" onclick="gmOpenActivityPage(\''+gmEsc(aid)+'\')" onkeydown="if(event.key===\'Enter\')gmOpenActivityPage(\''+gmEsc(aid)+'\')">'+
-      '<div class="activity-visual" '+gmActThemeAttr(a.sportId)+' data-sport="'+(gsp||'')+'">'+gmActGlyph(gsp||'Laufen')+'</div>'+
+      '<div class="activity-visual" '+gmActThemeAttr(a.sportId)+' data-sport="'+(gsp||'')+'">'+(typeof orbitActivity==='function'?orbitActivity(a):gmActGlyph(gsp||'Laufen'))+'</div>'+
       '<div class="activity-body"><div class="activity-row"><div><h3>'+gmEsc(title)+'</h3><p>'+gmEsc(dl)+' · '+gmEsc(gmActSrcLabel(vm.source))+(vm.recording?' + '+gmEsc(gmActSrcLabel(vm.recording.source)):'')+'</p></div>'+
       (a.status==='completed'?'<span class="session-state done">' + _uiT('ui.abgeschlossen') + '</span>':'<span class="session-state">—</span>')+'</div>'+
       '<div class="activity-metrics">'+kp.map(function(c){return '<div><b>'+gmEsc(c[0])+'</b><span>'+gmEsc(c[1])+'</span></div>';}).join('')+'</div></div></article>';
@@ -10941,6 +10952,7 @@ function gmAxMountCharts(md,aid){
     spec.height=p[2]?(window.innerWidth>=1024?150:120):(window.innerWidth>=1024?300:(window.innerWidth>=768?260:220));
     spec.ariaLabel=_uiT('ax.ch.aria',{l:lab,n:ch.points,v:avg?gmAaFmt(avg,md.family):(f(ch.mean)+(u?' '+u:''))});
     var api=AC.mount(host,spec);
+    if(api&&spec.values.length>=2&&window.vistaActivity)window.vistaActivity(host,spec,ch,u,api);
     if(api)_gmAxCharts.push(api);
   });
 }
@@ -13614,7 +13626,7 @@ function renderGMProfile(){
 }
 /* ---------- Subpages ---------- */
 function gmProfSetMode(m){if(typeof setUiDetailMode==='function')setUiDetailMode(m);if(_gmProfRoute)gmOpenProfPage(_gmProfRoute);}
-function gmProfModeLabel(){var m=(typeof uiDetailMode==='function')?uiDetailMode():'fortgeschritten';return ({anfaenger:'Einfach',fortgeschritten:'' + _uiT('ui.fortgeschritten_') + '',profi:'Profi'})[m]||'—';}
+function gmProfModeLabel(){var m=(typeof uiDetailMode==='function')?uiDetailMode():'fortgeschritten';return ({anfaenger:'Anfänger',fortgeschritten:'' + _uiT('ui.fortgeschritten_') + '',profi:'Profi'})[m]||'—';}
 function gmProfSettings(){
   return gmPPageHead('Einstellungen','' + _uiT('ui.dein_orvia_deine_regeln') + '')+
     '<div class="page-intro">' + _uiT('ui.alle_anzeige_trainings_datenschutz_und') + '</div>'+
@@ -13655,10 +13667,10 @@ function gmProfAppearance(){
     '<button class="choice '+(th==='light'?'on':'')+'" onclick="orviaSetThemePref(\'light\')">Hell</button>'+
     '<button class="choice '+(th==='auto'?'on':'')+'" onclick="orviaSetThemePref(\'auto\')">Automatisch</button></div>'+
     '<div class="setting-title">' + _uiT('ui.informationsdichte') + '</div><div class="choice-grid">'+
-    '<button class="choice '+(m==='anfaenger'?'on':'')+'" onclick="gmProfSetMode(\'anfaenger\')">Einfach</button>'+
+    '<button class="choice '+(m==='anfaenger'?'on':'')+'" onclick="gmProfSetMode(\'anfaenger\')">' + _uiT('vista.anf_nger') + '</button>'+
     '<button class="choice '+(m==='fortgeschritten'?'on':'')+'" onclick="gmProfSetMode(\'fortgeschritten\')">' + _uiT('ui.fortgeschritten_') + '</button>'+
     '<button class="choice '+(m==='profi'?'on':'')+'" onclick="gmProfSetMode(\'profi\')">Profi</button></div>'+
-    '<div class="card"><div class="ctitle"><div class="l">'+icon('info')+' Was ändert sich?</div></div><p class="prescription"><b>' + _uiT('ui.einfach') + '</b>' + _uiT('ui.klare_handlung_und_wenig_kennzahlen') + '<br><br><b>' + _uiT('ui.fortgeschritten') + '</b>' + _uiT('ui.zusammenhaenge_trends_und_planwirkung') + '<br><br><b>' + _uiT('ui.profi') + '</b>' + _uiT('ui.datenqualitaet_lastmodelle_quellen_und_entscheidungsgruende') + '<br><br>' + _uiT('ui.die_trainingsentscheidung_bleibt_in_allen') + '</p></div>';
+    '<div class="ov-caption">'+({anfaenger:_uiT('vista.n_chster_schritt_und_kurze_anleitung'),fortgeschritten:_uiT('vista.ziele_letzter_stand_und_ver_nderungen'),profi:_uiT('vista.direktzugriff_auf_satztypen_vergleichswerte_und_gr_nde')})[m]+'</div>';
 }
 function gmProfNotifications(){
   return gmPPageHead('Benachrichtigungen','' + _uiT('ui.nur_das_was_dir_wirklich') + '')+
@@ -16169,3 +16181,236 @@ function gmOpenDebriefAt(di,ii,clickDateIso){
     if(_gmDbCtx)_gmDbCtx.zones=zones;
   }catch(_){ }
 }
+
+/* Orbit presentation. Observe only render roots, leave data and session handlers intact. */
+(function(){
+  if(typeof MutationObserver==='undefined'||!document.getElementById('tab-heute'))return;
+  const root=document.documentElement;
+  const scenes=['Matterhorn','Seceda','Moraine Lake','Dolomiten','Mitternacht'];
+  function scene(i){
+    root.dataset.orbit=String(i);
+    try{localStorage.setItem('orvia_scene',String(i))}catch(_){}
+  }
+  let saved=0;
+  try{saved=Number(localStorage.getItem('orvia_scene')??2)}catch(_){}
+  scene(scenes[saved]?saved:0);
+  function node(tag,cls,txt){
+    let el=document.createElement(tag);el.className=cls;if(txt)el.textContent=txt;return el;
+  }
+  function button(cls,label,fn){
+    let b=node('button',cls,label);b.type='button';b.onclick=fn;return b;
+  }
+  function watch(id,fn){
+    let e=document.getElementById(id);if(!e)return;
+    const run=()=>fn(e);
+    new MutationObserver(run).observe(e,{childList:true});run();
+  }
+  function picker(){
+    let dlg=node('dialog','orb-dialog');
+    dlg.innerHTML='<h2>Hintergrund</h2><div class="orb-scenes"></div><details><summary>Bildnachweise</summary>'+credits()+'</details>';
+    scenes.forEach((s,i)=>{
+      let b=button('orb-scene',s,()=>{scene(i);dlg.close()});
+      b.dataset.orbit=String(i);b.setAttribute('aria-pressed',String(root.dataset.orbit===String(i)));dlg.querySelector('.orb-scenes').append(b);
+    });
+    dlg.append(button('btn sec','Schließen',()=>dlg.close()));
+    dlg.onclose=()=>dlg.remove();document.body.append(dlg);dlg.showModal();
+  }
+function credits(){return ('<p>' + _uiT('vista.fotos_von_wikimedia_commons_f_r_die_anzeige_verkleiner') + '</p>'+[
+['Sunrise Matterhorn.jpg','Devil Dancer','CC BY 3.0','by/3.0'],
+['Sunset over mountains in Seceda (Unsplash).jpg','Alessandro Sacchi','CC0','zero/1.0'],
+['Moraine Lake.jpg','Mike Boehmer','CC BY 2.0','by/2.0'],
+['Seceda mountains at dusk (Unsplash).jpg','Alessandro Sacchi','CC0','zero/1.0']].map(([t,a,l,u])=>'<p><a class="gold" href="https://commons.wikimedia.org/wiki/File:'+encodeURIComponent(t.replaceAll(' ','_'))+'" target="_blank" rel="noopener">'+t+'</a><br>'+a+' · <a class="gold" target="_blank" rel="noopener" href="https://creativecommons.org/'+(l==='CC0'?'publicdomain/':'licenses/')+u+'/">'+l+'</a></p>').join(''))}
+  const wallpaper=button('orb-pick','',picker);
+  wallpaper.setAttribute('aria-label',_uiT('vista.hintergrund_w_hlen'));
+  wallpaper.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="9" r="1.4"/><path d="M4 17l5-4 3 2 4-5 5 6"/></svg>';
+  document.querySelector('#tab-heute .hdr-actions')?.prepend(wallpaper);
+  const home=document.querySelector('[data-tab="heute"] .tl');
+  if(home){home.textContent='Heute';home.parentElement.setAttribute('aria-label','Heute')}
+  function fold(parent,list,label,cls){
+    if(!list.length||!list[0])return;
+    const d=node('details','orb-fold '+(cls||''));d.append(node('summary','',label));
+    list[0].before(d);list.forEach(e=>d.append(e));return d;
+  }
+  watch('command',e=>{
+    let h=e.querySelector('.hero-top');if(!h||h.dataset.orb)return;
+    h.dataset.orb='1';
+    let right=h.querySelector('.hero-right'),ring=h.querySelector('.ring-c');
+    if(!ring||!right)return;
+    right.prepend(node('div','orb-label','Tagesform'));
+    let status=ring.querySelector('.statuspill');if(status)right.querySelector('.lead')?.after(status);
+    let u=ring.querySelector('.u');if(u)u.textContent='von 100';
+    fold(right,[...right.querySelectorAll('.why,.deltas')],'Warum?');
+    let c=e.querySelector('.cta-row');
+    if(c?.querySelector('.prim')){
+      let info=node('div','orb-training');
+      let vm=gmDashVM(),next=vm.next;
+      info.append(node('div','orb-label',_uiT('vista.heute_im_plan')),node('strong','',(next?.t===vm.session.name&&next.s?next.s.split(' · ')[0]+' · ':'')+vm.session.name));
+      if(next?.s?.includes(' · ')&&next.t===vm.session.name)info.append(node('span','',next.s.split(' · ').slice(1).join(' · ')));
+      c.before(info);info.append(c);
+    }
+  });
+  watch('modules',e=>{
+    for(const card of e.querySelectorAll(':scope > .card')){
+      if(card.dataset.orb||!card.querySelector('.breakdown,.load-stats,.nu-stack'))continue;
+      card.dataset.orb='1';
+      let title=card.querySelector('.ctitle');if(!title)continue;
+      let detail=button('orb-toggle','Mehr anzeigen',ev=>{
+        ev.stopPropagation();let open=card.classList.toggle('orb-open');
+        detail.textContent=open?'Weniger anzeigen':'Mehr anzeigen';detail.setAttribute('aria-expanded',String(open))
+      });
+      detail.setAttribute('aria-expanded','false');card.after(detail);
+    }
+  });
+  watch('gmAkt',e=>{
+    if(e.querySelector('.orb-fold'))return;
+    const hub=e.querySelector('.hub-actions'),stats=e.querySelector('.subtabs');
+    if(!hub||!stats)return;
+    let group=[],item=stats;
+    while(item&&!item.matches('.filter-row,.activity-list,.tabspacer')){group.push(item);item=item.nextElementSibling}
+    fold(e,group,'Statistik & Bestleistungen');
+    fold(hub,[...hub.querySelectorAll('.hub-act:not(.primary)')],'Weitere Aktionen','orb-start');
+  });
+  watch('gmPlan',e=>{
+    const row=e.querySelector('.pvar-row');
+    if(!row||row.closest('details'))return;
+    const header=row.previousElementSibling,card=row.nextElementSibling;
+    if(header?.matches('.sectlabel')&&card?.matches('.card')){
+      fold(e,[header,row,card],'Planvariante · '+(row.querySelector('.on')?.innerText.split('\n')[0]||'Auswahl'));
+    }
+  });
+  watch('gmProf',e=>{
+    if(typeof PROFILE!=='undefined'&&!PROFILE?.bio)e.querySelector('.ig-bio')?.classList.add('orb-off');
+    const gaps=e.querySelector('.ps-gaps');
+    if(gaps&&!gaps.closest('details')){
+      let d=fold(gaps.parentElement,[gaps],_uiT('vista.profil_erg_nzen'));
+      d.onclick=ev=>ev.stopPropagation();
+    }
+  });
+  watch('gmProfPage',e=>{
+    if(e.querySelector('.orb-search')||!e.querySelector('[onclick*="appearance"]'))return;
+    const groups=[...e.querySelectorAll('.setting-group')];if(!groups.length)return;
+    let input=node('input','orb-search');input.type='search';input.placeholder='Einstellungen suchen';input.setAttribute('aria-label',input.placeholder);
+    const msg=node('p','orb-empty',_uiT('vista.keine_treffer'));msg.hidden=true;
+    e.querySelector('.page-head').after(input,msg,button('orb-theme',_uiT('vista.hintergrund_ndern'),picker));
+    input.oninput=()=>{
+      let query=input.value.toLocaleLowerCase().trim(),any=false;
+      for(let group of groups){
+        let t=group.previousElementSibling,matched=false;
+        for(let child of group.children){
+          let hints=child.matches('[onclick*=connections]')?' Garmin Uhr Apple Health Synchronisation':child.matches('[onclick*=appearance]')?' Profi ' + _uiT('vista.anf_nger') + ' Fortgeschritten Design':'';
+          let match=(t.textContent+' '+child.textContent+hints).toLocaleLowerCase().includes(query);
+          child.classList.toggle('orb-off',!match);matched ||= match;
+        }
+        group.classList.toggle('orb-off',!matched);
+        if(t.matches('.setting-title'))t.classList.toggle('orb-off',!matched);
+        any ||= matched;
+      }
+      let theme=e.querySelector('.orb-theme'),ok=theme.textContent.toLowerCase().includes(query);
+      e.querySelector('.danger-link')?.classList.toggle('orb-off',!!query&&!('abmelden'.includes(query)));theme.classList.toggle('orb-off',!ok);msg.hidden=any||ok||'abmelden'.includes(query);
+    };
+  });
+})();
+function orbitActivity(a){
+  const values=a.metrics?.streams?.heart_rate;
+  if(!Array.isArray(values))return '';
+  const hr=values.filter(x=>Number.isFinite(x)&&x>0);
+  if(hr.length<3)return '';return vistaMini(hr,'orb-wave');
+  let lo=hr.reduce((a,b)=>Math.min(a,b)),hi=hr.reduce((a,b)=>Math.max(a,b));
+  let pts=[];
+  for(let i=0;i<Math.min(150,hr.length);i++){
+    let f=i/(Math.min(150,hr.length)-1);
+    pts.push((f*350).toFixed(1)+','+(58-34*(hr[Math.round(f*(hr.length-1))]-lo)/Math.max(1,hi-lo)).toFixed(1));
+  }
+  return '<svg class="orb-wave" viewBox="0 0 350 65" preserveAspectRatio="none" aria-hidden="true"><polygon points="0,65 '+pts.join(' ')+' 350,65" fill="var(--activity-primary)" opacity=".1"/><polyline fill="none" stroke="var(--activity-primary)" stroke-width="1.7" points="'+pts.join(' ')+'"/></svg><span class="orb-hr">Puls · '+lo+'–'+hi+' bpm</span>';
+}
+/* Peak · shared page hierarchy */
+(function(){
+ if(typeof MutationObserver==='undefined'||!document.querySelector('#tab-heute'))return;
+ const find=s=>document.querySelector(s);
+ const make=(tag,cls,label)=>{let n=document.createElement(tag);n.className=cls;if(label)n.textContent=label;return n};
+ function sport(text){
+   if(/schwimm|swim|kraul/i.test(text))return 'water';
+   if(/lauf|running|jogg/i.test(text))return 'run';
+   if(/rad|cycling|bike/i.test(text))return 'ride';
+   if(/gym|kraft|strength/i.test(text))return 'lift';
+   return '';
+ }
+ function update(){
+   let h=find('#tab-heute .hdr');
+   if(h&&!h.querySelector('.peak-brand')){
+     const mark=make('div','peak-brand');
+     mark.innerHTML='<svg viewBox="0 0 512 512" aria-hidden="true"><use href="#orvia-mark"/></svg>ORVIA';
+     h.prepend(mark);
+     const badge=find('#modeBadge');
+     if(badge)h.querySelector('.hdr-actions')?.prepend(badge);
+   }
+   const tr=find('.orb-training');
+   if(tr&&!tr.dataset.peak){
+     tr.dataset.peak='yes';
+     const title=tr.querySelector('strong'),parts=title.textContent.split(' · ');
+     tr.dataset.shot=sport(title.textContent);
+     if(parts.length>1){
+       tr.querySelector('.orb-label').textContent=_uiT('vista.heute')+parts.shift();
+       title.textContent=parts.join(' · ');
+     }
+   }
+   document.querySelectorAll('.session-card:not([data-shot]),.plan-hero:not([data-shot])').forEach(el=>{
+     el.dataset.shot=sport(el.querySelector('.session-main p,.plan-kicker')?.textContent||'');
+     let b=el.querySelector('.session-main b');
+     if(b){
+       const bits=b.textContent.split(' · ');
+       if(bits.length>=3&&/^\d\d\.\d\d/.test(bits[1])){
+         const date=make('span','peak-date',bits.shift()+' '+bits.shift());
+         b.textContent=bits.join(' · ');el.prepend(date);
+       }
+     }
+   });
+   document.querySelectorAll('.activity-card:not([data-shot])').forEach(el=>{
+     const v=el.querySelector('.activity-visual');
+     el.dataset.shot=sport(v?.dataset.activity||'');
+     const row=el.querySelector('.activity-row');
+     if(v&&row&&el.dataset.shot){
+       const photo=make('div','peak-photo');
+       el.prepend(photo);photo.append(row);
+     }
+   });
+   const ana=find('#gmAnaPanel'),chart=find('#gmAnaChart')?.closest('.card');
+   const list=find('#gmPlan .plan-list');
+   if(list&&!list.hasAttribute('data-week')){
+     list.dataset.week='ready';
+     const days=new Map();
+     for(const el of list.querySelectorAll('.session-card')){
+       const date=el.querySelector('.peak-date')?.textContent;
+       if(date&&!days.has(date))days.set(date,el);
+     }
+     if(days.size===7){
+       const strip=make('div','peak-week');strip.setAttribute('role','group');strip.setAttribute('aria-label',_uiT('vista.zum_wochentag_springen'));
+       for(const [date,el] of days){
+         const [day,num]=date.split(' '),btn=make('button','');
+         btn.type='button';btn.setAttribute('aria-label',date);
+         btn.append(make('span','',day),make('strong','',num.split('.')[0]));
+         btn.dataset.shot=el.dataset.shot;
+         if(el.getAttribute('onclick')?.includes(todayStr()))btn.setAttribute('aria-current','date');
+         btn.onclick=()=>{
+           strip.querySelectorAll('.selected').forEach(x=>x.classList.remove('selected'));btn.classList.add('selected');
+           el.scrollIntoView({block:'center',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+           if(el.hasAttribute('tabindex'))el.focus({preventScroll:true});
+         };
+         strip.append(btn);
+       }
+       list.before(strip);
+     }
+   }
+   if(chart&&chart.parentElement===ana&&!chart.classList.contains('peak-chart')){
+     chart.classList.add('peak-chart');ana.prepend(chart);
+   }
+   const pp=find('#gmProf .ig-profile');
+   if(pp&&pp.querySelector('.ig-handle')?.textContent.trim()==='—')pp.querySelector('.ig-handle').hidden=true;
+ }
+ let frame;
+ const obs=new MutationObserver(()=>{if(!frame)frame=requestAnimationFrame(()=>{frame=0;update()})});
+ for(const id of ['command','gmPlan','gmAkt','gmAna','gmPage','gmProf']){
+   const host=document.getElementById(id);if(host)obs.observe(host,{childList:true,subtree:true});
+ }
+ update();
+})();
