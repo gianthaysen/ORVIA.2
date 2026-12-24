@@ -1051,12 +1051,39 @@ html[data-orbit] body .screen #tab-heute #modules>.card[data-orb]{margin-bottom:
   #command .ring-c .big[data-count]::before{content:attr(data-count);position:absolute;inset:0;text-align:center;-webkit-text-fill-color:currentColor}
 }
 
-#tab-heute .v3load .v3ticks span{cursor:pointer;padding:7px 0}
-#tab-heute .v3load .v3ticks{margin-top:4px}
+.v3plot .v3ticks span{cursor:pointer;padding:7px 0}
+.v3plot .v3ticks{margin-top:4px}
 @media(prefers-reduced-motion:no-preference){
-  #tab-heute .v3load:is([data-reading=wait],[data-reading=in]) .v3hit i,
-  #tab-heute .v3load[data-reading=day] .v3hit.picked i{
+  .v3plot:is([data-reading=wait],[data-reading=in]) .v3hit i,
+  .v3plot[data-reading=day] .v3hit.picked i{
     transform-origin:center bottom;transform:translateX(-50%) scaleY(var(--reading,0));transition:none!important
   }
-  #tab-heute .v3load .v3hit{transition:background-color .2s ease}
+  .v3plot .v3hit{transition:background-color .2s ease}
+}
+
+/* Preserve text opacity above the mountain. */
+@media not all and (prefers-reduced-transparency:reduce){
+  html[data-orbit]:not([data-theme=light]) body .screen #tab-heute#tab-heute :is(.card,.kcard,.sun-days,.pl-panel,.decision-hero,.sun-hero,.addmod){
+    background:linear-gradient(125deg,#15191fe0,#10131be0)!important
+  }
+  html[data-orbit]:not([data-theme=light]) body .screen #tab-heute#tab-heute :is(#modules .card,#modules .kcard,.decision-hero,.sun-days,.pl-panel){
+    background:linear-gradient(125deg,#15191fc9,#10131baa)!important
+  }
+  html[data-orbit]:not([data-theme=light]) body .screen #tab-heute#tab-heute #checkinCompact:has(.watch-note){
+    background:linear-gradient(110deg,#22222ccd,#111622ba)!important
+  }
+  html[data-orbit]:not([data-theme=light]) body .screen #tab-heute#tab-heute #command .batt{background:linear-gradient(125deg,#152329ce,#11131dba)!important}
+  html[data-orbit]:not([data-theme=light]) body .screen #tab-heute#tab-heute #command .orb-training{background:linear-gradient(130deg,#14171b9e,#11141a66)!important}
+  html[data-orbit]:not([data-theme=light]) body .screen #tab-heute#tab-heute :is(.pl-row,.simplecard,.datacell,.sh-block){background:transparent!important}
+  html[data-orbit]:not([data-theme=light]) body .screen #tab-heute#tab-heute :is(.card,.kcard,.sun-days,.pl-panel){border-color:#ffffff26!important}
+}
+@keyframes metric-arrive{from{opacity:.5;translate:0 4px}to{opacity:1;translate:0 0}}
+@keyframes metric-line{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}
+@media(prefers-reduced-motion:no-preference){
+  .v3plot[data-reading=wait] .v3head{opacity:0}
+  .v3plot[data-reading=in] .v3head,.v3plot[data-reading=day] .v3value,
+  :is(.kpi b,.ig-stat b,.statgrid3 .n,.sh-stat .n,.figures b,.ax-stats dd,.v-orb b)[data-reading=in]{animation:metric-arrive .32s ease-out}
+  .v3plot[data-reading=in] .v3avg,.sheet.on .sh-block svg:not(.ic){animation:metric-line .7s ease-out}
+  :is(.sheet,.orvia-sheet,.gm-page,.screen) :is(.kpi,.kcard,.pl-row,.iconbtn,.seg-nav button){transition:scale .18s ease-out}
+  :is(.sheet,.orvia-sheet,.gm-page,.screen) :is(.kpi,.kcard,.pl-row,.iconbtn,.seg-nav button):active{scale:.975}
 }

@@ -572,35 +572,69 @@ let token;new MutationObserver(()=>{if(!token)token=setTimeout(()=>{token=null;v
   if (!page || !window.IntersectionObserver || !window.matchMedia) return
   const reduce = matchMedia('(prefers-reduced-motion: reduce)')
   const starts = new Map(), known = new WeakSet()
-  const groups = '#command .hero-top,#command .ov-load,#command .batt,#modules .kcard,#modules .card:not(.warn),#modules .v3load'
+  // Only metric slots. Dates, user text, running clocks and form controls stay untouched.
+  const metrics = [
+    '.activity-metrics b','.unit-stat .us-v','.iv-stat b','.rh-num','.md-row b','.wst-heronum b','.cd .num','.detail-kpis b',
+    '.statgrid3 .n','.sh-stat .n','.sh-block p>b:first-child','.v-orb b','.kpi b',
+    '.ig-stat b','.figures b','.ax-stats dd','.aa-hero-main b','.aa-hero-sub b',
+    '.bt-time','.bts-time','.bts-tile b','.mt-v','.ps-score b','.kp-hero b',
+    '.kp-read .rv','.oc-read2 .rv','.fc-head b','.link4>b','.wst-cell b',
+    '.pl-stat b','.pl-feature h2','#gmPlan .ci-w b','#gmAna .spread strong',
+    '.gd-target .tv','.rev-serie .s b','.sun-water strong','.sh-head .sh-sub',
+    '.sheet .kv','.sheet .fraw','.orvia-sheet .kv','.sheet .ring-c .big'
+  ].join(',')
+  const groups = '#command .hero-top,#command .ov-load,#command .batt,#modules .kcard,#modules .card:not(.warn),.v3plot,'+metrics
   const fields = '.ring-c .big,.ov-load b,.batt-head .v,.kv,.load-stats .n,.ring-c>div:first-child,.datacell .dn,.nu-hero b,.trend-main b,.v3head strong,.v3value,[onclick*="hrv_ms"] div[style*="font-weight:800"],[onclick*="stress_avg"] div[style*="font-weight:800"]'
   function counter(el) {
     const node=el.firstChild
     if (!node || node.nodeType!==3) return
     const raw=node.data
-    const m=raw.match(/^\s*([+−-]?)(\d{1,3}(?:\.\d{3})+|\d+)(,\d+)?(?![\d.])/)
-    if (!m) return
-    const target=Number(m[2].replaceAll('.','')+(m[3]||'').replace(',','.'))
-    const precision=m[3]?m[3].length-1:0
-    const format=new Intl.NumberFormat('de-DE',{minimumFractionDigits:precision,maximumFractionDigits:precision,useGrouping:m[2].includes('.')})
+    const prefix=el.matches('.sh-head .sh-sub')?(raw.match(/^(?:heute|gestern)\s+/i)?.[0]||''):''
+    const text=raw.slice(prefix.length)
+    // Keep clock-like results valid across minute and hour boundaries.
+    const clock=text.match(/^(\d{1,3}):([0-5]\d)(?::([0-5]\d))?(?![:\d])/)
+    const duration=text.match(/^(\d+)\s*h\s*(\d+)\s*min/)
+    const m=text.match(/^\s*([+−-]?)(\d{1,3}(?:\.\d{3})+|\d+)(,\d+)?(?![\d.:/])/)
+    if(!clock&&!duration&&!m)return
+    if(!clock&&!duration&&/^(?:\d{1,2}[.\/-]\d{1,2}|\d{4}-\d{2})/.test(text)&&!/^\d{1,3}\.\d{3}\b/.test(text))return
+    let display
+    if(clock){
+      const parts=clock[0].split(':')
+      const total=parts.reduce((sum,n)=>sum*60+Number(n),0)
+      display=t=>{
+        let left=Math.round(total*t)
+        const digits=parts.map((n,i)=>{const a=left%60;left=Math.floor(left/60);return String(a).padStart(2,'0')}).reverse()
+        digits[0]=String(Math.floor(Math.round(total*t)/60**(parts.length-1))).padStart(parts[0].length,'0')
+        return prefix+digits.join(':')+text.slice(clock[0].length)
+      }
+    }else if(duration){
+      const total=Number(duration[1])*60+Number(duration[2])
+      display=t=>{const n=Math.round(total*t);return prefix+Math.floor(n/60)+' h '+n%60+' min'+text.slice(duration[0].length)}
+    }else{
+      const target=Number(m[2].replaceAll('.','')+(m[3]||'').replace(',','.'))
+      const precision=m[3]?m[3].length-1:0
+      const format=new Intl.NumberFormat('de-DE',{minimumFractionDigits:precision,maximumFractionDigits:precision,useGrouping:m[2].includes('.')})
+      display=t=>prefix+m[1]+format.format(t*target)+text.slice(m[0].length)
+    }
     let last=raw
     const score=el.matches('#command .ring-c .big')
     return {raw,update(t){
       // Keep the actual score available to assistive technology while the visual layer counts.
       if(score){
         if(t===1)delete el.dataset.count
-        else el.dataset.count=format.format(t*target)
+        else el.dataset.count=display(t)
         return
       }
       if(node.data!==last)return // interactive chart selection takes precedence
-      const next=t===1?raw:m[1]+format.format(t*target)+raw.slice(m[0].length)
+      const next=t===1?raw:display(t)
       if(next!==last)node.data=last=next
     }}
   }
   const active=new WeakMap(), visible=new Set(), visited=new WeakSet()
   function play(box,replay=false,day=false) {
     active.get(box)?.()
-    const nums=Array.from(box.querySelectorAll(day?'.v3value':fields),counter).filter(Boolean)
+    const single=box.matches(metrics)
+    const nums=Array.from(single?[box]:box.querySelectorAll(day?'.v3value':fields),counter).filter(Boolean)
     const circle=box.querySelector('.ringsvg circle[stroke-dashoffset]')
     const bars=box.querySelectorAll('.bar-mini i,.batt-fill,.spark rect,.v3hit i,.nu-stack')
     if(!nums.length&&!bars.length)return
@@ -617,7 +651,7 @@ let token;new MutationObserver(()=>{if(!token)token=setTimeout(()=>{token=null;v
       frame(true)
     }
     function frame(stop=false){
-      if(!box.isConnected)return
+      if(!box.isConnected)stop=true
       const p=stop||reduce.matches?1:Math.min(1,(performance.now()-start)/duration)
       const t=1-(1-p)**2.4
       for(const n of nums)n.update(t)
@@ -642,10 +676,14 @@ let token;new MutationObserver(()=>{if(!token)token=setTimeout(()=>{token=null;v
   }
   function reveal(box,replay){
     delete box.dataset.reading
-    if(!box.querySelector('.v3load'))play(box,replay)
+    if(!box.querySelector('.v3plot'))play(box,replay||box.matches('.v3plot,'+metrics))
   }
-  page.addEventListener('orvia:load-day',e=>{
-    if(e.target.matches('#modules .v3load'))play(e.target,true,true)
+  document.addEventListener('orvia:chart-pick',e=>{
+    if(e.target.matches('.v3plot'))play(e.target,true,true)
+  })
+  document.addEventListener('orvia:chart-draw',e=>{
+    if(visible.has(e.target))play(e.target,true)
+    else register(e.target)
   })
   document.addEventListener('visibilitychange',()=>{
     if(!document.hidden)for(const box of visible)reveal(box,true)
@@ -666,28 +704,33 @@ let token;new MutationObserver(()=>{if(!token)token=setTimeout(()=>{token=null;v
       visited.add(box)
     }
   },{rootMargin:'0px 0px -86px 0px'})
-  function scan(){
-    for(const el of page.querySelectorAll(groups)){
-      if(known.has(el)||el.querySelector(".sk"))continue
-      known.add(el)
-      if(!reduce.matches){
-        el.dataset.reading='wait'
-        io.observe(el)
-      }
-    }
+  function register(el){
+    if(known.has(el)||el.querySelector('.sk'))return
+    known.add(el)
+    if(!reduce.matches)el.dataset.reading='wait'
+    io.observe(el)
+  }
+  function visit(node,fn){
+    if(node.nodeType!==1)return
+    if(node.matches(groups))fn(node)
+    node.querySelectorAll(groups).forEach(fn)
+  }
+  function forget(box){
+    if(!known.has(box))return
+    active.get(box)?.()
+    io.unobserve(box)
+    visible.delete(box)
+    known.delete(box)
   }
   const observer=new MutationObserver(records=>{
-    for(const change of records)for(const node of change.removedNodes){
-      if(node.nodeType!==1||node.isConnected)continue
-      for(const box of [node,...node.querySelectorAll(groups)]){
-        if(!known.has(box))continue
-        io.unobserve(box)
-        visible.delete(box)
-        known.delete(box)
-      }
+    for(const change of records){
+      for(const node of change.removedNodes)if(!node.isConnected)visit(node,forget)
+      for(const node of change.addedNodes)if(node.isConnected)visit(node,register)
+      const el=change.target
+      if(el.matches(metrics)&&visible.has(el))play(el,true)
+      if(el.classList.contains('v3plot')&&!known.has(el))register(el)
     }
-    scan()
   })
-  for(const el of page.querySelectorAll('#command,#modules'))observer.observe(el,{childList:true,subtree:true})
-  scan()
+  observer.observe(document.body,{childList:true,subtree:true})
+  visit(document.body,register)
 })()

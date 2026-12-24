@@ -1,4 +1,4 @@
-const C = 'orvia-v8-499';   /* CACHE-INTEGRITAET (2026-10-16) · eingefuehrt mit v8-450:
+const C = 'orvia-v8-500';   /* CACHE-INTEGRITAET (2026-10-16) · eingefuehrt mit v8-450:
 
    BEFUND (nachgewiesen an origin/main): zwei verschiedene Auslieferungen trugen dieselbe Kennung
    v8-449 — „Deploy v8-449" 5933b20 (v8-448C, performance-ledger.js mit ledger@1) und
@@ -4329,7 +4329,7 @@ const C = 'orvia-v8-499';   /* CACHE-INTEGRITAET (2026-10-16) · eingefuehrt mit
    Stelle. Neu: supabase/tests/run-all.mjs wertet den Exit-Code aus statt Text zu durchsuchen.
    Zuvor v8-251: Wochenplan-Projektion (Phase 8.1/8.2). */
 /* v8-450 · Inhaltskennung der ausgelieferten Dateien — NICHT von Hand aendern: node app/tools/gen-sw-rev.mjs */
-const REV = 'cee82625512f';
+const REV = '6b80f24ee8fd';
 const CACHE = C + '-' + REV;
 try { console.log('[ORVIA SW]', CACHE); } catch (e) {}
 const ASSETS = ['./','./index.html','./styles.css','./assets/vista/vista.css','./js/vista.js','./assets/vista/0.webp','./assets/vista/1.webp','./assets/vista/2.webp','./assets/vista/3.webp','./assets/vista/4.png','./assets/vista/5.webp','./assets/vista/6.png','./assets/vista/7.png','./assets/vista/8.png','./assets/vista/9.png','./assets/vista/10.png','./assets/vista/11.png','./assets/vista/12.png','./assets/vista/13.png','./assets/vista/14.png','./manifest.webmanifest',
