@@ -928,3 +928,67 @@ html[data-orbit] :focus-visible{outline:2px solid currentColor;outline-offset:3p
 .sun-days button[aria-current=date]{outline:1px solid var(--gold5)}
 
 .ticket4 .goal-line{margin:0 16px 10px}.ticket4 .goal-badge{margin:0 16px 12px;display:inline-block}
+
+/* Heute · summit */
+#tab-heute #command .hero::after{content:none}
+#tab-heute #command .hero-top::before{opacity:var(--summit-shade,1)}
+html[data-orbit]:not([data-theme=light]) body #tab-heute #command .hero-top .ring-wrap{
+  background:radial-gradient(circle,rgb(17 17 19 / calc(.8 * var(--summit-shade,1))),transparent 69%)!important
+}
+html[data-orbit]:not([data-theme=light]) body .screen #tab-heute #command :is(.hero,.hero-top,.statuspill,.ov-load,.hero-right details.orb-fold){
+  background:transparent!important;box-shadow:none!important;border:0!important;
+  -webkit-backdrop-filter:none!important;backdrop-filter:none!important
+}
+#tab-heute #command .hero-top,#tab-heute #command .hero-top *{text-shadow:none!important}
+#tab-heute #command .statuspill{padding-inline:0}
+html[data-orbit]:not([data-theme=light]) body .screen #tab-heute .hdr :is(.iconbtn,#modeBadge,.orb-pick,#modeBadge select){
+  background:transparent!important;box-shadow:none!important;border-color:#fff5!important;
+  -webkit-backdrop-filter:none!important;backdrop-filter:none!important;color:#fff!important
+}
+#tab-heute #command .ov-load{width:100%;padding-inline:0;font-variant-numeric:tabular-nums}
+#tab-heute #command .ov-load span{flex:1;text-align:center}
+#tab-heute #command .ov-load span+span{border-inline-start:1px solid #ffffff50}
+html[data-orbit]:not([data-theme=light]) body .screen #tab-heute #command .ov-load{color:#fff}
+html[data-orbit] body .screen #tab-heute .sun-days button[aria-current=date] i{background:#523615!important}
+@media not all and (prefers-reduced-transparency:reduce){
+  html[data-orbit]:not([data-theme=light]) body .screen #tab-heute :is(#modules .card,#modules .kcard,.decision-hero,.sun-days,.pl-panel){
+    background:linear-gradient(125deg,#15191fe8,#10131bc9)!important;
+    -webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)
+  }
+}
+#tab-heute #modules .orb-toggle::after{
+  content:'';display:inline-block;width:6px;height:6px;margin:0 0 3px 10px;
+  border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)
+}
+#tab-heute #modules .orb-toggle[aria-expanded=true]::after{transform:translateY(3px) rotate(225deg)}
+#mmSheet .mm-item{gap:8px}
+#mmSheet .mm-b{overflow-wrap:anywhere}
+#mmSheet .mm-order button{width:38px;height:32px;border-radius:10px}
+@media(max-width:390px){
+  #mmSheet .mm-item{display:grid;grid-template-columns:1fr auto auto;gap:4px 8px}
+  #mmSheet .mm-lvl{grid-area:2/1;justify-self:start}
+  #mmSheet .mm-order{grid-area:1/2/3/3}
+  #mmSheet .sw{grid-area:1/3/3/4}
+}
+@keyframes summit-rise{from{opacity:0;translate:0 9px}to{opacity:1;translate:0 0}}
+@keyframes summit-silk{from{transform:rotate(-32deg) scale(.86);opacity:.2}to{transform:none;opacity:1}}
+@media(prefers-reduced-motion:no-preference){
+  #tab-heute #command .ring-wrap::before{animation:summit-silk 1.15s cubic-bezier(.15,.75,.22,1) both}
+  #tab-heute #command .hero-right,#tab-heute #command .ov-load{animation:summit-rise .5s ease-out backwards}
+  #tab-heute #command .ov-load{animation-delay:.1s}
+  #tab-heute #modules .orb-open>:not(.ctitle,.body,.nu-hero,.datarow,.taphint),
+  #tab-heute #command details[open]>:not(summary){animation:summit-rise .27s ease-out}
+  #tab-heute #modules .orb-toggle::after{transition:transform .23s ease}
+  #tab-heute :is(.sun-days button,.sun-primary,.iconbtn,.orb-toggle,.ov-load){transition:scale .18s ease}
+  #tab-heute :is(.sun-days button,.sun-primary,.iconbtn,.orb-toggle,.ov-load):active{scale:.96}
+}
+html[data-orbit] body .screen #tab-heute .hdr #modeBadge select{border:0!important}
+@media(min-height:520px){
+  html body #mmSheet:not([hidden]){display:flex;flex-direction:column;overflow:hidden}
+  #mmSheet #mmList{min-height:0;overflow-y:auto;overscroll-behavior:contain}
+  #mmSheet>.sheet-cta{margin-top:10px;flex-shrink:0}
+}
+html[data-orbit]:not([data-theme=light]) body .screen:has(#tab-heute:not(.hide))::before{
+  background-image:linear-gradient(#050507b8,#07101c55 14%,#07101c66 24%,#08080999 36%,#090a0d 62%),var(--view)!important
+}
+#tab-heute .tap:has(>.taphint){position:relative}

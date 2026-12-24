@@ -539,3 +539,29 @@ let token;new MutationObserver(()=>{if(!token)token=setTimeout(()=>{token=null;v
 })()
 
 })(_uiT);
+
+// Keep the fade on the stable host when fresh watch data replaces the ring.
+;(() => {
+  const host = document.querySelector('#command')
+  if (!host || !window.requestAnimationFrame) return
+  let pending = false, previous
+  function paint() {
+    pending = false
+    const distance = Math.min(210, window.innerHeight * .24)
+    const t = Math.max(0, Math.min(1, window.scrollY / (distance || 1)))
+    const shade = (1 - t*t*(3 - 2*t)).toFixed(3)
+    if (shade === previous) return
+    host.style.setProperty('--summit-shade', shade)
+    previous = shade
+  }
+  function schedule() {
+    if (!pending) {
+      pending = true
+      window.requestAnimationFrame(paint)
+    }
+  }
+  window.addEventListener('scroll', schedule, {passive:true})
+  window.addEventListener('resize', schedule)
+  window.addEventListener('pageshow', schedule)
+  paint()
+})()

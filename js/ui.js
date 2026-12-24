@@ -7495,10 +7495,10 @@ function gmModVitalsFull(d){var M=d.metrics;
   var cell=function(v,l){return '<div style="text-align:center"><div style="font-size:15px;font-weight:800">'+(v==null?'—':gmEsc(fmtDe(v)))+'</div><div style="font-size:9.5px;color:var(--muted);font-weight:700">'+l+'</div></div>';};
   return '<div class="card tap" role="button" tabindex="0" onclick="openMetric(\'hrv_ms\')" onkeydown="if(event.key===\'Enter\')openMetric(\'hrv_ms\')"><div class="ctitle"><div class="l">'+icon('pulse')+' Vitalwerte</div><span class="more">' + _uiT('ui.details_') + ' '+icon('chev','xs')+'</span></div>'+
     '<div style="display:flex;gap:14px;align-items:flex-end"><div style="flex:1">'+chart+'</div><div style="text-align:right"><div style="font-size:24px;font-weight:800;font-variant-numeric:tabular-nums">'+(M.hrv!=null?gmEsc(fmtDe(M.hrv))+' ms':'—')+'</div><div style="font-size:10.5px;color:var(--muted);font-weight:700">' + _uiT('ui.hrv') + ''+(M.hrv!=null?gmEsc(M.hrvLbl||'—'):'—')+'</div></div></div>'+
-    '<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:13px;padding-top:13px;border-top:1px solid var(--hair)">'+cell(M.rhr,'Ruhepuls')+cell(null,'HRR')+cell(M.vo2max,M.vo2maxCycling!=null?'' + _uiT('ui.vo_max_lauf') + '':'VO₂max')+cell(M.respiration,'Atmung')+(M.vo2maxCycling!=null?cell(M.vo2maxCycling,'' + _uiT('ui.vo_max_rad') + ''):'')+'</div></div>';}
+    '<div style="display:grid;grid-template-columns:repeat('+(M.vo2maxCycling!=null?4:3)+',minmax(0,1fr));gap:8px;margin-top:13px;padding-top:13px;border-top:1px solid var(--hair)">'+cell(M.rhr,'Ruhepuls')+cell(M.vo2max,M.vo2maxCycling!=null?'' + _uiT('ui.vo_max_lauf') + '':'VO₂max')+cell(M.respiration,'Atmung')+(M.vo2maxCycling!=null?cell(M.vo2maxCycling,'' + _uiT('ui.vo_max_rad') + ''):'')+'</div></div>';}
 function gmModStress(d){var M=d.metrics;
   var chart=M.stressSeries?sparkline(M.stressSeries,SC.ready):'<div class="spark" style="display:flex;align-items:center;justify-content:center;font-size:10px;color:var(--faint)">' + _uiT('ui.verlauf') + ''+GM_NA.toLowerCase()+'</div>';
-  return '<div class="card tap" role="button" tabindex="0" onclick="openMetric(\'stress_avg\')" onkeydown="if(event.key===\'Enter\')openMetric(\'stress_avg\')"><div class="ctitle" style="margin-bottom:8px"><div class="l">'+icon('wind')+' Stress</div><span class="kd flat">'+(M.stress!=null?gmEsc(M.stress!=null&&M.stressLbl==='heute'?'Ø heute':(M.stressLbl||'—')):'—')+'</span></div>'+
+  return '<div class="card tap" role="button" tabindex="0" onclick="openMetric(\'stress_avg\')" onkeydown="if(event.key===\'Enter\')openMetric(\'stress_avg\')"><div class="ctitle" style="margin-bottom:8px"><div class="l">'+icon('wind')+' Stress</div><span class="more">'+icon('chev','xs')+'</span></div>'+
     '<div style="display:flex;gap:14px;align-items:flex-end"><div style="flex:1">'+chart+'</div><div style="text-align:right"><div style="font-size:22px;font-weight:800;font-variant-numeric:tabular-nums">'+(M.stress!=null?gmEsc(fmtDe(M.stress)):'—')+'</div><div style="font-size:10.5px;color:var(--muted);font-weight:700">'+(M.stress!=null&&M.stressLbl==='heute'?'Ø heute':gmEsc(M.stressLbl||'—'))+'</div></div></div></div>';}
 function gmModActivity(d){var M=d.metrics;
   return '<div '+gmTap('steps')+'><span class="taphint">'+icon('chev','xs')+'</span><div class="kh">'+icon('activity')+' Schritte</div><div class="kv">'+(M.steps!=null?gmEsc(fmtDe(M.steps)):'—')+'</div><div class="kd flat">'+(M.steps!=null?gmEsc(M.stepsLbl||'—'):GM_NA)+'</div><div class="bar-mini"><i style="width:'+(M.stepsPct!=null?M.stepsPct:0)+'%;background:var(--activity)"></i></div></div>'+
@@ -8522,8 +8522,10 @@ function gmRenderMM(){
     rows+='<div class="sectlabel" style="margin:14px 0 6px">' + _uiT('ui.ausgeblendet') + '<span class="ana-count">'+inactive.length+'</span></div>'+
           inactive.map(function(id){return row(id,false,-1,0);}).join('');
   }
+  var offset=sh.classList.contains('on')?sh.querySelector('#mmList')?.scrollTop:0;
   sh.innerHTML='<div class="grab"></div><h3>' + _uiT('ui.module_anpassen') + '</h3><div class="sh-sub">' + _uiT('ui.ein_ausblenden_und_reihenfolge_sichtbarkeitsstufe') + '</div><div id="mmList">'+rows+'</div>'+
     '<div class="sheet-cta"><button class="sec" onclick="gmMMReset()">' + _uiT('ui.standard') + '</button><button class="prim" onclick="gmMMDone()">' + _uiT('ui.fertig_') + '</button></div>';
+  if(offset)sh.querySelector('#mmList').scrollTop=offset;
 }
 /* Nimmt jetzt die MODUL-ID statt eines Listenindex — ein Index waere nach dem
    Ausblenden mehrdeutig (aktive und ausgeblendete Liste). */
