@@ -1001,7 +1001,7 @@ html[data-orbit]:not([data-theme=light]) body .screen:has(#tab-heute:not(.hide))
   #tab-heute :is([data-reading=wait],[data-reading=in]){--reading:0}
   #tab-heute [data-reading=wait] :is(.big,.kv,.batt-head .v,.v3head,.load-stats .n,.ring-c,.ov-load b,.trend-main b,.ringsvg circle[stroke-dashoffset]){opacity:0}
   #tab-heute :is([data-reading=wait],[data-reading=in]) :is(.batt-fill,.bar-mini i,.nu-stack){transform-origin:left center;transform:scaleX(var(--reading));transition:none!important}
-  #tab-heute :is([data-reading=wait],[data-reading=in]) :is(.v3hit i,.spark rect){transform-box:fill-box;transform-origin:center bottom;transform:scaleY(var(--reading));transition:none!important}
+  #tab-heute :is([data-reading=wait],[data-reading=in]) .spark rect{transform-box:fill-box;transform-origin:center bottom;transform:scaleY(var(--reading));transition:none!important}
   #tab-heute :is(.card,.kcard,.batt)[data-reading=in]{animation:first-reading .48s ease-out}
 }
 #tab-heute :is(.kv,.batt-head .v,.ring-c,.ls .n,.v3head,.trend-main){font-variant-numeric:tabular-nums}
@@ -1049,4 +1049,14 @@ html[data-orbit] body .screen #tab-heute #modules>.card[data-orb]{margin-bottom:
 @media(prefers-reduced-motion:no-preference){
   #command .ring-c .big[data-count]{position:relative;-webkit-text-fill-color:transparent}
   #command .ring-c .big[data-count]::before{content:attr(data-count);position:absolute;inset:0;text-align:center;-webkit-text-fill-color:currentColor}
+}
+
+#tab-heute .v3load .v3ticks span{cursor:pointer;padding:7px 0}
+#tab-heute .v3load .v3ticks{margin-top:4px}
+@media(prefers-reduced-motion:no-preference){
+  #tab-heute .v3load:is([data-reading=wait],[data-reading=in]) .v3hit i,
+  #tab-heute .v3load[data-reading=day] .v3hit.picked i{
+    transform-origin:center bottom;transform:translateX(-50%) scaleY(var(--reading,0));transition:none!important
+  }
+  #tab-heute .v3load .v3hit{transition:background-color .2s ease}
 }

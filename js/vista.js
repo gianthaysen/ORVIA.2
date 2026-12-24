@@ -566,7 +566,7 @@ let token;new MutationObserver(()=>{if(!token)token=setTimeout(()=>{token=null;v
   paint()
 })()
 
-// One reveal per reading. Keep the clock across DOM replacements during sync.
+// Replay on re-entry and day selection. Keep the clock across sync redraws.
 ;(() => {
   const page = document.querySelector('#tab-heute')
   if (!page || !window.IntersectionObserver || !window.matchMedia) return
@@ -597,21 +597,28 @@ let token;new MutationObserver(()=>{if(!token)token=setTimeout(()=>{token=null;v
       if(next!==last)node.data=last=next
     }}
   }
-  function play(box) {
-    const nums=Array.from(box.querySelectorAll(fields),counter).filter(Boolean)
+  const active=new WeakMap(), visible=new Set(), visited=new WeakSet()
+  function play(box,replay=false,day=false) {
+    active.get(box)?.()
+    const nums=Array.from(box.querySelectorAll(day?'.v3value':fields),counter).filter(Boolean)
     const circle=box.querySelector('.ringsvg circle[stroke-dashoffset]')
     const bars=box.querySelectorAll('.bar-mini i,.batt-fill,.spark rect,.v3hit i,.nu-stack')
     if(!nums.length&&!bars.length)return
     const key=[box.dataset.trend,box.getAttribute('onclick'),box.querySelector('.ctitle,.kh')?.textContent,box.classList[0],...nums.map(n=>n.raw)].join('|')
-    const start=starts.get(key)??performance.now()
+    const start=replay?performance.now():(starts.get(key)??performance.now())
     starts.set(key,start)
     if(starts.size>160)starts.delete(starts.keys().next().value)
-    const duration=box.matches('.hero-top')?1350:1100
+    const duration=day?650:box.matches('.hero-top')?1350:1100
     const length=Number(circle?.getAttribute('stroke-dasharray'))
     const end=Number(circle?.getAttribute('stroke-dashoffset'))
-    function frame(){
+    let id
+    function finish(){
+      cancelAnimationFrame(id)
+      frame(true)
+    }
+    function frame(stop=false){
       if(!box.isConnected)return
-      const p=reduce.matches?1:Math.min(1,(performance.now()-start)/duration)
+      const p=stop||reduce.matches?1:Math.min(1,(performance.now()-start)/duration)
       const t=1-(1-p)**2.4
       for(const n of nums)n.update(t)
       if(circle&&length){
@@ -619,25 +626,44 @@ let token;new MutationObserver(()=>{if(!token)token=setTimeout(()=>{token=null;v
         circle.style.strokeDashoffset=String(length+(end-length)*t)
       }
       box.style.setProperty('--reading',String(t))
-      if(p<1)requestAnimationFrame(frame)
+      if(p<1)id=requestAnimationFrame(()=>frame())
       else {
+        active.delete(box)
         delete box.dataset.reading
         box.style.removeProperty('--reading')
         if(circle){circle.style.removeProperty('stroke-dashoffset');circle.style.removeProperty('transition')}
       }
     }
     if(!reduce.matches && performance.now()-start<duration){
-      box.dataset.reading='in'
+      active.set(box,finish)
+      box.dataset.reading=day?'day':'in'
       frame()
     }
   }
+  function reveal(box,replay){
+    delete box.dataset.reading
+    if(!box.querySelector('.v3load'))play(box,replay)
+  }
+  page.addEventListener('orvia:load-day',e=>{
+    if(e.target.matches('#modules .v3load'))play(e.target,true,true)
+  })
+  document.addEventListener('visibilitychange',()=>{
+    if(!document.hidden)for(const box of visible)reveal(box,true)
+  })
   const io=new IntersectionObserver(entries=>{
     for(const entry of entries){
-      if(!entry.isIntersecting)continue
       const box=entry.target
-      io.unobserve(box)
-      delete box.dataset.reading
-      if(box.isConnected&&!box.querySelector('.v3load'))play(box)
+      if(!box.isConnected)continue
+      if(!entry.isIntersecting){
+        if(visible.delete(box)){
+          active.get(box)?.()
+          if(!reduce.matches)box.dataset.reading='wait'
+        }
+        continue
+      }
+      visible.add(box)
+      reveal(box,visited.has(box))
+      visited.add(box)
     }
   },{rootMargin:'0px 0px -86px 0px'})
   function scan(){
@@ -653,8 +679,12 @@ let token;new MutationObserver(()=>{if(!token)token=setTimeout(()=>{token=null;v
   const observer=new MutationObserver(records=>{
     for(const change of records)for(const node of change.removedNodes){
       if(node.nodeType!==1||node.isConnected)continue
-      if(known.has(node))io.unobserve(node)
-      node.querySelectorAll('[data-reading]').forEach(child=>io.unobserve(child))
+      for(const box of [node,...node.querySelectorAll(groups)]){
+        if(!known.has(box))continue
+        io.unobserve(box)
+        visible.delete(box)
+        known.delete(box)
+      }
     }
     scan()
   })

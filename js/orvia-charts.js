@@ -72,12 +72,16 @@ window.vistaBars=(host,cfg)=>{
  let bar=b.firstChild;bar.style.bottom=pos(r[0])+'%';bar.style.height=(pos(r[1])-pos(r[0]))+'%'
  let mark=document.createElement('em');mark.style.bottom=pos(v[i])+'%';b.append(mark)
  })
- function pick(i){
- selected=Math.min(n-1,Math.max(0,i));let a=v[selected],val=Number.isFinite(a)?fmt(a)+unit:root.ORVIA.i18n.t('vista.keine_messung')
+ const dayChart=host.classList.contains('v3load')
+ function pick(i,initial=false){
+ const next=Math.min(n-1,Math.max(0,i))
+ if(!initial&&next===selected)return
+ selected=next;let a=v[selected],val=Number.isFinite(a)?fmt(a)+unit:root.ORVIA.i18n.t('vista.keine_messung')
  bars.forEach((b,j)=>b.classList.toggle('picked',j===selected))
  chart.setAttribute('aria-valuenow',selected+1);chart.setAttribute('aria-valuetext',date(selected)+' · '+val)
  host.querySelector('.v3date').textContent=(weekly?root.ORVIA.i18n.t('vista.woche_ab'):'')+date(selected)
  host.querySelector('.v3value').textContent=val
+ if(dayChart&&!initial)host.dispatchEvent(new CustomEvent('orvia:load-day',{bubbles:true}))
  host.querySelector('.v3foot').textContent=weekly?root.ORVIA.i18n.t('vista.letzte_s_ule_laufende_woche'):(sets.length>1?['Fitness · CTL',root.ORVIA.i18n.t('vista.erm_dung_atl'),'Form · CTL − ATL'][k]:name)+'  ·  '+(Number.isFinite(a)&&!cfg.fmtValue?((a>mean?'+':'')+num(a-mean,1)+unit+root.ORVIA.i18n.t('vista.zum_mittelwert')):'Gestrichelt · Durchschnitt')
  if(cfg.ranges){
  let r=cfg.ranges[selected]
@@ -85,7 +89,14 @@ window.vistaBars=(host,cfg)=>{
  host.querySelector('.v3foot').textContent=r.length?'Spanne  '+fmt(r[0])+' – '+fmt(r[1])+unit:root.ORVIA.i18n.t('vista.keine_messwerte')
  }
  }
- pick(selected)
+ pick(selected,true)
+ if(dayChart){
+   const ticks=host.querySelector('.v3ticks')
+   ticks.onclick=e=>{
+     const i=Array.from(ticks.children).indexOf(e.target)
+     if(i>=0)pick(n<=7?i:[0,Math.floor((n-1)/2),n-1][i])
+   }
+ }
  chart.onpointerdown=e=>{if(e.target.closest('.v3hit'))pick(+e.target.closest('.v3hit').dataset.n)}
  chart.onpointermove=e=>{if(e.pointerType==='mouse'||e.buttons){let r=chart.getBoundingClientRect();pick(Math.floor(n*(e.clientX-r.left)/r.width))}}
  chart.onkeydown=e=>{let i={ArrowLeft:selected-1,ArrowRight:selected+1,Home:0,End:n-1}[e.key];if(i!=null){e.preventDefault();pick(i)}}
