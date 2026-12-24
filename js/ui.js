@@ -6504,20 +6504,26 @@ function gmStashResolved(next){
    3-Tage-Cache fuer 14-Tage-Anfragen korrekt ab. Gleicher Resolver, gleiche Parameter wie
    renderRecoveryTilesV5 — kein neuer Vertrag. Fehlschlag: 60s-Sperre statt Retry-Schleife. */
 var _gmWideResolveBusy=false,_gmWideResolveFailAt=0;
-function gmPrimeWideResolve(){
+function gmPrimeWideResolve(force){
   try{
     var c=window._metricsResolved;
-    if(c&&c.date===todayStr()&&(c.days==null||c.days>=14))return;
+    if(!force&&c&&c.date===todayStr()&&(c.days==null||c.days>=14))return;
     if(_gmWideResolveBusy)return;
     if(_gmWideResolveFailAt&&(Date.now()-_gmWideResolveFailAt)<60000)return;
     var P=window.ORVIA&&ORVIA.profileMetricResolver;
     if(!P||typeof P.collect!=='function')return;
-    _gmWideResolveBusy=true;var t=todayStr();
+    _gmWideResolveBusy=true;var t=todayStr(),owner=ORVIA.user&&ORVIA.user.id;
     P.collect({withMeta:false,days:14,today:t}).then(function(r){
       _gmWideResolveBusy=false;
+      if(owner!==(ORVIA.user&&ORVIA.user.id)||t!==todayStr())return;
       if(r&&r.success){
         gmStashResolved({date:t,days:14,resolved:(r.data&&r.data.resolved)||{},entries:(r.data&&r.data.entries)||[]});
-        try{if(typeof renderModules==='function')renderModules();}catch(_){ }
+        if(force&&ORVIA.uiRefresh&&ORVIA.uiRefresh.schedule){
+          ORVIA.uiRefresh.schedule([],{protectInput:true});
+        }else if(!ORVIA.hydrating){
+          try{if(typeof renderModules==='function')renderModules();}catch(_){ }
+          try{if(typeof renderCommand==='function'&&!document.getElementById('command').contains(document.activeElement))renderCommand();}catch(_){ }
+        }
       }else{_gmWideResolveFailAt=Date.now();}
     }).catch(function(){_gmWideResolveBusy=false;_gmWideResolveFailAt=Date.now();});
   }catch(_){ }
@@ -7129,7 +7135,15 @@ function gmDashVM(){
   if(!why.length)why=[os?'' + _uiT('ui.stabile_werte_nichts_auffaelliges') + '':'' + _uiT('ui.2_minuten_morgen_check_in') + ''];
   var rec=null;try{rec=os&&os.decision&&os.decision.recommendedSession;}catch(_){ }
   var ad=null;try{ad=(typeof adaptToday==='function')?adaptToday():null;}catch(_){ }
-  var bb=gmMetric('body_battery');
+  // Render today's scoped watch cache while the wider history is in flight.
+  function dashboardMetric(key){
+    var r=gmMetric(key);
+    if(r&&r.metricDate===todayStr())return r;
+    var value=typeof dayWatch==='function'?dayWatch(todayStr())[key]:null;
+    return Number.isFinite(value)?{value:value,metricDate:todayStr()}:r;
+  }
+  var bb=dashboardMetric('body_battery');
+  if(bb&&bb.metricDate!==todayStr())bb=null;
   var ld=null,atl=null,ctl=null,tsb=null,suppress=false;
   try{var L=(typeof allLoads==='function')?allLoads():null;
     if(L){var S=Calc.loadSeries(L.loads);
@@ -7152,7 +7166,7 @@ function gmDashVM(){
   /* v8-468: der erste Ausloeser steht schon im Kopf — hier nur weitere. */
   var warnings=[];try{if(os&&os.decision&&os.decision.triggers)warnings=os.decision.triggers.slice(1).map(function(t){return ['alert',t.title,t.detail];});}catch(_){ }
   try{var pz=(typeof pauseFor==='function')?pauseFor(todayStr()):null;if(pz)warnings.push(['moon','' + _uiT('ui.pause_aktiv') + '',(pz.reason||'Pause')+'' + _uiT('ui.der_plan_pausiert_bis') + ''+(pz.to||'' + _uiT('ui.auf_weiteres') + '')+'.']);}catch(_){ }
-  var hrv=gmMetric('hrv_ms'),rhr=gmMetric('resting_hr'),sl=gmMetric('sleep_duration_min'),str=gmMetric('stress_avg');
+  var hrv=dashboardMetric('hrv_ms'),rhr=dashboardMetric('resting_hr'),sl=dashboardMetric('sleep_duration_min'),str=dashboardMetric('stress_avg');
   var _vm={
     basis:(os&&os.decision&&os.decision.basis)||null,
     hasScore:!!os,score:os?os.score:null,status:os?os.status.l:'' + _uiT('ui.check_in_ausstehend') + '',statusColor:stC,pillWord:pillWord,
@@ -7209,9 +7223,9 @@ function gmDashVM(){
        und wurde von keinem Renderer gelesen. */
     next:u?{t:u.l,s:u.t+(wk?' · '+wk:''),tag:'Heute'}:null,
     metrics:(function(){
-      var stp=gmMetric('steps'),kc=gmMetric('active_kcal'),ssc=gmMetric('sleep_score');
+      var stp=gmMetric('steps'),kc=gmMetric('active_kcal'),ssc=dashboardMetric('sleep_score');
       var hs=gmMetricSeries('hrv_ms',14),sts=gmMetricSeries('stress_avg',14);
-      var vo2=gmMetric('vo2max_running'),vo2c=gmMetric('vo2max_cycling'),resp=gmMetric('respiration_avg');
+      var vo2=gmMetric('vo2max_running'),vo2c=gmMetric('vo2max_cycling'),resp=dashboardMetric('respiration_avg');
       return {hrv:hrv?hrv.value:null,hrvLbl:gmStandLbl(hrv),rhr:rhr?rhr.value:null,sleepMin:sl?sl.value:null,stress:str?str.value:null,stressLbl:gmStandLbl(str),
         /* GM7.4-A: Schritte/aktive kcal tragen jetzt ihr ehrliches Stand-Label;
            ein Altwert erscheint nicht mehr als „heute". */
@@ -7369,7 +7383,7 @@ function gmDecisionCard(d){
   var hasChange=(d.todayAction!=='KEEP');
   var ch=gmAdpChoice(d);
   var head='<div class="adp-head">'+icon('pulse','sm')+'<span>' + _uiT('ui.tagesentscheidung') + '</span>'+
-    '<span class="adp-state adp-state-'+st.toLowerCase()+'">'+gmEsc((STATE_LABELS[st]||st)+' · '+(DECISION_WORD[st]||''))+'</span></div>';
+    '<span class="adp-state adp-state-'+st.toLowerCase()+'">'+gmEsc(DECISION_WORD[st]||st)+'</span></div>';
   var safety=(d.safety&&d.safety.triggered&&d.safety.advice)?'<div class="adp-caution">'+gmEsc(d.safety.advice)+'</div>':'';
   var reason='';try{reason=(d.readinessReasons&&d.readinessReasons[0])||'';}catch(_){ }
   var rec='<div class="adp-block"><span class="adp-lab">' + _uiT('ui.adp_heute') + '</span><div class="adp-val"><b>'+gmEsc(d.recommendedSession.label)+'</b>'+
@@ -7460,7 +7474,7 @@ function renderCheckinCompact(){try{
   }
   if(!d.ciDone&&d.hasScore&&d.basis&&d.basis.watchOnly){
     /* v8-466: Score steht aus der Uhr — der Check-in ist eine Ergaenzung, keine Pflicht. */
-    box.innerHTML='<div class="checkin"><div class="ci-ic" style="background:var(--ready-t);color:var(--ready)">'+icon('pulse')+'</div>'+
+    box.innerHTML='<div class="checkin watch-note"><div class="ci-ic">'+icon('pulse')+'</div>'+
       '<div class="ci-b"><div class="ci-t">' + _uiT('ui.score_aus_deiner_uhr') + '</div><div class="ci-s">'+gmEsc(d.basis.carry?watchCarryText(d.basis.carry):_uiT('ui.schmerzen_krankheit_befinden_ergaenzen'))+'</div></div>'+
       '<span class="ci-pill ci-open">' + _uiT('ui.ergaenzen') + '</span></div>';
   }else if(!d.ciDone){
@@ -7766,6 +7780,15 @@ function gmDashState(){
 /* v8-428: Beginn der Start-Hydration. Steht im Dashboard noch KEIN Score („—"), sofort
    die Lade-Ansicht einsetzen — ohne Berechnung, rein am vorhandenen Markup erkannt. */
 window.addEventListener('orvia:hydration-start',function(){try{
+  if(window.ORVIA&&ORVIA.user){
+    _gmWideResolveFailAt=0;
+    gmDeviceSyncRefresh();
+    gmPrimeWideResolve();
+    if(dayWatch(todayStr()).sleep_duration_min!=null||dayWatch(todayStr()).hrv_ms!=null){
+      renderCommand();
+      renderModules();
+    }
+  }
   var el=document.getElementById('command');if(!el)return;
   var big=el.querySelector('.ring-c .big');
   var noScore=!big||!/\d/.test(big.textContent||'');
@@ -8489,6 +8512,21 @@ function gmStartTraining(){
   try{if(typeof toast==='function')toast('' + _uiT('ui.training_laesst_sich_gerade_nicht') + '');}catch(_){ }
 }
 /* Modulverwaltung (mmSheet, reine UI-Präferenz mit localStorage) */
+// Optional cards never change saved order or the default dashboard.
+var GM_EXTRA=['training_readiness','recovery_time_h','resting_hr','hrv_ms','sleep_deep_min','sleep_rem_min','respiration_avg','vo2max_running','vo2max_cycling','endurance_score'];
+GM_EXTRA.forEach(function(key){
+  var def=GM_METRIC_DEFS[key];
+  ALLMOD[key]={t:def.label,d:_uiT('ui.trend14'),lvl:1};
+  GM_REND[key]=function(){
+    var metric=gmMetric(key),series=gmMetricSeries(key,14);
+    var value=metric&&Number.isFinite(metric.value)?metric.value:null;
+    var chart=series&&series.values.length>1&&window.vistaMini?window.vistaMini(series.values):'';
+    return '<button type="button" class="card trend-day" data-trend="'+key+'" onclick="openMetric(\''+key+'\')">'+
+      '<span class="trend-title">'+icon(def.icon,'sm')+gmEsc(def.label)+icon('chev','xs')+'</span>'+
+      '<span class="trend-main"><span><b>'+(value==null?'—':gmEsc(fmtDe(value)))+'</b>'+(value==null?'':gmEsc(def.unit))+'</span>'+chart+'</span>'+
+      '<small>'+gmEsc(value==null?GM_NA:gmStandLbl(metric)||metric.metricDate||'')+(chart?' · '+gmEsc(_uiT('ui.trend14')):'')+'</small></button>';
+  };
+});
 function gmOpenMM(){gmRenderMM();gmOpenSheet('mmSheet');}
 /* Phase 1 · P0-7/P0-8 — Modulverwaltung.
 
@@ -8505,7 +8543,7 @@ function gmRenderMM(){
   var sh=document.getElementById('mmSheet');if(!sh)return;
   var lvl=(typeof gmLevel==='function')?gmLevel():'f';
   var active=gmModules();
-  var all=(LEVELMOD[lvl]||[]).slice();
+  var all=(LEVELMOD[lvl]||[]).concat(GM_EXTRA);
   active.forEach(function(id){if(all.indexOf(id)<0)all.push(id);});   /* Fremdeintraege nicht verlieren */
   var inactive=all.filter(function(id){return active.indexOf(id)<0;});
   function row(id,on,i,n){
@@ -16240,7 +16278,7 @@ function credits(){return ('<p>' + _uiT('vista.fotos_von_wikimedia_commons_f_r_d
     if(!ring||!right)return;
     right.prepend(node('div','orb-label','Tagesform'));
     let status=ring.querySelector('.statuspill');if(status)right.querySelector('.lead')?.after(status);
-    let u=ring.querySelector('.u');if(u)u.textContent='von 100';
+    let u=ring.querySelector('.u');if(u&&!e.querySelector('#gmRetryBtn'))u.textContent='von 100';
     fold(right,[...right.querySelectorAll('.why,.deltas')],'Warum?');
     let c=e.querySelector('.cta-row');
     if(c?.querySelector('.prim')){
@@ -16260,7 +16298,17 @@ function credits(){return ('<p>' + _uiT('vista.fotos_von_wikimedia_commons_f_r_d
         ev.stopPropagation();let open=card.classList.toggle('orb-open');
         detail.textContent=open?'Weniger anzeigen':'Mehr anzeigen';detail.setAttribute('aria-expanded',String(open))
       });
-      detail.setAttribute('aria-expanded','false');card.after(detail);
+      detail.setAttribute('aria-expanded','false');
+      // Keep the summary focusable without nesting buttons. Body taps still open details.
+      if(card.getAttribute('role')==='button'){
+        card.removeAttribute('role');card.removeAttribute('tabindex');
+        card.removeAttribute('onkeydown');
+        title.setAttribute('role','button');title.tabIndex=0;
+        title.addEventListener('keydown',ev=>{
+          if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();ev.stopPropagation();card.click()}
+        });
+      }
+      card.append(detail);
     }
   });
   watch('gmAkt',e=>{

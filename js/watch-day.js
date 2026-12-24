@@ -127,7 +127,7 @@
   }
 
   /* ---------- Zwischenspeicher + Laden ---------- */
-  var mem = null, busy = null, lastTry = 0;
+  var mem = null, busy = null, lastTry = 0, lastUser = null;
   function uid() { return (O.user && O.user.id) ? String(O.user.id) : null; }
   function key(u) { return 'orvia_watch_days_v1_' + u; }
   function days() {
@@ -143,6 +143,7 @@
   async function refresh(opts) {
     var u = uid(), repo = O.repos && O.repos.metrics;
     if (!u || !repo || !O.metricResolver) return { success: false, changed: false };
+    if (lastUser !== u) { lastUser = u; lastTry = 0; busy = null; }
     if (busy) return busy;
     if (!(opts && opts.force) && Date.now() - lastTry < REFRESH_MS) return { success: true, changed: false, throttled: true };
     lastTry = Date.now();
@@ -160,7 +161,7 @@
         }
         return { success: true, changed: changed };
       } catch (e) { return { success: false, changed: false }; }
-      finally { busy = null; }
+      finally { if (lastUser === u) busy = null; }
     })();
     return busy;
   }
@@ -171,9 +172,26 @@
     effectiveFor: function (db, date) { return effective(db, days(), date); }, refresh: refresh
   };
   if (root.addEventListener && root.document) {
-    root.addEventListener('orvia:auth-ready', function () { refresh({ force: true }); });
+    // Only after account verification and scope selection. Keep the final decision gated.
+    var early = null;
+    root.addEventListener('orvia:hydration-start', function () {
+      early = { user: uid(), request: refresh({ force: true }) };
+    });
+    root.addEventListener('orvia:auth-ready', function () {
+      var pending = early;
+      early = null;
+      if (!pending || pending.user !== uid()) return refresh({ force: true });
+      pending.request.then(function (result) {
+        if (!result.success && pending.user === uid()) refresh({ force: true });
+      });
+    });
     root.addEventListener('online', function () { refresh({ force: true }); });
-    root.document.addEventListener('visibilitychange', function () { if (!root.document.hidden) refresh(); });
+    root.document.addEventListener('visibilitychange', function () {
+      if (root.document.hidden || !uid() || O.hydrating || Date.now()-lastTry < 60000) return;
+      refresh({ force: true });
+      if (typeof root.gmDeviceSyncRefresh === 'function') root.gmDeviceSyncRefresh();
+      if (typeof root.gmPrimeWideResolve === 'function') root.gmPrimeWideResolve(true);
+    });
   }
   if (typeof module !== 'undefined' && module.exports) module.exports = O.watchDay;
 })(typeof window !== 'undefined' ? window : globalThis);

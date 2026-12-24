@@ -131,7 +131,7 @@ const svg=i=>'<svg width="20" height="20" aria-hidden="true" viewBox="0 0 24 24"
 let dlg,period=0,style=1,num=0,query='',sport=0,compact=true
 function popup(t,x){
  if(!dlg?.open){dlg=document.createElement('dialog');dlg.className='plus';document.body.append(dlg);let d=dlg;d.onclose=()=>d.remove();d.showModal()}
- dlg.innerHTML='<header><b>'+t+'</b>'+bt('close',svg('close')+'<span class="pl-sr">' + T('vista.schliessen') + '</span>')+'</header>'+x;dlg.scrollTop=0;dlg.querySelector('button').focus()
+ dlg.classList.toggle('tool-list',x.startsWith('<button')&&x.includes('pl-row'));dlg.innerHTML='<header><b>'+t+'</b>'+bt('close',svg('close')+'<span class="pl-sr">' + T('vista.schliessen') + '</span>')+'</header>'+x;dlg.scrollTop=0;dlg.querySelector('button').focus()
 }
 function items(){return listActivitiesUnified(500).filter(t=>t.status==='completed'&&typeof t.startedAt==='string'&&/^\d{4}-\d{2}-\d{2}/.test(t.startedAt)).map(t=>({...t,durationSeconds:Math.max(0,Number(t.durationSeconds)||0)}))}
 function date(t){return t.startedAt.slice(0,10).split('-').reverse().join('.')}
@@ -425,7 +425,7 @@ function clean(){
  vistaBars(el.lastChild,{series:d.map(x=>+x[2]),times:d.map(x=>x[1].split(' ·')[0]),label:T('vista.letzte_trainingstage'),unit:T('vista.srpe')})
  }
  if(t.includes(T('vista.verlauf_noch_nicht_verfuegbar'))&&!/\d/.test(t)){
- el.classList.add('v3empty');let title=$('.ctitle',el)
+ let title=$('.ctitle',el)
  if(title){let label=document.createElement('span');label.className='v3note';label.textContent=T('vista.noch_keine_messreihe');el.replaceChildren(title,label)}
  }
  if(t.includes(T('vista.noch_nicht_verf_gbar'))){
@@ -564,4 +564,100 @@ let token;new MutationObserver(()=>{if(!token)token=setTimeout(()=>{token=null;v
   window.addEventListener('resize', schedule)
   window.addEventListener('pageshow', schedule)
   paint()
+})()
+
+// One reveal per reading. Keep the clock across DOM replacements during sync.
+;(() => {
+  const page = document.querySelector('#tab-heute')
+  if (!page || !window.IntersectionObserver || !window.matchMedia) return
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)')
+  const starts = new Map(), known = new WeakSet()
+  const groups = '#command .hero-top,#command .ov-load,#command .batt,#modules .kcard,#modules .card:not(.warn),#modules .v3load'
+  const fields = '.ring-c .big,.ov-load b,.batt-head .v,.kv,.load-stats .n,.ring-c>div:first-child,.datacell .dn,.nu-hero b,.trend-main b,.v3head strong,.v3value,[onclick*="hrv_ms"] div[style*="font-weight:800"],[onclick*="stress_avg"] div[style*="font-weight:800"]'
+  function counter(el) {
+    const node=el.firstChild
+    if (!node || node.nodeType!==3) return
+    const raw=node.data
+    const m=raw.match(/^\s*([+−-]?)(\d{1,3}(?:\.\d{3})+|\d+)(,\d+)?(?![\d.])/)
+    if (!m) return
+    const target=Number(m[2].replaceAll('.','')+(m[3]||'').replace(',','.'))
+    const precision=m[3]?m[3].length-1:0
+    const format=new Intl.NumberFormat('de-DE',{minimumFractionDigits:precision,maximumFractionDigits:precision,useGrouping:m[2].includes('.')})
+    let last=raw
+    const score=el.matches('#command .ring-c .big')
+    return {raw,update(t){
+      // Keep the actual score available to assistive technology while the visual layer counts.
+      if(score){
+        if(t===1)delete el.dataset.count
+        else el.dataset.count=format.format(t*target)
+        return
+      }
+      if(node.data!==last)return // interactive chart selection takes precedence
+      const next=t===1?raw:m[1]+format.format(t*target)+raw.slice(m[0].length)
+      if(next!==last)node.data=last=next
+    }}
+  }
+  function play(box) {
+    const nums=Array.from(box.querySelectorAll(fields),counter).filter(Boolean)
+    const circle=box.querySelector('.ringsvg circle[stroke-dashoffset]')
+    const bars=box.querySelectorAll('.bar-mini i,.batt-fill,.spark rect,.v3hit i,.nu-stack')
+    if(!nums.length&&!bars.length)return
+    const key=[box.dataset.trend,box.getAttribute('onclick'),box.querySelector('.ctitle,.kh')?.textContent,box.classList[0],...nums.map(n=>n.raw)].join('|')
+    const start=starts.get(key)??performance.now()
+    starts.set(key,start)
+    if(starts.size>160)starts.delete(starts.keys().next().value)
+    const duration=box.matches('.hero-top')?1350:1100
+    const length=Number(circle?.getAttribute('stroke-dasharray'))
+    const end=Number(circle?.getAttribute('stroke-dashoffset'))
+    function frame(){
+      if(!box.isConnected)return
+      const p=reduce.matches?1:Math.min(1,(performance.now()-start)/duration)
+      const t=1-(1-p)**2.4
+      for(const n of nums)n.update(t)
+      if(circle&&length){
+        circle.style.transition='none'
+        circle.style.strokeDashoffset=String(length+(end-length)*t)
+      }
+      box.style.setProperty('--reading',String(t))
+      if(p<1)requestAnimationFrame(frame)
+      else {
+        delete box.dataset.reading
+        box.style.removeProperty('--reading')
+        if(circle){circle.style.removeProperty('stroke-dashoffset');circle.style.removeProperty('transition')}
+      }
+    }
+    if(!reduce.matches && performance.now()-start<duration){
+      box.dataset.reading='in'
+      frame()
+    }
+  }
+  const io=new IntersectionObserver(entries=>{
+    for(const entry of entries){
+      if(!entry.isIntersecting)continue
+      const box=entry.target
+      io.unobserve(box)
+      delete box.dataset.reading
+      if(box.isConnected&&!box.querySelector('.v3load'))play(box)
+    }
+  },{rootMargin:'0px 0px -86px 0px'})
+  function scan(){
+    for(const el of page.querySelectorAll(groups)){
+      if(known.has(el)||el.querySelector(".sk"))continue
+      known.add(el)
+      if(!reduce.matches){
+        el.dataset.reading='wait'
+        io.observe(el)
+      }
+    }
+  }
+  const observer=new MutationObserver(records=>{
+    for(const change of records)for(const node of change.removedNodes){
+      if(node.nodeType!==1||node.isConnected)continue
+      if(known.has(node))io.unobserve(node)
+      node.querySelectorAll('[data-reading]').forEach(child=>io.unobserve(child))
+    }
+    scan()
+  })
+  for(const el of page.querySelectorAll('#command,#modules'))observer.observe(el,{childList:true,subtree:true})
+  scan()
 })()

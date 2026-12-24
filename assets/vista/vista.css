@@ -240,7 +240,7 @@ html:not([data-theme=light]) .orb-label{color:#ffe5b6}
 #command .cta.prim,#gmAkt .hub-act.primary{background:linear-gradient(115deg,#ffebc8,#e6c283);color:#221d15;box-shadow:none;border-radius:17px}
 #command .cta.prim{font-size:16px}
 #command .ov-load{min-height:52px}
-#modules .card[data-orb]:not(.orb-open)>:not(.ctitle,.body,.nu-hero,.datarow,.taphint){display:none}
+#modules .card[data-orb]:not(.orb-open)>:not(.ctitle,.body,.nu-hero,.datarow,.taphint,.orb-toggle){display:none}
 #modules .card[data-orb]:not(.orb-open):has(.load-stats) .datarow{display:none}
 #modules .card[data-orb]{margin-bottom:0}
 .orb-toggle{display:block;width:100%;margin:0 auto 10px;background:none;border:0;min-height:44px;color:var(--gold);font-size:13px}
@@ -976,7 +976,7 @@ html[data-orbit] body .screen #tab-heute .sun-days button[aria-current=date] i{b
   #tab-heute #command .ring-wrap::before{animation:summit-silk 1.15s cubic-bezier(.15,.75,.22,1) both}
   #tab-heute #command .hero-right,#tab-heute #command .ov-load{animation:summit-rise .5s ease-out backwards}
   #tab-heute #command .ov-load{animation-delay:.1s}
-  #tab-heute #modules .orb-open>:not(.ctitle,.body,.nu-hero,.datarow,.taphint),
+  #tab-heute #modules .orb-open>:not(.ctitle,.body,.nu-hero,.datarow,.taphint,.orb-toggle),
   #tab-heute #command details[open]>:not(summary){animation:summit-rise .27s ease-out}
   #tab-heute #modules .orb-toggle::after{transition:transform .23s ease}
   #tab-heute :is(.sun-days button,.sun-primary,.iconbtn,.orb-toggle,.ov-load){transition:scale .18s ease}
@@ -992,3 +992,61 @@ html[data-orbit]:not([data-theme=light]) body .screen:has(#tab-heute:not(.hide))
   background-image:linear-gradient(#050507b8,#07101c55 14%,#07101c66 24%,#08080999 36%,#090a0d 62%),var(--view)!important
 }
 #tab-heute .tap:has(>.taphint){position:relative}
+
+/* Heute · indicators share a single timeline with their value */
+@keyframes summit-wave{0%,100%{transform:rotate(0)}50%{transform:rotate(15deg) scale(1.035)}}
+@keyframes first-reading{from{opacity:.42;translate:0 6px}to{opacity:1;translate:0 0}}
+@media(prefers-reduced-motion:no-preference){
+  #tab-heute #command .ring-wrap::before{animation:summit-silk 1.15s ease-out backwards,summit-wave 10s 1.15s ease-in-out infinite}
+  #tab-heute :is([data-reading=wait],[data-reading=in]){--reading:0}
+  #tab-heute [data-reading=wait] :is(.big,.kv,.batt-head .v,.v3head,.load-stats .n,.ring-c,.ov-load b,.trend-main b,.ringsvg circle[stroke-dashoffset]){opacity:0}
+  #tab-heute :is([data-reading=wait],[data-reading=in]) :is(.batt-fill,.bar-mini i,.nu-stack){transform-origin:left center;transform:scaleX(var(--reading));transition:none!important}
+  #tab-heute :is([data-reading=wait],[data-reading=in]) :is(.v3hit i,.spark rect){transform-box:fill-box;transform-origin:center bottom;transform:scaleY(var(--reading));transition:none!important}
+  #tab-heute :is(.card,.kcard,.batt)[data-reading=in]{animation:first-reading .48s ease-out}
+}
+#tab-heute :is(.kv,.batt-head .v,.ring-c,.ls .n,.v3head,.trend-main){font-variant-numeric:tabular-nums}
+html[data-orbit] body #tab-heute #gmAdp .adp-head{align-items:center;font-size:12px;letter-spacing:.02em;flex-wrap:wrap}
+html[data-orbit] body #tab-heute #gmAdp .adp-state{text-transform:none;font-size:12px;letter-spacing:0;border-radius:20px;padding:5px 10px}
+html[data-orbit]:not([data-theme=light]) body #tab-heute #gmAdp .adp-state-yellow{background:#ffdfaa17;color:#ffe0ac}
+#tab-heute #gmAdp .adp-btns button{min-height:46px;border-radius:16px}
+html[data-orbit]:not([data-theme=light]) body #tab-heute #checkinCompact:has(.watch-note){
+  background:linear-gradient(110deg,#22222cec,#111622d9)!important;border-color:#ffe1a92e!important
+}
+#checkinCompact .watch-note{gap:12px;align-items:center}
+#checkinCompact .watch-note .ci-ic{border-radius:50%;background:#ffdd9c14;color:var(--gold5);width:35px;height:35px;flex:0 0 35px}
+#checkinCompact .watch-note .ci-s{font-size:12px;line-height:1.45;margin-top:4px}
+#checkinCompact .watch-note .ci-pill{background:none;color:var(--gold5);padding:4px}
+@media(max-width:360px){#checkinCompact .watch-note .ci-ic{display:none}}
+#tab-heute #command .batt{border:1px solid #ffffff24;border-radius:22px;padding:18px;margin-block:14px}
+html[data-orbit]:not([data-theme=light]) #tab-heute #command .batt{background:linear-gradient(125deg,#152329ed,#11131dd9)}
+#tab-heute #command .batt-head .v{font-size:29px;letter-spacing:-.04em}
+#tab-heute #command .batt-head{padding-right:16px;align-items:center}
+#tab-heute #command .batt-track{height:9px;border-radius:8px;overflow:hidden}
+#tab-heute #modules .trend-day{display:grid;width:calc(100% - 36px);margin-inline:18px;text-align:left;color:inherit;font:inherit;gap:12px;padding:17px}
+.trend-title,.trend-main{display:flex;align-items:center;gap:9px;font-weight:650;font-size:15px}
+.trend-title svg:last-child{margin-left:auto;color:var(--muted)}
+.trend-main{justify-content:space-between;font-size:13px;font-weight:500}
+.trend-main b{font-size:30px;font-weight:650;letter-spacing:-.04em;margin-right:4px}
+#modules .trend-main .spark{width:53%;height:34px}
+.trend-day small{color:var(--muted);font-size:12px}
+#tab-heute #modules .kcard .kh{color:var(--text);font-weight:600}
+#tab-heute #modules .kcard .kv{font-size:clamp(23px,7vw,32px);letter-spacing:-.035em}
+#tab-heute #modules .bar-mini{height:6px;border:0}
+html[data-orbit] body dialog.plus.tool-list[open]{display:flex;flex-direction:column;max-height:calc(100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px) - 48px);overflow-y:auto;overscroll-behavior:contain;padding:0 12px 12px}
+html[data-orbit] body dialog.plus.tool-list header{box-shadow:none!important;margin:0;padding:12px 7px;top:0;flex-shrink:0;z-index:5}
+html[data-orbit] body dialog.plus.tool-list .pl-row{border-radius:0!important;flex-shrink:0;padding:12px;min-height:70px}
+html[data-orbit] body dialog.plus.tool-list header button:focus:not(:focus-visible){outline:none}
+
+#tab-heute #modules .gm-ext .simplecard{background:transparent!important}
+#tab-heute #command .batt-head .t{font-size:14px}
+#tab-heute #command .batt .taphint{top:26px}
+#tab-heute #modules .trend-day .trend-title{overflow-wrap:anywhere}
+html[data-orbit] body dialog.plus.tool-list header button:focus-visible{outline:2px solid #fbd999;outline-offset:1px}
+
+#tab-heute #modules .card>.orb-toggle{margin:14px auto -8px;border-top:1px solid #ffffff1a;font-size:12px;font-weight:600;letter-spacing:.01em}
+#tab-heute #modules .card>.ctitle[role=button]:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+html[data-orbit] body .screen #tab-heute #modules>.card[data-orb]{margin-bottom:14px!important}
+@media(prefers-reduced-motion:no-preference){
+  #command .ring-c .big[data-count]{position:relative;-webkit-text-fill-color:transparent}
+  #command .ring-c .big[data-count]::before{content:attr(data-count);position:absolute;inset:0;text-align:center;-webkit-text-fill-color:currentColor}
+}
