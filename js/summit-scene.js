@@ -1,0 +1,587 @@
+/* ORVIA Summit · Renderer (WebGL 2, ohne Bibliothek)
+   ---------------------------------------------------------------------------
+   Einheiten: 1 = 1 km · x rechts · y oben (0 = Seespiegel) · z in Blickrichtung.
+   Gelände, Schnee, Wald und Route stammen aus tools/summit (prozedural, reproduzierbar per Seed).
+   Dieses Modul kennt weder DOM der App noch Nutzerdaten. Steuerung: js/summit.js. */
+;(() => {
+'use strict'
+const W=960,H=1152,X0=-6,DX=.0125,SX=12,SZ=14.4
+const clamp=(x,a,b)=>x<a?a:x>b?b:x, mix=(a,b,t)=>a+(b-a)*t, smooth=(a,b,x)=>{x=clamp((x-a)/(b-a),0,1);return x*x*(3-2*x)}
+const pause=()=>new Promise(r=>setTimeout(r,0))
+const half=z=>1.0+.395*z                                  // sichtbarer Keil, siehe tools/summit/pack.py
+
+/* ---------------------------------------------------------------- Shader -- */
+const HEAD=`#version 300 es
+precision highp float;precision highp sampler2D;
+`
+const COMMON=`
+uniform vec3 eye,sun,sunC,skyT,skyH,amb,fogC;
+uniform vec4 cam;            // sin, cos (Gieren), Brennweite, Horizont
+uniform vec4 season;         // Schneegrenze, Frische, Herbst, Winter
+uniform vec4 air;            // Zeit, Dunst, Talnebel, Nacht
+uniform vec2 view;           // Pixelgröße
+uniform float glow,expo,wet;
+uniform sampler2D tH,tN,tA,tS,tR,tG;
+const vec2 SZ=vec2(12.,14.4);
+vec2 muv(vec2 p){return vec2(p.x+6.,p.y)/SZ;}
+float hgt(vec2 p){return texture(tH,muv(p)).r;}
+vec3 tone(vec3 c){
+  c*=expo;
+  c=mix(vec3(dot(c,vec3(.25,.6,.15))),c,1.06);
+  c=max(c,0.);
+  c=(c*(2.51*c+.03))/(c*(2.43*c+.59)+.14);
+  return pow(clamp(c,0.,1.),vec3(1./2.2));
+}
+float dither(vec2 p){return (fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))))-.5)/255.;}
+vec3 skyCol(vec3 d){
+  float y=max(d.y,0.);
+  float t=1.-exp(-y*6.2);
+  vec3 c=mix(skyH,skyT,t);
+  float s=max(dot(d,normalize(vec3(sun.x,max(sun.y,.02),sun.z))),0.);
+  c+=sunC*(.05*pow(s,5.)+.10*pow(s,60.))*(1.-.6*air.w);
+  // Erdschatten und Gegendämmerung
+  float side=dot(normalize(d.xz),normalize(sun.xz));
+  c+=glow*mix(vec3(.17,.075,.10),vec3(.42,.17,.04),smoothstep(-.7,.6,side))*exp(-y*mix(9.,7.,side*.5+.5))*(.4+.6*smoothstep(0.,.07,y));
+  return c;
+}
+// Analytischer Höhennebel plus Luftperspektive
+vec4 fog(vec3 p){
+  vec3 v=p-eye;float L=length(v);
+  float k=4.2,dy=v.y;
+  float a=exp(-k*max(eye.y,0.)),b=(1.-exp(-k*dy))/(abs(dy)<1e-3?1e-3*k:k*dy);
+  if(abs(dy)<1e-3)b=1.;
+  float n=texture(tR,p.xz*.11+vec2(air.x*.0011,0.)).r*.7+texture(tR,p.xz*.31-vec2(air.x*.0017,.2)).b*.5;
+  float m=air.z*a*b*max(L-1.2,0.)*(.35+1.25*n);
+  float h=air.y*L*exp(-.38*max(p.y,0.));
+  float f=1.-exp(-m-h);
+  vec3 d=v/L;float s=max(dot(d,sun),0.);
+  vec3 c=fogC+sunC*(.035+.11*pow(s,6.))*(1.-exp(-L*.12));
+  return vec4(c,f);
+}
+float snowLine(vec3 p,float pot,float n){
+  return pot-.52+(p.y-season.x)*.62+(n-.5)*.34;
+}
+`
+const NOISE_FS=HEAD+`
+in vec2 q;out vec4 o;
+uint h(uvec2 p){p=p*uvec2(1597334673u,3812015801u);uint n=(p.x^p.y)*1597334673u;return n^(n>>15);}
+vec2 g(ivec2 i,int m,uint s){i=((i%m)+m)%m;uint n=h(uvec2(i)+s*uvec2(7919u,104729u));n*=2654435769u;float a=float(n>>8)*6.2831853/16777216.;return vec2(cos(a),sin(a));}
+float gn(vec2 p,int m,uint s){ivec2 i=ivec2(floor(p));vec2 f=fract(p),u=f*f*f*(f*(f*6.-15.)+10.);
+  return mix(mix(dot(g(i,m,s),f),dot(g(i+ivec2(1,0),m,s),f-vec2(1,0)),u.x),mix(dot(g(i+ivec2(0,1),m,s),f-vec2(0,1)),dot(g(i+ivec2(1,1),m,s),f-vec2(1,1)),u.x),u.y);}
+void main(){
+  float a=0.,b=0.,c=0.,d=0.,w=.5,k=1.;int m=4;
+  for(int i=0;i<7;i++){vec2 p=q*float(m);
+    a+=w*gn(p,m,uint(i));float r=1.-abs(1.8*gn(p,m,uint(i+20)));r*=r;b+=w*r*k;k=clamp(r*1.6,0.,1.);
+    if(i<6)c+=w*gn(p*2.,m*2,uint(i+40));
+    m*=2;w*=.5;}
+  d=gn(q*128.,128,77u)*.6+gn(q*64.,64,78u)*.4;
+  o=vec4(a*1.25+.5,b*1.05,c*1.25+.5,d*.9+.5);
+}`
+// Felsrelief: Klüfte und Bankung als Gradient, für senkrechte Wände
+const ROCK_FS=HEAD+`
+in vec2 q;out vec4 o;uniform sampler2D tR;
+float f(vec2 p){float w=texture(tR,p+.21).r-.5;
+  return texture(tR,p*vec2(1.,.75)+w*.06).g*.60+texture(tR,p*vec2(1.,4.)+vec2(.37,w*.25)).g*.34+texture(tR,p*vec2(3.,2.)+.11).g*.22;}
+void main(){float e=1./1024.,c=f(q);vec2 g=vec2(f(q+vec2(e,0.))-f(q-vec2(e,0.)),f(q+vec2(0.,e))-f(q-vec2(0.,e)));
+  o=vec4(clamp(g*3.4+.5,0.,1.),clamp(c*.95,0.,1.),1.);}`
+const QUAD_VS=HEAD+`out vec2 q;void main(){q=vec2(gl_VertexID&1,gl_VertexID>>1)*2.;gl_Position=vec4(q*2.-1.,.99999,1.);}`
+// Normale + Felsdetail in hoher Auflösung, einmalig
+const NORMAL_FS=HEAD+`
+in vec2 q;out vec4 o;uniform sampler2D tF,tR;uniform vec2 res;
+float tx(ivec2 i){return texelFetch(tF,clamp(i,ivec2(0),ivec2(959,1151)),0).r;}
+vec4 cw(float t){float a=t*t,b=a*t;return vec4(1.-3.*t+3.*a-b,4.-6.*a+3.*b,1.+3.*t+3.*a-3.*b,b)/6.;}
+float hb(vec2 p){p-=.5;ivec2 i=ivec2(floor(p));vec2 f=fract(p);vec4 a=cw(f.x),b=cw(f.y);float s=0.;
+  for(int y=0;y<4;y++)for(int x=0;x<4;x++)s+=a[x]*b[y]*tx(i+ivec2(x-1,y-1));return s;}
+float fine(vec2 uv,float hh,float rk){
+  vec2 p=uv*vec2(12.,14.4);
+  float r=texture(tR,p*.83).g*.55+texture(tR,p*2.3+.37).g*.30;
+  float c=texture(tR,p*3.7).r-.5;
+  float s=hh*26.+p.x*4.1-p.y*1.7+3.*(texture(tR,p*.4).r-.5);
+  float lay=abs(fract(s)-.5)-.25;
+  return rk*(r*.050+c*.014+lay*.0085);
+}
+void main(){
+  vec2 uv=q,e=1./vec2(960.,1152.),t=1./res;
+  float l=hb((uv-vec2(e.x,0.))/e),r=hb((uv+vec2(e.x,0.))/e),d=hb((uv-vec2(0.,e.y))/e),u=hb((uv+vec2(0.,e.y))/e),m=hb(uv/e);
+  vec2 g=vec2(r-l,u-d)/.025;
+  float s=length(g),rk=smoothstep(.62,1.25,s)*smoothstep(.15,.6,m);
+  // Halbe Zelle für schärfere Grate
+  vec2 g2=vec2(hb((uv+vec2(t.x,0.))/e)-hb((uv-vec2(t.x,0.))/e),hb((uv+vec2(0.,t.y))/e)-hb((uv-vec2(0.,t.y))/e))/(2.*12.*t.x);
+  g=mix(g,g2,.75);
+  float f0=fine(uv,m,rk);
+  vec2 df=vec2(fine(uv+vec2(t.x,0.),m,rk)-f0,fine(uv+vec2(0.,t.y),m,rk)-f0)/(12.*t.x);
+  g+=clamp(df,-1.3,1.3);
+  vec3 n=normalize(vec3(-g.x,1.,-g.y));
+  o=vec4(n.xz*.5+.5,clamp(.5+f0*16.-.16*rk,0.,1.),1.);
+}`
+const AUX_FS=HEAD+`
+in vec2 q;out vec4 o;uniform sampler2D tH,tP;
+void main(){
+  float h=texture(tH,q).r,s=0.;
+  for(int a=0;a<14;a++){float w=float(a)*.44879895;vec2 d=vec2(cos(w),sin(w));float mt=0.,r=.018;
+    for(int i=0;i<13;i++){mt=max(mt,(texture(tH,q+d*r/vec2(12.,14.4)).r-h)/r);r*=1.42;}
+    s+=1.-mt/sqrt(1.+mt*mt);}
+  vec4 p=texture(tP,q);                     // Schnee, Abfluss, Wald, Gletscher
+  o=vec4(s/14.,p.x,p.z,p.y);
+}`
+const SHADOW_FS=HEAD+`
+in vec2 q;out vec4 o;uniform sampler2D tH;uniform vec3 dir;uniform float low;
+void main(){
+  float h=texture(tH,q).r+.006,k=1.,t=.02;
+  vec2 st=dir.xz/vec2(12.,14.4);
+  for(int i=0;i<84;i++){
+    float y=h+dir.y*t;if(y>2.95)break;
+    vec2 p=q+st*t;if(p.x<0.||p.y<0.||p.x>1.||p.y>1.)break;
+    k=min(k,.5+(y-texture(tH,p).r)/(t*.030+.004));
+    if(k<0.)break;
+    t+=.014+t*.045;}
+  k=clamp(k,0.,1.);
+  // Letztes Licht: der Erdschatten steigt an den Wänden hoch
+  k*=smoothstep(low-.22,low+.22,h);
+  o=vec4(k,0.,0.,1.);
+}`
+const PROJ=`
+vec4 proj(vec3 p){vec3 v=p-eye;float x=v.x*cam.y-v.z*cam.x,z=v.x*cam.x+v.z*cam.y;
+  return vec4(x*cam.z,v.y*cam.z*view.x/view.y+cam.w*z,z*1.004-.08,z);}
+`
+const TERRAIN_VS=HEAD+COMMON+PROJ+`
+layout(location=0)in vec3 pos;out vec3 P;
+void main(){P=pos;gl_Position=proj(pos);}`
+const GROUND=`
+vec3 ground(vec3 p,out vec3 N,out float sn){
+  vec2 uv=muv(p.xz);
+  vec4 nm=texture(tN,uv),ax=texture(tA,uv);
+  N=vec3(nm.x*2.-1.,0.,nm.y*2.-1.);N.y=sqrt(max(.02,1.-dot(N.xz,N.xz)));
+  float ao=ax.r,steep=1.-N.y;
+  // Wandrelief triplanar: senkrechte Flächen bekommen echte Struktur statt gestreckter Karten
+  float cliff=smoothstep(.16,.36,steep);
+  vec2 wt=abs(N.xz)+.001;wt=wt*wt*wt;wt/=wt.x+wt.y;
+  vec4 ga=texture(tG,p.zy*vec2(1.05,1.25)),gb=texture(tG,p.xy*vec2(1.05,1.25)+.3);
+  vec4 gc=texture(tG,p.zy*vec2(3.9,4.3)+.6),gd=texture(tG,p.xy*vec2(3.9,4.3)+.8);
+  vec2 da=(ga.xy-.5)*1.25+(gc.xy-.5)*.75,db=(gb.xy-.5)*1.25+(gd.xy-.5)*.75;
+  float rel=mix(gb.z*.62+gd.z*.38,ga.z*.62+gc.z*.38,wt.x);
+  vec3 N0=N;
+  N=normalize(N-cliff*2.1*(wt.x*vec3(0.,da.y,da.x)+wt.y*vec3(db.x,db.y,0.)));
+  float n1=texture(tR,p.xz*.52).r,n2=texture(tR,p.xz*2.9+.31).b,n3=texture(tR,vec2(p.x+p.z*.4,p.y*.6)*1.45).g;
+  // Fels: Bankung, Klüfte, Verwitterung
+  float tilt=p.y+.09*p.x-.05*p.z;
+  float band=texture(tR,vec2(tilt*1.9,p.x*.045+p.z*.03)).r,streak=texture(tR,vec2((p.x+p.z)*1.25,p.y*.22)).b;
+  vec3 rock=mix(vec3(.042,.044,.052),vec3(.172,.152,.134),clamp(band*.85+n1*.55-.28,0.,1.));
+  rock=mix(rock,vec3(.27,.205,.145),.26*smoothstep(.52,.78,streak));
+  rock*=.62+.6*nm.b;rock*=mix(1.,.30+1.45*rel,cliff);
+  // Geröll, Matten, Waldboden
+  vec3 scree=vec3(.150,.143,.135)*(.68+.6*n2);
+  vec3 meadow=mix(vec3(.088,.092,.034),vec3(.046,.066,.020),n1);
+  meadow=mix(meadow,vec3(.078,.118,.030),season.y*.6);
+  meadow=mix(meadow,vec3(.215,.125,.042),season.z*.75);
+  meadow=mix(meadow,vec3(.155,.125,.078),season.w*.8);
+  meadow*=.6+.8*n2;
+  float bloom=season.y*smoothstep(.60,.72,texture(tR,p.xz*9.).a)*smoothstep(.5,.62,n1);
+  meadow=mix(meadow,mix(vec3(.42,.34,.09),vec3(.36,.17,.33),step(.5,n2)),bloom*.5);
+  float green=(1.-smoothstep(.95+.35*n1,1.45+.35*n1,p.y))*(1.-smoothstep(.24,.40,steep+.12*(n2-.5)));
+  float talus=(1.-smoothstep(.26,.42,steep));
+  vec3 c=mix(rock,scree,talus*.8);c=mix(c,meadow,green);
+  float wood=smoothstep(.12,.55,ax.b);
+  vec3 pine=mix(vec3(.016,.030,.017),vec3(.040,.062,.026),n2);
+  pine=mix(pine,vec3(.20,.105,.022),season.z*smoothstep(.50,.64,n1)*.8);
+  c=mix(c,pine,wood*.92);
+  // Uferkies
+  float shore=(1.-smoothstep(.006,.022,p.y));c=mix(c,vec3(.33,.31,.27)*(.75+.5*n2),shore*(1.-wood*.4));
+  // Schmelzwasser
+  float flow=ax.a;
+  float cas=smoothstep(.50,.62,flow)*smoothstep(.10,.30,steep)*smoothstep(.12,.3,p.y)*(1.-smoothstep(1.3,1.8,p.y));
+  float run=texture(tR,vec2((p.x+p.z)*6.,p.y*2.4+air.x*.11)).b;
+  c=mix(c,vec3(.72,.80,.86)*(.6+.7*run),cas*wet);
+  // Schnee und Eis
+  float cover=snowLine(p,ax.g,n1*.45+n2*.35+.2*rel)+.10*(rel-.5)*cliff;
+  sn=smoothstep(-.02,.07,cover)*(1.-smoothstep(.46,.66,1.-mix(N0.y,N.y,.45)-.16*ax.g));
+  sn*=1.-.80*wood*(1.-.22*season.w);
+  float dust=smoothstep(-.06,.22,cover)*smoothstep(.50,.80,N.y+.25*(n2-.5)+.2*(rel-.5))*.8;
+  sn=max(sn,dust*(1.-wood*.8));
+  vec3 white=mix(vec3(.80,.845,.90),vec3(.90,.915,.93),n2);
+  // Gletschereis in Bruchzonen
+  float ice=smoothstep(.60,.80,ax.g)*smoothstep(.16,.30,steep)*(1.-smoothstep(.42,.55,steep));
+  float crev=smoothstep(.60,.82,texture(tR,vec2(p.x*2.2+p.y*3.,p.z*.8+p.y*7.)).g);
+  white=mix(white,vec3(.30,.52,.66),ice*crev*.62);
+  c=mix(c,white,sn);
+  N=normalize(mix(N,N0,sn*.82));sn*=1.-.6*ice*crev;
+  // Waldboden liegt im Schatten der Kronen
+  c*=mix(1.,.62,wood*(1.-sn));
+  return c;
+}
+vec3 lit(vec3 p,vec3 c,vec3 N,float sn){
+  vec2 uv=muv(p.xz);float ao=texture(tA,uv).r,sh=texture(tS,uv).r;
+  float nl=dot(N,sun),d=max(nl,0.);
+  d=mix(d,max((nl+.18)/1.18,0.),sn*.7);
+  vec3 sk=mix(fogC*.55,amb,.5+.5*N.y);
+  vec3 L=sunC*d*sh+sk*(.22+.78*ao*ao);
+  // Rückstrahlung der Schneefelder
+  L+=sunC*(.055+.05*sn)*ao*max(0.,.55-.45*N.y+.2)*smoothstep(.4,1.5,p.y);
+  vec3 o=c*L;
+  if(sn>.02){vec3 v=normalize(eye-p),h=normalize(v+sun);
+    float g=texture(tR,p.xz*31.).a;
+    o+=sunC*sh*sn*(.045*pow(max(dot(N,h),0.),24.)+.35*step(.83,g)*pow(max(dot(N,h),0.),6.)*smoothstep(8.,2.,length(p-eye)));}
+  return o;
+}
+`
+const TERRAIN_FS=HEAD+COMMON+GROUND+`
+in vec3 P;out vec4 o;
+void main(){
+  vec3 N;float s;vec3 c=ground(P,N,s);
+  c=lit(P,c,N,s);
+  vec4 f=fog(P);c=mix(c,f.rgb,f.a);
+  o=vec4(tone(c)+dither(gl_FragCoord.xy),1.);
+}`
+const WATER_VS=HEAD+COMMON+PROJ+`
+out vec3 P;void main(){vec2 q=vec2(gl_VertexID&1,gl_VertexID>>1);P=vec3(mix(-2.3,2.1,q.x),0.,mix(3.7,6.3,q.y));gl_Position=proj(P);}`
+const WATER_FS=HEAD+COMMON+GROUND+`
+in vec3 P;out vec4 o;
+void main(){
+  float b=hgt(P.xz);if(b>.004)discard;
+  vec3 v=normalize(P-eye);float L=length(P-eye);
+  float t=air.x*.004,amp=.020*(1.-season.w);
+  vec2 w=vec2(texture(tR,P.xz*vec2(2.1,5.)+vec2(t,t*.6)).r+texture(tR,P.xz*vec2(5.3,13.)-vec2(t*1.3,0.)).b-1.,texture(tR,P.xz*vec2(3.,7.)+vec2(.4,t)).b-.5)*amp;
+  float gust=smoothstep(.42,.66,texture(tR,P.xz*vec2(.35,.9)+t*.4).r);
+  vec3 n=normalize(vec3(w.x*(.5+gust),1.,w.y*(.6+1.6*gust)));
+  vec3 r=reflect(v,n);r.y=abs(r.y)+.004;r=normalize(r);
+  vec3 c=skyCol(r);
+  // Echte Spiegelung: Strahl durch das Höhenfeld
+  float s=.06,last=0.;bool hit=false;
+  for(int i=0;i<54;i++){vec3 p=P+r*s;if(p.y>2.9||p.z>14.)break;
+    float d=p.y-hgt(p.xz)-texture(tA,muv(p.xz)).b*.022;
+    if(d<0.){hit=true;break;}last=s;s+=max(.03,d*.42)+s*.012;}
+  if(hit){for(int i=0;i<4;i++){float m=.5*(s+last);vec3 p=P+r*m;if(p.y<hgt(p.xz)+.01)s=m;else last=m;}
+    vec3 p=P+r*s;p.y=hgt(p.xz);vec3 N;float sn;vec3 g=ground(p,N,sn);g=lit(p,g,N,sn);vec4 f=fog(p);c=mix(g,f.rgb,f.a);}
+  float F=.03+.97*pow(1.-max(dot(-v,n),0.),5.);F=clamp(F*.92,0.,.86);
+  float dep=smoothstep(0.,-.09,b);
+  vec3 body=mix(vec3(.17,.34,.27),mix(vec3(.010,.105,.115),vec3(.012,.060,.085),season.z*.5),dep);
+  float sh=texture(tS,muv(P.xz)).r;
+  vec3 deep=body*(sunC*max(sun.y,0.)*sh*1.1+amb*.9);
+  vec3 col=mix(deep,c,F);
+  // Winter: gefroren, vom Wind stellenweise freigeblasen
+  float open=smoothstep(.50,.66,texture(tR,P.xz*vec2(.55,1.1)).r+.25*(texture(tR,P.xz*3.).b-.5));
+  vec3 iceC=vec3(.80,.85,.91)*(sunC*max(sun.y+.06,0.)*sh+amb*.92);
+  vec3 blue=mix(vec3(.16,.27,.34)*(sunC*max(sun.y,0.)*sh+amb),c,.42*F+.12);
+  col=mix(col,mix(iceC,blue,open*.75),smoothstep(.55,.95,season.w));
+  vec4 f=fog(P);col=mix(col,f.rgb,f.a);
+  o=vec4(tone(col)+dither(gl_FragCoord.xy),1.);
+}`
+const TREE_VS=HEAD+COMMON+PROJ+`
+layout(location=0)in vec4 inst;layout(location=1)in vec4 kind;   // x,y,z,Höhe · Variante,Ton,Schnee,Breite
+out vec2 uv;out vec3 L0,L1,tint;out float frost,fa;out vec3 fc;
+void main(){
+  vec2 q=vec2(gl_VertexID&1,gl_VertexID>>1);
+  float h=inst.w,w=h*.5*(.8+.45*kind.w);
+  float ph=inst.x*31.+inst.z*17.;
+  float sway=(sin(air.x*.9+ph)+.5*sin(air.x*1.7+ph*1.3))*.0065*q.y*q.y*h;
+  vec3 p=inst.xyz;vec2 rt=vec2(cam.y,-cam.x);
+  p.xz+=rt*((q.x-.5)*w+sway);p.y+=q.y*h-.03*h;
+  gl_Position=proj(p);
+  float v=floor(kind.x*255.+.5),flip=step(.5,kind.y);
+  float fx=mix(q.x,1.-q.x,flip);
+  uv=vec2((v+mix(.01,.99,fx))/8.,1.-q.y*.996);
+  vec2 m=muv(inst.xz);
+  float sh=texture(tS,m).r,ao=texture(tA,m).r;
+  float larch=step(5.5,v);
+  tint=mix(vec3(.014,.028,.018),vec3(.030,.046,.022),kind.y);
+  tint=mix(tint,mix(vec3(.030,.046,.018),vec3(.050,.084,.026),season.y),larch);
+  tint=mix(tint,mix(vec3(.30,.120,.014),vec3(.42,.205,.026),kind.y),larch*season.z);
+  tint=mix(tint,vec3(.062,.045,.033),larch*season.w*.9);
+  L0=sunC*sh*1.15;L1=amb*(.30+.75*ao);
+  float n=texture(tR,inst.xz*.52).r;
+  frost=smoothstep(-.10,.24,snowLine(inst.xyz,.58,n))*(.22+.70*kind.z*kind.z+.25*n);
+  vec4 f=fog(inst.xyz+vec3(0.,h*.5,0.));fc=f.rgb;fa=f.a;
+}`
+const TREE_FS=HEAD+COMMON+`
+uniform sampler2D tT;
+in vec2 uv;in vec3 L0,L1,tint,fc;in float frost,fa;out vec4 o;
+void main(){
+  vec4 t=texture(tT,uv,-.6);
+  float a=smoothstep(.22,.62,t.a);if(a<.06)discard;
+  vec2 n=t.gb*2.-1.;vec2 r=vec2(cam.y,-cam.x);
+  float s=dot(sun.xz,r),b=-dot(sun.xz,vec2(cam.x,cam.y));
+  float nl=n.x*s*.95+n.y*sun.y*.8+b*.45+.18;
+  float d=max(nl,0.)*(.35+.9*t.r)+.10*max(-b,0.)*t.r;
+  vec3 c=tint*(.65+.75*t.r);
+  float w=frost*smoothstep(.10,.85,n.y+.5*t.r-.18);
+  c=mix(c,vec3(.80,.85,.91),clamp(w,0.,.92));
+  vec3 L=L0*d+L1*(.18+1.0*t.r)*(.7+.3*n.y);
+  c=mix(c*L,fc,fa);
+  o=vec4(tone(c)+dither(gl_FragCoord.xy),a);
+}`
+const SKY_FS=HEAD+COMMON+`
+uniform vec4 moon;           // Richtung xyz, Phase
+in vec2 q;out vec4 o;
+float hh(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+void main(){
+  vec2 s=vec2(q.x*2.-1.,(q.y*2.-1.)-cam.w)/vec2(cam.z,cam.z*view.x/view.y);
+  vec3 d=normalize(vec3(s.x*cam.y+cam.x,s.y,-s.x*cam.x+cam.y));
+  vec3 c=skyCol(d);float y=max(d.y,0.);
+  // Sterne
+  if(air.w>.02){vec2 g=vec2(atan(d.x,d.z),d.y)*95.;vec2 i=floor(g),f=fract(g)-.5;float r=hh(i);
+    float st=smoothstep(.93,1.,r)*exp(-dot(f+.5*(vec2(hh(i+3.),hh(i+7.))-.5),f+.5*(vec2(hh(i+3.),hh(i+7.))-.5))*210.);
+    c+=vec3(.75,.85,1.)*st*air.w*(1.3+.6*sin(air.x*1.3+r*90.))*smoothstep(.02,.2,y);}
+  // Mond mit echter Phase
+  vec3 mr=normalize(cross(vec3(0,1,0),moon.xyz)),mu=cross(moon.xyz,mr);
+  vec2 m=vec2(dot(d,mr),dot(d,mu))/.0108;float ml=length(m);
+  float mk=0.;
+  if(ml<1.12&&dot(d,moon.xyz)>0.){float z=sqrt(max(0.,1.-dot(m,m)));float a=moon.w*6.2831853;
+    float l=dot(vec3(m.x,m.y,z),normalize(vec3(sin(a),.16*sin(a),-cos(a))));
+    mk=(1.-smoothstep(.95,1.04,ml))*smoothstep(-.03,.16,l)*(.72+.42*texture(tR,m*.09+.3).r);
+    c+=vec3(.92,.94,.96)*mk*mix(.13,.62,air.w);}
+  c+=vec3(.10,.13,.18)*air.w*.22*exp(-ml*.42)*(.5-.5*cos(moon.w*6.2831853));
+  // Zirren: gestreckt, langsam, hoch
+  vec2 p=d.xz/(d.y+.16);float t=air.x*.00042;
+  float warp=texture(tR,p*.07+vec2(t,0.)).b-.5;
+  float ci=texture(tR,vec2(p.x*.055+p.y*.035,p.y*.16)+warp*.13+vec2(t*1.6,0.)).r;
+  float cj=texture(tR,vec2(p.x*.17+p.y*.10,p.y*.42)+warp*.3+vec2(t*2.6,.3)).b;
+  float cir=smoothstep(.50,.92,ci+.34*(cj-.5))*smoothstep(.03,.16,y)*(1.-.85*smoothstep(.17,.36,y))*.40;
+  // Quellwolken weit hinter dem Massiv
+  vec2 u=vec2(atan(d.x,d.z)*1.05+t*2.2,y*2.7);
+  float cu=texture(tR,u*vec2(.62,.70)+vec2(.13,.02)).r*.72+texture(tR,u*vec2(2.1,2.3)+vec2(t*2.,.4)).b*.30+texture(tR,u*5.9).b*.10;
+  float lay=smoothstep(.0,.05,y)*(1.-smoothstep(.09,.30,y));
+  float den=smoothstep(.60,.80,cu*(.60+.50*lay)+.075*lay);
+  float up=texture(tR,(u+vec2(sun.x*.05,.035+.03*sun.y))*vec2(.62,.70)+vec2(.13,.02)).r;
+  float li=clamp(.62+(cu-up)*2.4,.12,1.);
+  float bk=max(dot(d,sun),0.);
+  vec3 cc=sunC*(.30*li+.25*pow(bk,8.))+amb*.62+glow*vec3(.30,.11,.06)*li;
+  vec3 hi=sunC*(.21+.3*pow(bk,10.))+amb*.60+glow*vec3(.40,.15,.10);
+  c=mix(c,hi,cir);c=mix(c,mix(cc,fogC,.30),den*.86);
+  o=vec4(tone(c)+dither(gl_FragCoord.xy),1.);
+}`
+// Wolkenbänke: stehende Schleier zwischen den Graten, weich gegen das Gelände
+const MIST_VS=HEAD+COMMON+PROJ+`
+layout(location=0)in vec4 a;layout(location=1)in vec4 b;out vec3 P;out vec2 u;flat out vec4 k;   // x,y,z,Breite · Höhe,Dichte,Saat,Tempo
+void main(){vec2 q=vec2(gl_VertexID&1,gl_VertexID>>1);u=q;k=b;
+  P=vec3(a.x+(q.x-.5)*a.w,a.y+(q.y-.5)*b.x,a.z+(q.x-.5)*.25*a.w*b.z*.3);gl_Position=proj(P);}`
+const MIST_FS=HEAD+COMMON+`
+in vec3 P;in vec2 u;flat in vec4 k;out vec4 o;
+void main(){
+  float t=air.x*.0021*k.w;
+  vec2 p=vec2(P.x*.23-t,P.y*.52)+k.z*.37;
+  float w=texture(tR,p*.6+vec2(0.,t*.4)).b-.5;
+  float n=texture(tR,p+w*.16).r*.68+texture(tR,p*2.7+w*.3+vec2(-t*1.4,t*.7)).b*.30+texture(tR,p*7.1-vec2(t*2.,0.)).b*.10;
+  vec2 e=smoothstep(vec2(0.),vec2(.28,.42),u)*smoothstep(vec2(0.),vec2(.28,.55),1.-u);
+  float d=smoothstep(.50,.86,n+.20*e.x*e.y-.05)*e.x*e.y;
+  // Weites Mittel des Geländes: der Schleier folgt dem Hang, nicht jeder Rippe
+  float g=0.,n1=0.;for(int i=-4;i<5;i++){float x=float(i);g+=hgt(P.xz+vec2(x*.105,x*.02));if(abs(x)<2.5)n1+=hgt(P.xz+vec2(x*.022,0.));}
+  d*=smoothstep(-.12,.42,P.y-g/9.)*smoothstep(-.02,.34,P.y-n1/5.);
+  float a=d*k.y;if(a<.004)discard;
+  float top=texture(tR,p+vec2(sun.x*.03,.045)).r;
+  float li=clamp(.60+(n-top)*1.7+.35*(u.y-.5),.1,1.15);
+  float s=max(dot(normalize(P-eye),sun),0.);
+  float sh=mix(.30,1.,texture(tS,muv(P.xz)).r);
+  vec3 c=sunC*(.34*li*sh+.35*pow(s,8.))+amb*.72;
+  vec4 f=fog(P);c=mix(c,f.rgb,f.a*.7);
+  o=vec4(tone(c),a);
+}`
+const FLAKE_VS=HEAD+COMMON+`
+out float al;
+void main(){
+  float i=float(gl_VertexID);vec3 r=fract(sin(vec3(i*12.9898,i*78.233,i*37.719))*43758.5453);
+  float z=mix(.35,1.,r.z),t=air.x;
+  float y=fract(r.y-t*.030*z);float x=fract(r.x+.018*sin(t*.35+i)+t*.007*z);
+  gl_Position=vec4(x*2.-1.,y*2.-1.,0.,1.);gl_PointSize=max(1.5,view.x*.0065*z*z);
+  al=(.16+.42*z*z)*smoothstep(0.,.1,y)*smoothstep(1.,.86,y);
+}`
+const FLAKE_FS=HEAD+COMMON+`uniform float amount;in float al;out vec4 o;void main(){float d=length(gl_PointCoord-.5);o=vec4(tone(amb*1.1+sunC*.4),al*amount*smoothstep(.5,.1,d));}`
+// Vorbereitet: goldene Route zum Gipfel
+const ROUTE_VS=HEAD+COMMON+PROJ+`
+layout(location=0)in vec4 a;out float d;out vec2 e;uniform float px;
+void main(){vec4 p=proj(a.xyz+vec3(0.,.018,0.));float s=float(gl_VertexID&1)*2.-1.;p.x+=s*px*2./view.x*p.w;p.z-=.02;d=a.w;e=vec2(s,0.);gl_Position=p;}`
+const ROUTE_FS=HEAD+`in float d;in vec2 e;out vec4 o;uniform float done,alpha;void main(){float k=1.-smoothstep(.35,1.,abs(e.x));float on=1.-smoothstep(done,done+.004,d);o=vec4(mix(vec3(1.),vec3(1.,.83,.52),on),k*alpha*mix(.28,.95,on));}`
+
+/* ------------------------------------------------------------- Himmelslicht -- */
+// Sonnenhöhe in Grad -> Zenit, Horizont, Umgebungslicht, Dunstfarbe, Sonnenstärke, Glühen, Belichtung (linear)
+const SKY=[
+ [-18,[.0035,.0068,.0175],[.010,.019,.042],[.020,.031,.062],[.010,.018,.037],0,0,1.65],
+ [-9 ,[.0075,.017,.049],[.035,.047,.098],[.037,.052,.105],[.030,.043,.086],0,.22,1.60],
+ [-4 ,[.020,.044,.118],[.135,.115,.175],[.078,.092,.172],[.085,.090,.155],0,.80,1.35],
+ [0  ,[.040,.088,.215],[.31,.225,.235],[.125,.150,.265],[.170,.165,.235],2.9,1,1.10],
+ [6  ,[.040,.110,.300],[.37,.34,.35],[.150,.200,.335],[.215,.245,.330],3.5,.42,.92],
+ [16 ,[.034,.115,.335],[.27,.40,.55],[.165,.240,.400],[.235,.315,.430],3.6,.06,.88],
+ [40 ,[.036,.112,.330],[.27,.43,.62],[.180,.270,.440],[.245,.355,.500],3.9,0,.70],
+ [66 ,[.034,.106,.325],[.27,.43,.63],[.185,.275,.445],[.245,.360,.510],3.9,0,.66]]
+function light(e){
+  let i=0;while(i<SKY.length-2&&SKY[i+1][0]<e)i++
+  const a=SKY[i],b=SKY[i+1],t=smooth(0,1,(e-a[0])/(b[0]-a[0])),v=k=>a[k].map((x,j)=>mix(x,b[k][j],t)),s=k=>mix(a[k],b[k],t)
+  const m=1/(Math.sin(Math.max(e,-.5)*Math.PI/180)+.15*Math.pow(Math.max(e,-.5)+3.885,-1.253))
+  const T=[.030,.098,.215].map(x=>Math.exp(-x*Math.min(m,14)*1.02))
+  return {zenith:v(1),horizon:v(2),amb:v(3),fog:v(4),sun:T.map(x=>x*s(5)*smooth(-3.2,1.2,e)),glow:s(6),expo:s(7)}
+}
+
+/* ------------------------------------------------------------------- Daten -- */
+async function load(base){
+  if(typeof DecompressionStream==='undefined')throw new Error('DecompressionStream fehlt')
+  const get=async u=>{const r=await fetch(base+u);if(!r.ok)throw new Error(u+' '+r.status);return r}
+  const [bin,img,route]=await Promise.all([
+    get('terrain.bin').then(r=>new Response(r.body.pipeThrough(new DecompressionStream('deflate'))).arrayBuffer()),
+    get('trees.webp').then(r=>r.blob()).then(b=>createImageBitmap(b,{premultiplyAlpha:'none',colorSpaceConversion:'none'})),
+    get('route.json').then(r=>r.json())])
+  const head=new Int32Array(bin,0,8);if(head[0]!==W||head[1]!==H)throw new Error('terrain.bin: Format')
+  const raw=new Uint8Array(bin,32),n=W*H,q=head[2],h=new Float32Array(n)
+  const row=new Int32Array(W),prev=new Int32Array(W)
+  for(let y=0,i=0;y<H;y++){
+    for(let x=0;x<W;x++,i++){const e=raw[i]<<8|raw[n+i],d=(e>>>1)^-(e&1)
+      row[x]=d+(x&&y?row[x-1]+prev[x]-prev[x-1]:x?row[x-1]:y?prev[x]:0);h[i]=row[x]/q-.25}
+    prev.set(row)}
+  await pause()
+  let at=2*n
+  function plane(div,scale){const w=W/div,l=H/div,o=new Uint8Array(w*l),v=new Int16Array(w),p=new Int16Array(w)
+    for(let y=0,i=0;y<l;y++){for(let x=0;x<w;x++,i++){const e=raw[at+i],d=(e>>>1)^-(e&1)
+      v[x]=(d+(x&&y?v[x-1]+p[x]-p[x-1]:x?v[x-1]:y?p[x]:0))&255;o[i]=Math.min(255,v[x]*scale)}p.set(v)}
+    at+=w*l;return o}
+  const snow=plane(2,3),flow=plane(2,4),wood=plane(4,4),ice=plane(4,4)
+  // Halbe Auflösung genügt für die weichen Masken
+  const w=W/2,l=H/2,mask=new Uint8Array(w*l*4)
+  for(let y=0,i=0;y<l;y++)for(let x=0;x<w;x++,i++){const k=(y>>1)*(w/2)+(x>>1);mask[4*i]=snow[i];mask[4*i+1]=flow[i];mask[4*i+2]=wood[k];mask[4*i+3]=ice[k]}
+  return {h,mask,wood,img,route}
+}
+function sampler(h){return (x,z)=>{const a=clamp((x-X0)/DX-.5,0,W-1.001),b=clamp(z/DX-.5,0,H-1.001),i=a|0,j=b|0,u=a-i,v=b-j,k=j*W+i
+  return (h[k]*(1-u)+h[k+1]*u)*(1-v)+(h[k+W]*(1-u)+h[k+W+1]*u)*v}}
+
+/* ---------------------------------------------------------------- Aufbau -- */
+async function create(canvas,opt){
+  const o=Object.assign({base:'./assets/summit/',detail:1,trees:1,seed:20261225},opt)
+  const gl=canvas.getContext('webgl2',{alpha:false,antialias:true,powerPreference:'default',preserveDrawingBuffer:!!o.capture})
+  if(!gl)throw new Error('WebGL 2 fehlt')
+  const par=gl.getExtension('KHR_parallel_shader_compile')
+  const data=await load(o.base);await pause()
+  const at=sampler(data.h)
+
+  function start(vs,fs){const p=gl.createProgram();for(const [t,s] of [[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,fs]]){const h=gl.createShader(t);gl.shaderSource(h,s);gl.compileShader(h);gl.attachShader(p,h);p['s'+t]=h}
+    gl.linkProgram(p);return p}
+  const src={noise:[QUAD_VS,NOISE_FS],rock:[QUAD_VS,ROCK_FS],normal:[QUAD_VS,NORMAL_FS],aux:[QUAD_VS,AUX_FS],shadow:[QUAD_VS,SHADOW_FS],terrain:[TERRAIN_VS,TERRAIN_FS],
+    water:[WATER_VS,WATER_FS],tree:[TREE_VS,TREE_FS],sky:[QUAD_VS,SKY_FS],mist:[MIST_VS,MIST_FS],flake:[FLAKE_VS,FLAKE_FS],route:[ROUTE_VS,ROUTE_FS]}
+  const P={};for(const k in src)P[k]=start(...src[k])
+  // Übersetzung im Treiber-Thread abwarten statt den Hauptthread zu blockieren
+  if(par)for(const k in P)while(!gl.isContextLost()&&!gl.getProgramParameter(P[k],par.COMPLETION_STATUS_KHR))await new Promise(r=>setTimeout(r,12))
+  const U={}
+  for(const k in P){if(!gl.getProgramParameter(P[k],gl.LINK_STATUS))throw new Error('Shader '+k+': '+(gl.getShaderInfoLog(P[k]['s'+gl.VERTEX_SHADER])||'')+(gl.getShaderInfoLog(P[k]['s'+gl.FRAGMENT_SHADER])||'')+gl.getProgramInfoLog(P[k]))
+    U[k]={};const n=gl.getProgramParameter(P[k],gl.ACTIVE_UNIFORMS);for(let i=0;i<n;i++){const a=gl.getActiveUniform(P[k],i);U[k][a.name]=gl.getUniformLocation(P[k],a.name)}}
+  await pause()
+
+  const aniso=gl.getExtension('EXT_texture_filter_anisotropic')
+  function tex(w,h,int,fmt,type,px,filter,wrap,mip){const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.pixelStorei(gl.UNPACK_ALIGNMENT,1)
+    if(mip&&!px)gl.texStorage2D(gl.TEXTURE_2D,Math.floor(Math.log2(Math.max(w,h)))+1,int,w,h)
+    else gl.texImage2D(gl.TEXTURE_2D,0,int,w,h,0,fmt,type,px||null)
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,filter);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,mip?gl.LINEAR_MIPMAP_LINEAR:filter)
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,wrap);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,wrap);return t}
+  const E=gl.CLAMP_TO_EDGE,R=gl.REPEAT,fbo=gl.createFramebuffer(),empty=gl.createVertexArray()
+  const UNIT={tH:0,tN:1,tA:2,tS:3,tR:4,tT:5,tF:6,tP:7,tG:9}
+  function bind(name,t){gl.activeTexture(gl.TEXTURE0+UNIT[name]);gl.bindTexture(gl.TEXTURE_2D,t)}
+  function use(k){gl.useProgram(P[k]);for(const n in UNIT)if(U[k][n]!==undefined)gl.uniform1i(U[k][n],UNIT[n]);return U[k]}
+  function pass(k,t,w,h,mip,set){gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0)
+    if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw new Error('Renderziel '+k)
+    gl.viewport(0,0,w,h);gl.disable(gl.DEPTH_TEST);gl.disable(gl.BLEND);const u=use(k);set&&set(u);gl.bindVertexArray(empty);gl.drawArrays(gl.TRIANGLES,0,3)
+    gl.bindFramebuffer(gl.FRAMEBUFFER,null);if(mip){gl.activeTexture(gl.TEXTURE0+8);gl.bindTexture(gl.TEXTURE_2D,t);gl.generateMipmap(gl.TEXTURE_2D)}}
+  // Dreieck statt Viereck: q läuft im sichtbaren Bereich 0..1
+  gl.activeTexture(gl.TEXTURE0+8)
+  const tNoise=tex(1024,1024,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,null,gl.LINEAR,R,true)
+  if(aniso)gl.texParameterf(gl.TEXTURE_2D,aniso.TEXTURE_MAX_ANISOTROPY_EXT,4)
+  pass('noise',tNoise,1024,1024,true);bind('tR',tNoise)
+  gl.activeTexture(gl.TEXTURE0+8)
+  const tRock=tex(1024,1024,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,null,gl.LINEAR,R,true)
+  if(aniso)gl.texParameterf(gl.TEXTURE_2D,aniso.TEXTURE_MAX_ANISOTROPY_EXT,4)
+  pass('rock',tRock,1024,1024,true);bind('tG',tRock)
+  gl.activeTexture(gl.TEXTURE0+8)
+  const tFull=tex(W,H,gl.R32F,gl.RED,gl.FLOAT,data.h,gl.NEAREST,E),tHalf=tex(W,H,gl.R16F,gl.RED,gl.FLOAT,data.h,gl.LINEAR,E)
+  bind('tF',tFull);bind('tH',tHalf)
+  gl.activeTexture(gl.TEXTURE0+8);bind('tP',tex(W/2,H/2,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,data.mask,gl.LINEAR,E))
+  await pause()
+  const D=o.detail>=1?2:o.detail>=.6?1.5:1
+  gl.activeTexture(gl.TEXTURE0+8)
+  const tNorm=tex(W*D,H*D,gl.RGB10_A2,gl.RGBA,gl.UNSIGNED_INT_2_10_10_10_REV,null,gl.LINEAR,E,true)
+  if(aniso)gl.texParameterf(gl.TEXTURE_2D,aniso.TEXTURE_MAX_ANISOTROPY_EXT,4)
+  pass('normal',tNorm,W*D,H*D,true,u=>gl.uniform2f(u.res,W*D,H*D));bind('tN',tNorm);await pause()
+  gl.activeTexture(gl.TEXTURE0+8)
+  const tAux=tex(W,H,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,null,gl.LINEAR,E,true)
+  pass('aux',tAux,W,H,true);bind('tA',tAux);gl.deleteTexture(tFull);await pause()
+  gl.activeTexture(gl.TEXTURE0+8)
+  const tShadow=tex(W,H,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,null,gl.LINEAR,E);bind('tS',tShadow)
+  gl.activeTexture(gl.TEXTURE0+8);const tTree=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,tTree)
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,data.img);gl.generateMipmap(gl.TEXTURE_2D)
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,E);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,E)
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAX_LEVEL,6);bind('tT',tTree);data.img.close&&data.img.close();await pause()
+
+  /* Netz: Keil, dessen Zeilen dort dicht liegen, wo die Kamera sie sieht */
+  const cols=Math.round(470*Math.sqrt(clamp(o.detail,.35,1.2))),zs=[]
+  for(let z=.12;z<14.3;){zs.push(z);z+=clamp(z<6.4?z*.0075:z<10.4?.0175:.036,.009,.05)/Math.sqrt(clamp(o.detail,.35,1.2))}
+  const rows=zs.length,vert=new Float32Array(rows*cols*3)
+  for(let j=0,k=0;j<rows;j++){const z=zs[j],r=half(z);for(let i=0;i<cols;i++){const x=(i/(cols-1)*2-1)*r;vert[k++]=x;vert[k++]=at(x,z);vert[k++]=z}
+    if(j%140===139)await pause()}
+  const index=new Uint32Array((rows-1)*(cols-1)*6);let f=0
+  for(let c=0;c<cols-1;c+=30)for(let j=0;j<rows-1;j++)for(let i=c;i<Math.min(cols-1,c+30);i++){const a=j*cols+i,b=a+cols
+    // Diagonale entlang des flacheren Gefälles hält Grate scharf
+    const d=Math.abs(vert[a*3+1]-vert[b*3+4])<Math.abs(vert[a*3+4]-vert[b*3+1])
+    if(d){index[f++]=a;index[f++]=b+1;index[f++]=a+1;index[f++]=a;index[f++]=b;index[f++]=b+1}
+    else{index[f++]=a;index[f++]=b;index[f++]=a+1;index[f++]=a+1;index[f++]=b;index[f++]=b+1}}
+  const buffer=(target,d)=>{const b=gl.createBuffer();gl.bindBuffer(target,b);gl.bufferData(target,d,gl.STATIC_DRAW);return b}
+  const vTerrain=gl.createVertexArray();gl.bindVertexArray(vTerrain);buffer(gl.ARRAY_BUFFER,vert);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,0,0);buffer(gl.ELEMENT_ARRAY_BUFFER,index);gl.bindVertexArray(null)
+  await pause()
+
+  /* Wald: Verteilung folgt Waldmaske und Zufall, nie einem Raster */
+  let seed=o.seed>>>0;const rnd=()=>{seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}
+  const trees=[],step=z=>(z<1.3?.0230:z<4?.0200:.0235)/Math.sqrt(Math.max(.2,o.trees))
+  for(let z=.40;z<9.2;){const s=step(z),r=half(z)-.05
+    for(let x=-r;x<r;x+=s){const px=x+(rnd()-.5)*s*1.9,pz=z+(rnd()-.5)*s*1.9,w=data.wood[clamp(pz/.05|0,0,287)*240+clamp((px+6)/.05|0,0,239)]/255
+      const y=at(px,pz);if(y<.012||rnd()>w*.94+.012*(y<1.05))continue
+      const edge=1-w,young=rnd()<.16+.3*edge,h=(young?.010+.012*rnd():.021+.020*Math.pow(rnd(),1.5))*(1-.42*smooth(.55,1.1,y))
+      const g=Math.sin(px*3.1+1.3*Math.sin(pz*2.3))+Math.sin(pz*4.3+px*1.7),larch=rnd()<.16+.30*smooth(.3,1.4,g)+.25*edge*smooth(.3,.8,y)+.22*smooth(.10,.45,y)*(pz>5?1:0)
+      trees.push([px,y,pz,h,larch?6+(rnd()*2|0):rnd()*6|0,rnd()*255|0,rnd()*255|0,rnd()*255|0])}
+    z+=s*.8}
+  trees.sort((a,b)=>a[2]-b[2])
+  const inst=new ArrayBuffer(trees.length*20),fI=new Float32Array(inst),uI=new Uint8Array(inst)
+  trees.forEach((t,i)=>{fI.set(t.slice(0,4),i*5);uI.set(t.slice(4),i*20+16)})
+  const vTree=gl.createVertexArray();gl.bindVertexArray(vTree);buffer(gl.ARRAY_BUFFER,uI)
+  gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,4,gl.FLOAT,false,20,0);gl.vertexAttribDivisor(0,1)
+  gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,4,gl.UNSIGNED_BYTE,true,20,16);gl.vertexAttribDivisor(1,1);gl.bindVertexArray(null)
+
+  //                x    y    z    Breite Höhe Dichte Saat Tempo
+  const banks=new Float32Array([ -1.6,1.30,9.0,3.6,.62,.62,1.7,1.0, 1.9,1.05,8.6,3.4,.52,.60,2.9,1.2, .1,.52,7.15,5.2,.46,.50,3.3,.9, -.9,.22,6.3,4.6,.26,.42,5.1,.8 ])
+  const vMist=gl.createVertexArray();gl.bindVertexArray(vMist);buffer(gl.ARRAY_BUFFER,banks)
+  for(let i=0;i<2;i++){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,4,gl.FLOAT,false,32,i*16);gl.vertexAttribDivisor(i,1)}
+  gl.bindVertexArray(null)
+
+  /* Route: Punkte mit Bogenlänge 0..1 */
+  let len=0;const path=data.route.map((p,i,a)=>{if(i)len+=Math.hypot(p[0]-a[i-1][0],p[1]-a[i-1][1],p[2]-a[i-1][2]);return [...p,len]}).map(p=>(p[3]/=len,p))
+  const strip=new Float32Array(path.length*8);path.forEach((p,i)=>{strip.set(p,i*8);strip.set(p,i*8+4)})
+  const vRoute=gl.createVertexArray();gl.bindVertexArray(vRoute);buffer(gl.ARRAY_BUFFER,strip);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,4,gl.FLOAT,false,0,0);gl.bindVertexArray(null)
+  function along(t){t=clamp(t,0,1);let i=1;while(i<path.length-1&&path[i][3]<t)i++;const a=path[i-1],b=path[i],u=(t-a[3])/((b[3]-a[3])||1);return [0,1,2].map(k=>mix(a[k],b[k],u))}
+
+  let shadowKey='',last=null,share=1
+  const summit=path[path.length-1].slice(0,3)
+  function camera(c){const w=canvas.width,h=canvas.height;return {e:c.eye,s:Math.sin(c.yaw),c:Math.cos(c.yaw),f:c.lens,hz:c.horizon,w,h}}
+  function project(p,c){c=camera(c||last);const x=p[0]-c.e[0],y=p[1]-c.e[1],z=p[2]-c.e[2],u=x*c.c-z*c.s,d=x*c.s+z*c.c
+    return {x:.5+.5*u*c.f/d,y:.5-.5*(y*c.f*c.w/c.h/d+c.hz),depth:d,visible:d>0}}
+
+  function render(s){
+    const L=light(s.elevation),night=smooth(-3,-11,s.elevation),M=s.moonLight*night
+    const e=Math.max(s.elevation,1.6)*Math.PI/180,a=s.azimuth*Math.PI/180
+    let dir=[Math.cos(e)*Math.sin(a),Math.sin(e),Math.cos(e)*Math.cos(a)],sun=L.sun,low=mix(3.4,-1,smooth(-3.4,3.2,s.elevation))
+    if(s.elevation<-3.4){dir=[-.62,.50,-.60];const n=Math.hypot(...dir);dir=dir.map(x=>x/n);sun=[.105,.145,.215].map(x=>x*(.35+.65*M)*smooth(-3.4,-8,s.elevation));low=-1}
+    const key=dir.map(x=>x.toFixed(3)).join()+low.toFixed(2)
+    if(key!==shadowKey){pass('shadow',tShadow,W,H,false,u=>{gl.uniform3fv(u.dir,dir);gl.uniform1f(u.low,low)});shadowKey=key;bind('tS',tShadow)}
+    const w=canvas.width,h=canvas.height;gl.viewport(0,0,w,h);last=s.camera
+    const c=camera(s.camera),haze=s.haze
+    function set(k){const u=use(k)
+      gl.uniform3fv(u.eye,c.e);gl.uniform3fv(u.sun,dir);gl.uniform3fv(u.sunC,sun);gl.uniform3fv(u.skyT,L.zenith);gl.uniform3fv(u.skyH,L.horizon);gl.uniform3fv(u.amb,L.amb);gl.uniform3fv(u.fogC,L.fog)
+      gl.uniform4f(u.cam,c.s,c.c,c.f,c.hz);gl.uniform4f(u.season,s.season.snowline,s.season.fresh,s.season.autumn,s.season.winter);gl.uniform4f(u.air,s.time,haze,s.mist,night)
+      gl.uniform2f(u.view,w,h);gl.uniform1f(u.glow,L.glow);gl.uniform1f(u.expo,L.expo);gl.uniform1f(u.wet,s.season.melt);return u}
+    gl.colorMask(true,true,true,true);gl.depthMask(true);gl.clear(gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.disable(gl.BLEND)
+    set('tree');gl.bindVertexArray(vTree);gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,Math.floor(trees.length*share));gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE)
+    set('terrain');gl.bindVertexArray(vTerrain);gl.drawElements(gl.TRIANGLES,index.length,gl.UNSIGNED_INT,0)
+    set('water');gl.bindVertexArray(empty);gl.drawArrays(gl.TRIANGLE_STRIP,0,4)
+    let u=set('sky');gl.uniform4f(u.moon,...s.moon);gl.drawArrays(gl.TRIANGLES,0,3)
+    gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false)
+    if(s.route&&s.route.alpha>0){u=set('route');gl.uniform1f(u.px,w*.0042);gl.uniform1f(u.done,s.route.progress);gl.uniform1f(u.alpha,s.route.alpha);gl.bindVertexArray(vRoute);gl.drawArrays(gl.TRIANGLE_STRIP,0,path.length*2)}
+    set('mist');gl.bindVertexArray(vMist);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,4)
+    if(s.snowfall>.01){u=set('flake');gl.uniform1f(u.amount,s.snowfall);gl.bindVertexArray(empty);gl.disable(gl.DEPTH_TEST);gl.drawArrays(gl.POINTS,0,90)}
+    gl.depthMask(true);gl.bindVertexArray(null)
+  }
+  return {render,project,along,summit,path,ground:at,gl,stats:{vertices:vert.length/3,triangles:index.length/3,trees:trees.length},
+    treeShare(v){share=clamp(v,.2,1)},finish(){gl.finish()},lost:()=>gl.isContextLost()}
+}
+window.ORVIA=window.ORVIA||{}
+window.ORVIA.summitScene={create,light}
+})()
