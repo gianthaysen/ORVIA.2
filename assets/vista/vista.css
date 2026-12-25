@@ -1169,11 +1169,11 @@ html[data-orbit] body .screen #tab-heute #modules>.card[data-orb]{margin-bottom:
 html[data-orbit="0"]:not([data-theme=light]) body .screen:has(#tab-heute:not(.hide))::before{content:none!important}
 html[data-orbit="0"]:not([data-theme=light]) .summit-object:has(+ #tab-heute:not(.hide)){
   display:block;position:fixed;inset:0 0 auto;margin:auto;max-width:480px;height:100dvh;
-  background:linear-gradient(#0b2039,#28588c 16%,#72a5d6 43%,#090a0d 72%);
+  background:linear-gradient(#0b2039,#305b90 16%,#90b8db 39%,#090a0d 72%);
   z-index:-1;pointer-events:none;overflow:hidden
 }
 .summit-object canvas{display:block;width:100%;height:auto;max-height:86dvh}
-.summit-object::after{content:'';position:absolute;inset:0;background:linear-gradient(#05101e66,transparent 23%,#04162644 34%,#060e1bbc 47%,#090a0d 67%)}
+.summit-object::after{content:'';position:absolute;inset:0;background:linear-gradient(#05101e66,transparent 23%,#04162620 34%,#060e1ba8 47%,#090a0d 67%)}
 .summit-object::before{content:'';position:absolute;inset:0;background:#030c1d;opacity:var(--reading-veil,0);z-index:1}
 .summit-object canvas{mask-image:linear-gradient(black 74%,transparent 100%);-webkit-mask-image:linear-gradient(black 74%,transparent 100%)}
 .summit-object:not(.rendered) canvas{aspect-ratio:1/1.56;background:url(./summit.webp) center/100% 100% no-repeat}

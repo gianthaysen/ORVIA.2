@@ -27,11 +27,37 @@
         const t=a*1.72-b*1.09
         b=b*1.72+a*1.09;a=t
       }
-      return y
+      // Two wooded shoulders frame a low valley in front of the glacier.
+      const ridge=.61+.46*Math.min(1,Math.abs(x+.32)*1.48)-.68*Math.abs(z-1.37)
+        +.049*noise(6*x,5*z)+.02*noise(18*x,15*z)
+      return z>1.795?-1:Math.max(y,ridge)
     }
     const heights=new Float32Array(stride*stride),vertices=new Float32Array(heights.length*6)
     const faces=new Uint16Array(n*n*6)
     for(let j=0;j<=n;j++)for(let i=0;i<=n;i++)heights[j*stride+i]=height(i*step-1.8,j*step-1.8)
+    // Build asymmetric, overlapping fir boughs once in world coordinates.
+    const forest=[]
+    function rand(){seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296}
+    function fir(x,y,z,h){
+      const tint=.68+.78*rand(),width=h*(.17+.115*rand())
+      const sides=h>.09?7:5
+      const phase=rand()*6.28
+      function put(x,y,z,l,frost){
+        const c=l*tint
+        forest.push(x,y,z,.044+c*.14+frost,.09+c*.245+frost*1.12,.095+c*.183+frost*1.32)
+      }
+      for(let b=0;b<3;b++){
+        const r=width*(1-.23*b),base=y+h*(b*.24-.11),tip=y+h*(.53+b*.235)
+        for(let i=0;i<sides;i++){
+          const a=phase+i*6.283185/sides,beta=a+6.283185/sides
+          const light=.37+.5*Math.max(0,-Math.cos(a))+.14*rand()
+          const frost=rand()<.42?.21*light:0
+          put(x,tip,z,light+.16,frost+.035)
+          put(x+r*Math.cos(a),base+h*rand()*.1,z+r*Math.sin(a),light,frost)
+          put(x+r*Math.cos(beta),base+h*rand()*.1,z+r*Math.sin(beta),light*.74,0)
+        }
+      }
+    }
     let f=0
     for(let j=0;j<=n;j++){
       let horizon=-5
@@ -43,21 +69,31 @@
         const light=Math.max(0,(-dx+.44+.12*dz)*up*.9)
         horizon=Math.max(y,horizon-.44*step)
         const sun=light*Math.max(0,1-(horizon-y)*32)
-        const snow=Math.min(1,Math.max(0,(up+.33*y+.11*noise(x*32,z*34)-.91)*7))
+        const snow=Math.min(1,Math.max(0,(up*.68+.51*y+.095*noise(x*32,z*34)-.897)*9))
         const ao=.48+.34*up+.18*Math.max(0,dz*up)
-        const rock=ao*(.37+.63*snow)
+        const rock=ao*(.31+.69*snow)
         const p=k*6
         vertices[p]=x;vertices[p+1]=y;vertices[p+2]=z
-        vertices[p+3]=rock*(.44+sun*1.19)+sun*.2
-        vertices[p+4]=rock*(.6+sun*.64)+sun*.07
-        vertices[p+5]=rock*(.79+sun*.2)
-        if(i<n&&j<n){
+        vertices[p+3]=rock*(.51+sun*.86)+sun*.15
+        vertices[p+4]=rock*(.69+sun*.51)+sun*.08
+        vertices[p+5]=rock*(.94+sun*.15)
+        if(z>.89 && y<1.12 && x>-1.45 && x<.88){
+          const grove=noise(5*x,7*z)
+          const shade=.55+.3*sun+.13*grove
+          vertices[p+3]=.145*shade;vertices[p+4]=.255*shade;vertices[p+5]=.265*shade
+          if(z>1.13 && z<1.64 && up>.58 && rand()<.115+.125*grove){
+            const h=(.031+.085*rand()**2)*(.84+.7*(z-.89)+.32*grove)
+            fir(x+step*(rand()-.5),y-.009,z+step*(rand()-.5),h)
+          }
+        }
+        // Exclude back faces of the massif beyond all camera positions.
+        if(i<n&&j<n&&z> -1.52&&x<1.37){
           faces[f++]=k;faces[f++]=k+1;faces[f++]=k+stride
           faces[f++]=k+1;faces[f++]=k+stride+1;faces[f++]=k+stride
         }
       }
     }
-    return {vertices,faces}
+    return {vertices,faces:faces.subarray(0,f),trees:new Float32Array(forest)}
   }
   function renderer(canvas){
     const gl=canvas.getContext('webgl',{alpha:true,antialias:false,powerPreference:'low-power'})
@@ -86,26 +122,39 @@
     compile(gl.FRAGMENT_SHADER,`
       precision highp float;
       uniform sampler2D rock;
+      uniform bool conifer;
       varying vec3 color;
       varying vec3 point;
       void main(){
+        if(conifer){
+          vec2 needles=texture2D(rock,vec2(point.x+point.z,point.y)*vec2(.56,1.24)).rg;
+          if(needles.r<.23)discard;
+          gl_FragColor=vec4(color*(.53+.9*needles.g),1.);
+          return;
+        }
         vec2 uv=vec2(point.x+.25*point.z,point.y-.28*point.x+.14*point.z);
         vec2 chip=texture2D(rock,uv*vec2(.73,1.35)).rg-.5;
         float strata=texture2D(rock,uv*vec2(.26,.64)+.014*chip).r;
         float crack=texture2D(rock,uv*vec2(.42,.18)+.009*chip).g;
         float detail=chip.r*.38+chip.g*.19+(strata-.5)*.49+(crack-.5)*.43;
-        float frost=smoothstep(.72,.86,point.y*.26+color.b*.55+detail*.58);
-        vec3 c=color*(.98+detail)+frost*vec3(.18,.22,.26);
-        float haze=smoothstep(.15,1.8,-point.z);
+        float frost=smoothstep(.67,.84,point.y*.25+color.b*.56+detail*.48);
+        vec3 c=color*(.98+detail)+frost*vec3(.125,.13,.14);
+        c-=max(c-.86,0.)*.65;
+        c+=frost*vec3(.032,.009,0.);
+        float haze=smoothstep(-.4,1.6,-point.z);
         c=mix(c,vec3(.46,.61,.8),haze*.7);
         gl_FragColor=vec4(c,1.);
       }`)
     gl.linkProgram(program)
     if(!gl.getProgramParameter(program,gl.LINK_STATUS))return
     gl.useProgram(program)
-    const {vertices,faces}=terrain()
+    const {vertices,faces,trees}=terrain()
     gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer())
-    gl.bufferData(gl.ARRAY_BUFFER,vertices,gl.STATIC_DRAW)
+    gl.bufferData(gl.ARRAY_BUFFER,vertices.byteLength+trees.byteLength,gl.STATIC_DRAW)
+    gl.bufferSubData(gl.ARRAY_BUFFER,0,vertices)
+    gl.bufferSubData(gl.ARRAY_BUFFER,vertices.byteLength,trees)
+    const conifer=gl.getUniformLocation(program,'conifer')
+    const firstTree=vertices.length/6,treeCount=trees.length/6,faceCount=faces.length
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer())
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,faces,gl.STATIC_DRAW)
     for(const [name,offset] of [['position',0],['albedo',12]]){
@@ -130,7 +179,10 @@
       gl.viewport(0,0,canvas.width,canvas.height)
       gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
       gl.uniform1f(travel,t)
-      gl.drawElements(gl.TRIANGLES,faces.length,gl.UNSIGNED_SHORT,0)
+      gl.uniform1i(conifer,1)
+      gl.drawArrays(gl.TRIANGLES,firstTree,treeCount)
+      gl.uniform1i(conifer,0)
+      gl.drawElements(gl.TRIANGLES,faceCount,gl.UNSIGNED_SHORT,0)
     }
   }
   const layer=document.createElement('div'),canvas=document.createElement('canvas')
@@ -138,22 +190,29 @@
   layer.append(canvas);today.before(layer)
   const still=matchMedia('(prefers-reduced-motion: reduce)')
   let draw,queued=false,last=-1,failed=false
-  function paint(){
+  let frameTime=0,veil=-1
+  function paint(now){
     queued=false
     if(document.hidden||root.dataset.orbit!=='0'||root.dataset.theme==='light'||today.classList.contains('hide'))return
     const contrast=Math.min(1,Math.max(0,(scrollY-55)/120))
-    layer.style.setProperty('--reading-veil',String(.32*contrast))
+    if(contrast!==veil){layer.style.setProperty('--reading-veil',String(.36*contrast));veil=contrast}
     if(failed)return
     const w=layer.clientWidth
     if(!w)return
     try{
       if(!draw)draw=renderer(canvas)
       if(!draw){failed=true;return}
-      const width=Math.min(1080,Math.round(w*Math.min(devicePixelRatio,3)))
+      const width=Math.min(1440,Math.round(w*Math.max(2,devicePixelRatio)))
       if(canvas.width!==width){canvas.width=width;canvas.height=Math.round(width*1.56);last=-1}
       const u=still.matches?0:Math.min(1,Math.max(0,scrollY/Math.max(1,innerHeight*.72)))
-      const t=u*(2-u)
-      if(t===last)return
+      const target=u*(2-u)
+      // Time-based damping, independent of display refresh rate. Sleep once settled.
+      if(target===last)return
+      const dt=Math.min(85,Math.max(1,now-frameTime))
+      frameTime=now
+      let t=last<0||still.matches?target:last+(target-last)*(1-Math.exp(-dt/48))
+      if(Math.abs(target-t)<.0008)t=target
+      else schedule()
       draw(t);last=t
       layer.classList.add('rendered')
     }catch(_){failed=true;layer.classList.remove('rendered')}
