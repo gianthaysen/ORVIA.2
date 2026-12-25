@@ -253,11 +253,20 @@ function score(){
  let o=orviaScore(),d=gmDashVM();if(!o?.subs?.length)return
  head.dataset.v=1
  let blocks=all(':scope>.sh-block',root),body=blocks.find(b=>$('.fcard',b)),sum=blocks.find(b=>$('.brow',b))
- let top=div('v-score','<button aria-label="' + T('vista.schliessen') + '" onclick="gmCloseSheets()">×</button><div class="v-orb"><b>'+o.score+'</b><small>von 100</small></div><div><small>' + T('vista.deine_tagesform') + '</small><h2>'+esc(o.status.l)+'</h2><span>Heute · '+new Date(todayStr()+'T12:00').toLocaleDateString('de-DE',{day:'numeric',month:'long'})+'</span></div>')
+ let top=div('v-score','<button aria-label="' + T('vista.schliessen') + '" onclick="gmCloseSheets()">×</button><div class="v-orb"><b>'+o.score+'</b><small>von 100</small></div><div><small>' + T('vista.deine_tagesform') + '</small><h2>'+esc(gmActionHeadline(o.decision)||o.status.l)+'</h2><span>Heute · '+new Date(todayStr()+'T12:00').toLocaleDateString('de-DE',{day:'numeric',month:'long'})+'</span></div>')
  head.before(top);head.style.display='none'
  let rest=all(':scope>.source,:scope>.sh-block',root)
- let brief=div('v-brief',o.subs.map(([name,v,w])=>'<div><span>'+esc(name==='Belastungskontrolle'?'Belastung':name)+'</span><b>'+Math.round(v)+'</b><i style="--pct:'+v+'%"></i><small>'+w+' % Gewicht</small></div>').join(''))
+ let brief=div('v-brief',o.subs.map(([name,v,w])=>{
+   const valid=Number.isFinite(v)&&Number.isFinite(w)&&w>0
+   return '<div><span>'+esc(name)+'</span><b>'+(valid?Math.round(v):'—')+'</b><i style="--pct:'+(valid?v:0)+'%"></i><small>'+(valid?w+' % Gewicht':esc(T('focus.missing')))+'</small></div>'
+ }).join(''))
  top.after(brief)
+ const decision=o.decision
+ if(decision?.scoreCapped&&Number.isFinite(decision.scoreRaw)){
+   const note=div('focus-cap','')
+   note.textContent=T('focus.cap',{raw:decision.scoreRaw,score:o.score})
+   top.after(note)
+ }
  let n=nav(['Erholung','Berechnung'],i=>{rest.forEach(b=>b.classList.toggle('v-hide',i===0?b!==body:b===body||!!$('.ci-vals',b)))})
  brief.after(n);n.firstChild.click()
  if(body){
@@ -584,7 +593,7 @@ let token;new MutationObserver(()=>{if(!token)token=setTimeout(()=>{token=null;v
   const starts = new Map(), known = new WeakSet()
   // Only metric slots. Dates, user text, running clocks and form controls stay untouched.
   const metrics = [
-    '.activity-metrics b','.unit-stat .us-v','.iv-stat b','.rh-num','.md-row b','.wst-heronum b','.cd .num','.detail-kpis b',
+    '.v-brief b','.activity-metrics b','.unit-stat .us-v','.iv-stat b','.rh-num','.md-row b','.wst-heronum b','.cd .num','.detail-kpis b',
     '.statgrid3 .n','.sh-stat .n','.sh-block p>b:first-child','.v-orb b','.kpi b',
     '.ig-stat b','.figures b','.ax-stats dd','.aa-hero-main b','.aa-hero-sub b',
     '.bt-time','.bts-time','.bts-tile b','.mt-v','.ps-score b','.kp-hero b',

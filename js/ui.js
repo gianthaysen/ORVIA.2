@@ -6879,6 +6879,9 @@ function gmGoalLabel(g){
 }
 /* Geraete-Sync (Provider + last_sync) — asynchron gecacht; Cloud-Sync bleibt getrennt. */
 var _gmDevSync={state:'idle',provider:null,lastSyncAt:null,fetchedAt:0};
+function gmMarkWatchRequest(owner){
+  try{if(owner)localStorage.setItem('orvia_last_watch_request_'+owner,String(Date.now()));}catch(_){}
+}
 function gmDeviceSyncRefresh(){
   try{
     if(_gmDevSync.state==='loading')return;
@@ -6908,11 +6911,11 @@ function gmDeviceSyncRefresh(){
       // Never start repeated worker jobs on rapid foreground changes.
       if(syncOwner&&gmGarminReady()&&_gmDevSync.status&&navigator.onLine&&!document.hidden&&
          !_gmDevSync.errCode&&Date.now()-Date.parse(_gmDevSync.lastSyncAt)>1800000&&
-         window.ORVIA_CFG?.GARMIN_WORKER_URL&&_gmDevSyncNow.state==='idle'){
+         window.ORVIA_CFG?.GARMIN_WORKER_URL&&['idle','success'].includes(_gmDevSyncNow?.state)){
         try{
           var stamp='orvia_last_watch_request_'+syncOwner;
           if(Date.now()-Number(localStorage.getItem(stamp)||0)>1800000){
-            localStorage.setItem(stamp,String(Date.now()));
+            gmMarkWatchRequest(syncOwner);
             gmDeviceSyncNowTrigger();
           }
         }catch(_){}
@@ -7161,6 +7164,15 @@ function gmLoadExtras(){
   if(env.interf&&env.interf.value!=null)res.interf=env.interf.value;
   return res;
 }
+// The score describes the day, the action describes the specific session.
+function gmActionHeadline(dec){
+  if(!dec)return '';
+  if(dec.dayState==='RED')return _uiT(dec.todayAction==='REST'?'focus.rest':'focus.recover');
+  if(dec.todayAction==='KEEP')return _uiT(dec.dayState==='GREEN'?'focus.keep':'focus.caution');
+  var key={REDUCE_VOLUME:'focus.volume',REDUCE_INTENSITY:'focus.effort',SWAP_MODALITY:'focus.swap',
+    MOVE_SESSION:'focus.move',REST:'focus.rest',REPLACE_WITH_RECOVERY:'focus.recover'}[dec.todayAction];
+  return key?_uiT(key):dec.recommendedSession?.label||'';
+}
 function gmDashVM(){
   /* v8-468: ein kurzer Grund im Kopf; die vollstaendige Liste steht im Score-Blatt. */
   var gmShortWhy=function(os,why){
@@ -7215,6 +7227,10 @@ function gmDashVM(){
   var warnings=[];try{if(os&&os.decision&&os.decision.triggers)warnings=os.decision.triggers.slice(1).map(function(t){return ['alert',t.title,t.detail];});}catch(_){ }
   try{var pz=(typeof pauseFor==='function')?pauseFor(todayStr()):null;if(pz)warnings.push(['moon','' + _uiT('ui.pause_aktiv') + '',(pz.reason||'Pause')+'' + _uiT('ui.der_plan_pausiert_bis') + ''+(pz.to||'' + _uiT('ui.auf_weiteres') + '')+'.']);}catch(_){ }
   var hrv=dashboardMetric('hrv_ms'),rhr=dashboardMetric('resting_hr'),sl=dashboardMetric('sleep_duration_min'),str=dashboardMetric('stress_avg');
+  if(os&&os.decision){
+    lead=gmActionHeadline(os.decision)||lead;
+    if(!u&&os.decision.todayAction==='KEEP'&&os.dayState!=='RED')lead=_uiT('focus.dayOff');
+  }
   var _vm={
     basis:(os&&os.decision&&os.decision.basis)||null,
     hasScore:!!os,score:os?os.score:null,status:os?os.status.l:'' + _uiT('ui.check_in_ausstehend') + '',statusColor:stC,pillWord:pillWord,
@@ -7317,13 +7333,13 @@ function gmTodayPreview(planOnly){
   var units=gmOpenTodayUnits(),d=getDecision(),sh=document.getElementById('detailSheet');
   if(!sh)return;
   var changed=d&&(d.todayAction!=='KEEP'||d.dayState==='RED');
-  if(!units.length&&!changed)return planOnly?showTab('plan'):gmStartTraining();
+  if(!units.length&&!changed)return planOnly||gmTodayDoneLabel()?showTab('plan'):gmStartTraining();
   if(units.length===1&&!changed){
     if(planOnly)return openUnit(units[0].di,units[0].ii,units[0].date);
     if(!d||d.recommendedSession?.label===units[0].item.l)return gmPreviewUnit(units[0]);
   }
   var rec=d&&d.recommendedSession;
-  sh.innerHTML='<div class="grab"></div><h3>'+gmEsc(changed?DECISION_WORD[d.dayState]:_uiT('today.today'))+'</h3>'+
+  sh.innerHTML='<div class="grab"></div><h3>'+gmEsc(changed?gmActionHeadline(d):_uiT('today.today'))+'</h3>'+
     (rec?'<p>'+gmEsc(rec.label)+' · '+gmEsc(rec.detail||'')+'</p>':'')+
     (d?.safety?.advice?'<p>'+gmEsc(d.safety.advice)+'</p>':'')+
     (changed?'<p>'+gmEsc(_uiT('today.unchanged'))+'</p>':'');
@@ -7351,13 +7367,15 @@ function gmPreviewUnit(u){
 }
 function gmCtaRow(d){
   var lvl=gmLevel();
-  if(d.statusColor==='crit')return '<div class="cta-row"><button class="cta wide-ghost" onclick="gmTodayPreview()">'+icon('shield','sm')+' '+_uiT('today.review')+'<span class="ct-sub">'+gmEsc(d.session.detail)+'</span></button></div>';
+  if(d.statusColor==='crit')return '<div class="cta-row"><button class="cta wide-ghost day-review" onclick="gmTodayPreview()">'+icon('shield','sm')+' '+_uiT('today.review')+'<span class="ct-sub">'+gmEsc(d.session.detail)+'</span></button></div>';
   /* v8-469: ist die heutige Einheit erledigt, laedt der Knopf nicht mehr zu ihrem Start ein. */
   var _dn=gmTodayDoneLabel();
   if(_dn)return '<div class="cta-row"><button class="cta wide-ghost" onclick="showTab(\'plan\')">'+icon('check','sm')+' '+gmEsc(_uiT('ui.heute_erledigt'))+'</button></div>';
   var action=typeof getDecision==='function'?getDecision():null;
   var review=action&&action.todayAction!=='KEEP';
-  var prim='<button class="cta prim" onclick="gmTodayPreview()">'+icon(review?'info':'play','sm')+' '+(review?_uiT('today.review'):gmEsc(d.session.name)+' starten')+'<span class="ct-sub">'+gmEsc(d.session.detail)+'</span></button>';
+  var name=d.session.name;
+  if(!review&&typeof todayPrimaryUnit==='function'&&!todayPrimaryUnit())name=_uiT('focus.free');
+  var prim='<button class="cta prim" onclick="gmTodayPreview()">'+icon(review?'info':'play','sm')+' '+(review?_uiT('today.review'):gmEsc(name)+' starten')+'<span class="ct-sub">'+gmEsc(d.session.detail)+'</span></button>';
   if(lvl==='a')return '<div class="cta-row">'+prim+'</div>';
   return '<div class="cta-row">'+prim+'<button class="cta ghost" aria-label="Im Plan ansehen" onclick="gmTodayPreview(true)">'+icon('calendar','sm')+'</button></div>';
 }
@@ -7471,13 +7489,13 @@ function gmAdpChoose(choice){
 }
 function gmAdpReopen(){var e=entry(todayStr());if(e.adaptChoice){delete e.adaptChoice;if(typeof save==='function')save();}gmRenderDecisionCard();}
 function gmAdpTime(iso){try{if(!iso)return '';var t=new Date(iso);if(isNaN(t))return '';return t.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})+' Uhr';}catch(_){return '';}}
-function gmDecisionCard(d){
+function gmDecisionCard(d,inline){
   if(!d||!d.dayState||!d.recommendedSession)return '';
   var lvl=gmLevel();var st=String(d.dayState);
   var hasChange=(d.todayAction!=='KEEP');
   var ch=gmAdpChoice(d);
   var head='<div class="adp-head">'+icon('pulse','sm')+'<span>' + _uiT('ui.tagesentscheidung') + '</span>'+
-    '<span class="adp-state adp-state-'+st.toLowerCase()+'">'+gmEsc(DECISION_WORD[st]||st)+'</span></div>';
+    '<span class="adp-state adp-state-'+st.toLowerCase()+'">'+gmEsc(gmActionHeadline(d)||DECISION_WORD[st]||st)+'</span></div>';
   var safety=(d.safety&&d.safety.triggered&&d.safety.advice)?'<div class="adp-caution">'+gmEsc(d.safety.advice)+'</div>':'';
   var reason='';try{reason=(d.readinessReasons&&d.readinessReasons[0])||'';}catch(_){ }
   var rec='<div class="adp-block"><span class="adp-lab">' + _uiT('ui.adp_heute') + '</span><div class="adp-val"><b>'+gmEsc(d.recommendedSession.label)+'</b>'+
@@ -7520,15 +7538,23 @@ function gmDecisionCard(d){
       '<button onclick="adaptFeelDifferent()">' + _uiT('ui.ich_fuehle_mich_anders_check') + '</button></div>';
   }
   if(!d.avoidedSession && avoid && lvl==='f') avoid='<details class="ov-why"><summary>' + _uiT('vista.n_chste_schl_sseleinheit') + '</summary>'+avoid+'</details>';
+  if(inline){
+    return '<div id="gmAdp" class="focus-decision">'+safety+week+
+      '<details'+(inline.open?' open':'')+'><summary>'+gmEsc(_uiT('focus.decision'))+'</summary>'+avoid+body+'</details></div>';
+  }
   return '<div class="card adx-decision adp-'+st.toLowerCase()+'" id="gmAdp">'+head+safety+rec+(d.avoidedSession?avoid:'')+week+body+(d.avoidedSession?'':avoid)+'</div>';
 }
 function gmRenderDecisionCard(){
-  var el=document.getElementById('adaptBox');if(!el)return;
+  var fallback=document.getElementById('adaptBox');if(!fallback)return;
+  var slot=document.getElementById('focusDecision');
+  var el=slot||fallback;
+  if(slot){fallback.innerHTML='';fallback.style.display='none';}
+  var inline=slot?{open:!!slot.querySelector('details[open]')}:null;
   var html='';
   try{
     if(typeof cur==='undefined'||cur===todayStr()){
       var state=(typeof window!=='undefined'&&window._gmStateOverride)||((typeof gmDashState==='function')?gmDashState():'normal');
-      if(state==='normal'||state==='offline'){var d=(typeof getDecision==='function')?getDecision():null;if(d)html=gmDecisionCard(d);}
+      if(state==='normal'||state==='offline'){var d=(typeof getDecision==='function')?getDecision():null;if(d)html=gmDecisionCard(d,inline);}
     }
   }catch(_){html='';}
   el.innerHTML=html;el.style.display=html?'':'none';
@@ -7569,7 +7595,7 @@ function renderCheckinCompact(){try{
   if(!d.ciDone&&d.hasScore&&d.basis&&d.basis.watchOnly){
     /* v8-466: Score steht aus der Uhr — der Check-in ist eine Ergaenzung, keine Pflicht. */
     box.innerHTML='<div class="checkin watch-note"><div class="ci-ic">'+icon('pulse')+'</div>'+
-      '<div class="ci-b"><div class="ci-t">' + _uiT('ui.score_aus_deiner_uhr') + '</div><div class="ci-s">'+gmEsc(d.basis.carry?watchCarryText(d.basis.carry):_uiT('ui.schmerzen_krankheit_befinden_ergaenzen'))+'</div></div>'+
+      '<div class="ci-b"><div class="ci-t">' + _uiT('focus.personal') + '</div><div class="ci-s">'+gmEsc(d.basis.carry?watchCarryText(d.basis.carry):_uiT('focus.watch'))+'</div></div>'+
       '<span class="ci-pill ci-open">' + _uiT('ui.ergaenzen') + '</span></div>';
   }else if(!d.ciDone){
     box.innerHTML='<div class="checkin"><div class="ci-ic" style="background:var(--attention-t);color:var(--attention)">'+icon('pen')+'</div>'+
@@ -14073,6 +14099,7 @@ async function gmDeviceSyncNowTrigger(){
   if(_gmDevSyncNow.state==='running')return;
   gmDeviceSyncPollStop();
   _gmDevSyncNow={state:'running',error:null};
+  if(typeof gmMarkWatchRequest==='function')gmMarkWatchRequest(window.ORVIA?.user?.id);
   gmRerenderConnections();
   var sb=window.ORVIA&&ORVIA.sb;
   var base=(window.ORVIA_CFG&&ORVIA_CFG.GARMIN_WORKER_URL)||'';
@@ -16426,12 +16453,59 @@ function credits(){return ('<p>' + _uiT('vista.fotos_von_wikimedia_commons_f_r_d
     let u=ring.querySelector('.u');if(u&&!e.querySelector('#gmRetryBtn'))u.textContent='von 100';
     fold(right,[...right.querySelectorAll('.why,.deltas')],'Warum?');
     let c=e.querySelector('.cta-row');
-    if(c?.querySelector('.prim')){
-      let info=node('div','orb-training');
-      let vm=gmDashVM(),next=vm.next;
-      info.append(node('div','orb-label',_uiT('vista.heute_im_plan')),node('strong','',(next?.t===vm.session.name&&next.s?next.s.split(' · ')[0]+' · ':'')+vm.session.name));
-      if(next?.s?.includes(' · ')&&next.t===vm.session.name)info.append(node('span','',next.s.split(' · ').slice(1).join(' · ')));
-      c.before(info);info.append(c);
+    if(!c||!c.querySelector('.prim,.day-review'))return;
+    const dec=getDecision(),original=todayPrimaryUnit();
+    const change=dec&&(dec.todayAction!=='KEEP'||dec.dayState==='RED');
+    let open=[];
+    try{open=gmOpenTodayUnits()}catch(_){}
+    const unit=change?original:(open.find(u=>u.item.id===original?.id)?.item||open[0]?.item||original);
+    const info=node('div','orb-training');
+    const kind=unit?.t==='Gym'?_uiT('focus.strength'):unit?.t;
+    info.append(node('div','orb-label',kind?_uiT('vista.heute')+kind:_uiT('vista.heute_im_plan')));
+    info.append(node('strong','',unit?.l||_uiT('focus.off')));
+    if(kind)info.dataset.unitSport=unit.t;
+    const tags=node('div','focus-tags');
+    const tag=t=>{if(t)tags.append(node('span','',t))};
+    if(unit){
+      try{
+        const x=unitOutline(unit,0),o=x.o;
+        if(x.km>0)tag(fmtDe(x.km)+' km');
+        else if(o?.total>0&&o.unit)tag(fmtDe(o.total)+' '+o.unit);
+        else if(typeof unit.d==='string'&&/\d/.test(unit.d))tag(unit.d.split(' · ')[0]);
+        const rpe=window.ORVIA?.sessionDose?.effort?.(unit,x.kind);
+        if(rpe&&!unit.race&&!change)tag(_uiT('focus.effortLabel')+' '+rpe);
+      }catch(_){}
+      try{tag(gmWeekOfPlanText())}catch(_){}
+    }
+    if(tags.childElementCount)info.append(tags);
+    const rec=dec?.recommendedSession;
+    if(change&&rec){
+      const delta=node('div','focus-change');
+      delta.append(node('small','',_uiT('focus.change')),node('b','',rec.label),node('p','',rec.detail));
+      info.append(delta);
+    }
+    const primary=c.querySelector('.prim,.day-review');
+    if(change)primary.querySelector('.ct-sub')?.remove();
+    if(!change&&open.length>1){
+      const list=node('div','focus-list');
+      list.append(node('small','',_uiT('focus.multi')+' · '+open.length));
+      for(const row of open){
+        const b=button('focus-unit',row.item.t+' · '+row.item.l,()=>{
+          const hit=gmOpenTodayUnits().find(u=>u.date===row.date&&u.item.id===row.item.id);
+          if(!hit||getDecision()?.todayAction!=='KEEP')return gmTodayPreview();
+          gmPreviewUnit(hit);
+        });
+        list.append(b);
+      }
+      info.append(list);
+      c.hidden=true;c.style.setProperty('display','none','important');
+    }else if(!change&&open.length===1&&unit?.l!==rec?.label&&dec){
+      primary.textContent=_uiT('focus.ready');
+    }
+    if(!unit&&!change){primary.textContent=_uiT('focus.free');}
+    c.before(info);info.append(c);
+    if(dec&&unit){
+      const slot=node('div','');slot.id='focusDecision';info.append(slot);gmRenderDecisionCard();
     }
   });
   watch('modules',e=>{
@@ -16543,8 +16617,8 @@ function orbitActivity(a){
    if(tr&&!tr.dataset.peak){
      tr.dataset.peak='yes';
      const title=tr.querySelector('strong'),parts=title.textContent.split(' · ');
-     tr.dataset.shot=sport(title.textContent);
-     if(parts.length>1){
+     tr.dataset.shot=sport(tr.dataset.unitSport||title.textContent);
+     if(!tr.dataset.unitSport&&parts.length>1){
        tr.querySelector('.orb-label').textContent=_uiT('vista.heute')+parts.shift();
        title.textContent=parts.join(' · ');
      }

@@ -1098,3 +1098,32 @@ html[data-orbit] body .screen #tab-heute #modules>.card[data-orb]{margin-bottom:
 #detailSheet :is(#watchRefresh,#watchSettings){width:100%;margin-top:12px}
 #watchFreshRows .ps-row{gap:10px;min-height:44px}
 #watchFreshRows b{text-align:right}
+
+/* Today's session, recommendation and confirmation share one surface. */
+#command .orb-training[data-unit-sport]::before{height:170px;max-height:100%;bottom:auto}
+#command .focus-tags{display:flex;flex-wrap:wrap;gap:6px 12px;margin:9px 0 2px;font:600 12px/1.45 system-ui;color:#fff;text-shadow:0 1px 5px #000b}
+#command .focus-tags span{font-variant-numeric:tabular-nums}
+#command .focus-change,#command .focus-list{margin-top:22px;padding:14px 0 0;border-top:1px solid #ffffff25}
+#command :is(.focus-change,.focus-list) small{display:block;color:var(--gold5,#f4d396);letter-spacing:.11em;font:650 10px/1.5 system-ui;text-transform:uppercase}
+#command .focus-change b{display:block;font-size:19px;letter-spacing:-.4px;margin:5px 0}
+#command .focus-change p{font-size:14px;line-height:1.45;color:inherit;margin:0}
+#command .focus-unit,#command .focus-decision summary{display:flex;align-items:center;justify-content:space-between;gap:8px;list-style:none;width:100%;min-height:45px;padding:8px 0;color:inherit;background:none;border:0;text-align:left;font:600 14px/1.35 system-ui;cursor:pointer}
+#command .focus-unit{border-bottom:1px solid #ffffff22}
+#command .focus-unit::after{content:'›';font-size:21px;color:#edce97}
+#command .focus-decision{margin:8px 0 -12px}
+#command .focus-decision summary{font-size:13px;color:var(--gold5,#f4d396)}
+#command .focus-decision summary::-webkit-details-marker{display:none}
+#command .focus-decision summary::after{content:'＋';font-size:17px}
+#command .focus-decision details[open] summary::after{content:'−'}
+#command .focus-decision details[open]{padding-bottom:12px}
+#command .focus-decision .adp-btns{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}
+#command .focus-decision .adp-btns button{min-height:46px;font-size:13px}
+#command .day-review{width:100%;color:#ffe0ac;border:1px solid #ffe0ac77}
+#detailSheet .focus-cap{font-size:13px;line-height:1.5;border-inline-start:2px solid #edce97;padding:4px 12px;margin:10px 0 14px}
+#detailSheet .v-brief>div{min-width:0}
+#detailSheet .v-brief>div>span{overflow-wrap:anywhere;hyphens:auto}
+@media(prefers-reduced-motion:no-preference){
+ #command :is(.focus-tags,.focus-change,.focus-list),#command .focus-decision details[open]>:not(summary){animation:metric-arrive .32s ease-out backwards}
+ #detailSheet .v-brief i{transform-origin:left;animation:focus-fill 1.1s cubic-bezier(.18,.65,.25,1) both}
+}
+@keyframes focus-fill{from{transform:scaleX(0)}to{transform:scaleX(1)}}
