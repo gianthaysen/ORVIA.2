@@ -19,9 +19,11 @@ uniform vec3 eye,sun,sunC,skyT,skyH,amb,fogC;
 uniform vec4 cam;            // sin, cos (Gieren), Brennweite, Horizont
 uniform vec4 season;         // Schneegrenze, Frische, Herbst, Winter
 uniform vec4 air;            // Zeit, Dunst, Talnebel, Nacht
-uniform vec2 view;           // Pixelgröße
+uniform vec2 view,cloud;     // Pixelgröße · Zirren, Quellwolken
+uniform vec3 moonD,moonL;    // Richtung im Bild · Beleuchtung in der Mondscheibe
+uniform vec4 moonP;          // Neigung, beleuchteter Anteil, über Horizont, Lichtstärke
 uniform float glow,expo,wet;
-uniform sampler2D tH,tN,tA,tS,tR,tG;
+uniform sampler2D tH,tN,tA,tS,tR,tG,tK,tM;
 const vec2 SZ=vec2(12.,14.4);
 vec2 muv(vec2 p){return vec2(p.x+6.,p.y)/SZ;}
 float hgt(vec2 p){return texture(tH,muv(p)).r;}
@@ -33,16 +35,42 @@ vec3 tone(vec3 c){
   return pow(clamp(c,0.,1.),vec3(1./2.2));
 }
 float dither(vec2 p){return (fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715))))-.5)/255.;}
+const float DOME=.30;
+const vec3 MOONLIGHT=vec3(.96,.98,1.);
 vec3 skyCol(vec3 d){
   float y=max(d.y,0.);
-  float t=1.-exp(-y*6.2);
-  vec3 c=mix(skyH,skyT,t);
-  float s=max(dot(d,normalize(vec3(sun.x,max(sun.y,.02),sun.z))),0.);
-  c+=sunC*(.05*pow(s,5.)+.10*pow(s,60.))*(1.-.6*air.w);
-  // Erdschatten und Gegendämmerung
-  float side=dot(normalize(d.xz),normalize(sun.xz));
-  c+=glow*mix(vec3(.17,.075,.10),vec3(.42,.17,.04),smoothstep(-.7,.6,side))*exp(-y*mix(9.,7.,side*.5+.5))*(.4+.6*smoothstep(0.,.07,y));
+  // Gestreutes Sonnenlicht aus der Atmosphärentabelle (js/summit-sky.js)
+  float e=asin(min(y,.99))/DOME,a=atan(d.x,d.z)/DOME;
+  vec2 q=vec2(clamp(a/3.5+.5,0.,1.),pow(clamp((e-.004)/1.40,0.,1.),.625));
+  q=(q*vec2(47.,39.)+.5)/vec2(48.,40.);
+  vec3 c=texture(tK,q).rgb;
+  vec3 n=mix(skyH,skyT,1.-exp(-y*6.2));
+  // Einfachstreuung unterschätzt das weißblaue Mehrfachlicht am hohen Tag
+  c=mix(c,n,max(air.w,.42*smoothstep(.06,.28,sun.y)));
+  float side=dot(normalize(d.xz+1e-5),normalize(sun.xz));
+  c+=glow*.42*mix(vec3(.17,.075,.10),vec3(.36,.15,.05),smoothstep(-.7,.6,side))*exp(-y*8.)*(.4+.6*smoothstep(0.,.07,y));
+  if(air.w>0.){
+    // Mondhelle Luft, Eigenleuchten und ein Rest Talbeleuchtung am Horizont
+    float g=max(dot(d,moonD),0.);
+    c+=air.w*moonP.w*vec3(.0050,.0092,.0195)*(.55+.45*g*g+.9*exp(-(1.-g)*90.));
+    c+=air.w*(vec3(.0035,.0045,.0040)*exp(-y*5.)+vec3(.013,.0085,.0045)*exp(-y*15.));
+  }
   return c;
+}
+// Bewölkung: x Zirren, y Quellwolken, z Dichte, w Schattierung. Auch die Sterne fragen sie ab.
+vec4 clouds(vec3 d){
+  float y=max(d.y,0.);vec2 p=d.xz/(d.y+.16);float t=air.x*.00042;
+  float warp=texture(tR,p*.07+vec2(t,0.)).b-.5;
+  float ci=texture(tR,vec2(p.x*.055+p.y*.035,p.y*.16)+warp*.13+vec2(t*1.6,0.)).r;
+  float cj=texture(tR,vec2(p.x*.17+p.y*.10,p.y*.42)+warp*.3+vec2(t*2.6,.3)).b;
+  float ck=texture(tR,vec2(p.x*.62+p.y*.35,p.y*1.7)+warp*.5+vec2(t*3.4,.7)).b;
+  float cir=smoothstep(.52,.95,ci+.34*(cj-.5)+.16*(ck-.5)+.10*(cloud.x-.8))*smoothstep(.03,.16,y)*(1.-.90*smoothstep(.15,.31,y))*.40;
+  vec2 u=vec2(atan(d.x,d.z)*1.05+t*2.2,y*2.7);
+  float cu=texture(tR,u*vec2(.62,.70)+vec2(.13,.02)).r*.70+texture(tR,u*vec2(2.1,2.3)+vec2(t*2.,.4)).b*.28+texture(tR,u*5.9).b*.12+(texture(tR,u*14.).b-.5)*.07;
+  float lay=smoothstep(.0,.05,y)*(1.-smoothstep(.09,.30,y));
+  float den=smoothstep(.60,.80,cu*(.60+.50*lay)+.075*lay+.075*(cloud.y-.8));
+  float up=texture(tR,(u+vec2(sun.x*.05,.035+.03*sun.y))*vec2(.62,.70)+vec2(.13,.02)).r;
+  return vec4(cir,den,cu,clamp(.62+(cu-up)*2.4,.12,1.));
 }
 // Analytischer Höhennebel plus Luftperspektive
 vec4 fog(vec3 p){
@@ -316,45 +344,95 @@ void main(){
   o=vec4(tone(c)+dither(gl_FragCoord.xy),a);
 }`
 const SKY_FS=HEAD+COMMON+`
-uniform vec4 moon;           // Richtung xyz, Phase
+uniform mat3 gal;            // Horizont -> galaktisch
+uniform vec4 met;            // Sternschnuppe: Start x,y, Winkel, Fortschritt
 in vec2 q;out vec4 o;
-float hh(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+const float E0=.16755161,C0=.55850536;
 void main(){
   vec2 s=vec2(q.x*2.-1.,(q.y*2.-1.)-cam.w)/vec2(cam.z,cam.z*view.x/view.y);
   vec3 d=normalize(vec3(s.x*cam.y+cam.x,s.y,-s.x*cam.x+cam.y));
   vec3 c=skyCol(d);float y=max(d.y,0.);
-  // Sterne
-  if(air.w>.02){vec2 g=vec2(atan(d.x,d.z),d.y)*95.;vec2 i=floor(g),f=fract(g)-.5;float r=hh(i);
-    float st=smoothstep(.93,1.,r)*exp(-dot(f+.5*(vec2(hh(i+3.),hh(i+7.))-.5),f+.5*(vec2(hh(i+3.),hh(i+7.))-.5))*210.);
-    c+=vec3(.75,.85,1.)*st*air.w*(1.3+.6*sin(air.x*1.3+r*90.))*smoothstep(.02,.2,y);}
-  // Mond mit echter Phase
-  vec3 mr=normalize(cross(vec3(0,1,0),moon.xyz)),mu=cross(moon.xyz,mr);
-  vec2 m=vec2(dot(d,mr),dot(d,mu))/.0108;float ml=length(m);
-  float mk=0.;
-  if(ml<1.12&&dot(d,moon.xyz)>0.){float z=sqrt(max(0.,1.-dot(m,m)));float a=moon.w*6.2831853;
-    float l=dot(vec3(m.x,m.y,z),normalize(vec3(sin(a),.16*sin(a),-cos(a))));
-    mk=(1.-smoothstep(.95,1.04,ml))*smoothstep(-.03,.16,l)*(.72+.42*texture(tR,m*.09+.3).r);
-    c+=vec3(.92,.94,.96)*mk*mix(.13,.62,air.w);}
-  c+=vec3(.10,.13,.18)*air.w*.22*exp(-ml*.42)*(.5-.5*cos(moon.w*6.2831853));
-  // Zirren: gestreckt, langsam, hoch
-  vec2 p=d.xz/(d.y+.16);float t=air.x*.00042;
-  float warp=texture(tR,p*.07+vec2(t,0.)).b-.5;
-  float ci=texture(tR,vec2(p.x*.055+p.y*.035,p.y*.16)+warp*.13+vec2(t*1.6,0.)).r;
-  float cj=texture(tR,vec2(p.x*.17+p.y*.10,p.y*.42)+warp*.3+vec2(t*2.6,.3)).b;
-  float cir=smoothstep(.50,.92,ci+.34*(cj-.5))*smoothstep(.03,.16,y)*(1.-.85*smoothstep(.17,.36,y))*.40;
-  // Quellwolken weit hinter dem Massiv
-  vec2 u=vec2(atan(d.x,d.z)*1.05+t*2.2,y*2.7);
-  float cu=texture(tR,u*vec2(.62,.70)+vec2(.13,.02)).r*.72+texture(tR,u*vec2(2.1,2.3)+vec2(t*2.,.4)).b*.30+texture(tR,u*5.9).b*.10;
-  float lay=smoothstep(.0,.05,y)*(1.-smoothstep(.09,.30,y));
-  float den=smoothstep(.60,.80,cu*(.60+.50*lay)+.075*lay);
-  float up=texture(tR,(u+vec2(sun.x*.05,.035+.03*sun.y))*vec2(.62,.70)+vec2(.13,.02)).r;
-  float li=clamp(.62+(cu-up)*2.4,.12,1.);
-  float bk=max(dot(d,sun),0.);
-  vec3 cc=sunC*(.30*li+.25*pow(bk,8.))+amb*.62+glow*vec3(.30,.11,.06)*li;
-  vec3 hi=sunC*(.21+.3*pow(bk,10.))+amb*.60+glow*vec3(.40,.15,.10);
-  c=mix(c,hi,cir);c=mix(c,mix(cc,fogC,.30),den*.86);
+  float dark=air.w*(1.-.86*moonP.w);
+  if(dark>.03){
+    // Milchstraße im echten galaktischen Koordinatensystem
+    vec2 a=vec2(atan(d.x,d.z),asin(clamp(d.y,-1.,1.))-E0)/DOME;float rr=dot(a,a)*.25;
+    float z=(1.-rr)/(1.+rr),k=(1.+z)*.5;vec2 b=a*k;
+    vec3 g=gal*vec3(b.x,b.y*cos(C0)+z*sin(C0),-b.y*sin(C0)+z*cos(C0));
+    float lat=asin(clamp(g.z,-1.,1.)),lon=atan(g.y,g.x);
+    float core=exp(-lon*lon*1.1);
+    float n=texture(tR,vec2(lon,lat)*.33+.11).r*.55+texture(tR,vec2(lon,lat)*1.2+.4).b*.30+texture(tR,vec2(lon,lat)*3.7+.2).b*.15;
+    float band=exp(-lat*lat/(.022+.030*core))*(.50+.85*core)*smoothstep(.22,.72,n);
+    float rift=smoothstep(.46,.66,(texture(tR,vec2(lon*.55+.2,lat*.95+.37)).r*.65+texture(tR,vec2(lon*2.1,lat*2.9)).b*.35)+.10*core)*exp(-pow((lat-.02)/.075,2.))*smoothstep(-.6,.2,cos(lon));
+    c+=dark*mix(vec3(.020,.024,.034),vec3(.040,.034,.029),core)*band*(1.-.80*rift)*smoothstep(.02,.20,y);
+  }
+  if(met.w>=0.){
+    vec2 r=vec2(cos(met.z),-abs(sin(met.z))),v=s-met.xy;float L=.115,l=dot(v,r),head=met.w*L*1.5;
+    float across=abs(dot(v,vec2(-r.y,r.x))),tail=smoothstep(head-L*.62,head,l)*step(l,head);
+    c+=vec3(.80,.90,1.)*air.w*tail*tail*exp(-across*across*2.6e6)*sin(3.14159*met.w)*1.1;
+  }
+  // Mond: echte Karte, Kraterrelief im Streiflicht, aschgraues Licht der Erde
+  float moonA=0.;
+  vec3 mr=normalize(cross(vec3(0.,1.,0.),moonD)),mu=cross(moonD,mr);
+  const float MR=.0092;
+  vec2 m=vec2(dot(d,mr),dot(d,mu))/MR;float ml=length(m),px=2./(view.x*cam.z*MR);
+  if(moonP.z>0.&&dot(d,moonD)>0.){
+    if(ml<1.+px){
+      float ca=cos(moonP.x),sa=sin(moonP.x);
+      vec2 w=vec2(m.x*ca-m.y*sa,m.x*sa+m.y*ca);
+      vec3 t=texture(tM,vec2(.5+w.x*.4902,.5-w.y*.4902),-.7).rgb;
+      vec2 rl=(t.gb*2.-1.)*1.25;rl=vec2(rl.x*ca+rl.y*sa,-rl.x*sa+rl.y*ca);
+      float z=sqrt(max(0.,1.-dot(m,m)));
+      vec3 n=normalize(vec3(m+rl,z+.02));
+      float m0=max(dot(n,moonL),0.)*smoothstep(-.10,.10,dot(vec3(m,z),moonL));
+      float I=2.*m0/(m0+max(z,.10)+.02);
+      float alb=t.r*t.r*1.22;
+      vec3 warm=mix(vec3(1.,.70,.42),vec3(1.,.975,.93),smoothstep(.03,.12,moonD.y));
+      moonA=(1.-smoothstep(1.-px,1.+px*.4,ml))*moonP.z;
+      vec3 disc=warm*alb*I*mix(.34,.60,air.w)+vec3(.55,.70,1.)*alb*.010*(1.-moonP.y)*air.w;
+      c=mix(c,c*mix(1.,.55,air.w)+disc,moonA);
+    }
+    float h=max(ml-1.,0.);
+    c+=vec3(.62,.74,.95)*moonP.z*pow(moonP.y,1.4)*air.w*(.046*exp(-h*1.1)+.0095*exp(-h*.24))*(1.-moonA);
+  }
+  vec4 w=clouds(d);
+  float bk=max(dot(d,sun),0.),mg=air.w*moonP.z*moonP.y*(.10*exp(-ml*.10)+.16*exp(-ml*.42));
+  vec3 ml2=vec3(.55,.66,.86)*mg;
+  // Streulicht der Luft färbt auch die Wolken
+  vec3 cc=sunC*(.30*w.w+.25*pow(bk,8.))+amb*.62+glow*vec3(.30,.11,.06)*w.w+ml2;
+  vec3 hi=sunC*(.21+.3*pow(bk,10.))+amb*.60+glow*vec3(.40,.15,.10)+ml2;
+  c=mix(c,hi,w.x);c=mix(c,mix(cc,fogC,.30),w.y*.86);
   o=vec4(tone(c)+dither(gl_FragCoord.xy),1.);
 }`
+// Katalogsterne: Punkt je Stern, vom Gelände verdeckt, von Wolken und Mondlicht gedämpft
+const STAR_VS=HEAD+COMMON+`
+layout(location=0)in vec4 star;layout(location=1)in float bv;   // Richtung äquatorial, Größe · Farbindex
+uniform mat3 eq;out vec4 col;out float core;
+const float E0=.16755161,C0=.55850536;
+void main(){
+  gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=1.;col=vec4(0.);core=0.;
+  vec3 l=eq*star.xyz;if(l.y<.0||l.z<-.45)return;
+  float yy=l.y*cos(C0)-l.z*sin(C0),zz=l.y*sin(C0)+l.z*cos(C0),k=2./(1.+zz)*DOME;
+  float a=l.x*k,e=E0+yy*k;
+  vec3 d=vec3(cos(e)*sin(a),sin(e),cos(e)*cos(a));
+  float x=d.x*cam.y-d.z*cam.x,z=d.x*cam.x+d.z*cam.y;if(z<.1)return;
+  float mag=star.w+.28*(1./(l.y+.06)-1.);
+  float sep=1.-dot(d,moonD);
+  float limit=7.6-9.*(1.-air.w)-moonP.w*(2.3+3.2*exp(-sep*55.));
+  float b=clamp(1.75*pow(.715,mag),0.,1.6)*smoothstep(-.2,2.0,limit-mag);
+  if(b<.012)return;
+  vec4 w=clouds(d);b*=(1.-w.y)*(1.-min(1.,w.x*2.1));
+  // Jeder Stern funkelt eigenständig, tief stehende stärker
+  float id=fract(sin(dot(star.xyz,vec3(127.1,311.7,74.7)))*43758.5);
+  float tw=sin(air.x*(1.7+4.1*id)+id*90.)*sin(air.x*(.9+2.3*fract(id*7.))+id*37.);
+  b*=1.+tw*(.05+.20*pow(1.-l.y,3.));
+  vec3 c=mix(vec3(.66,.78,1.),vec3(1.,.98,.95),smoothstep(-.2,.45,bv));
+  c=mix(c,vec3(1.,.80,.56),smoothstep(.5,1.6,bv)*.85);
+  float px=view.x/390.;
+  gl_PointSize=max(2.4,px*(1.35+3.3*b*b));core=mix(5.5,13.,clamp(b,0.,1.));
+  gl_Position=vec4(x*cam.z,d.y*cam.z*view.x/view.y+cam.w*z,z*.9999,z);
+  col=vec4(c,min(b,1.));
+}`
+const STAR_FS=HEAD+`in vec4 col;in float core;out vec4 o;void main(){vec2 p=gl_PointCoord*2.-1.;float r=dot(p,p);float a=(exp(-r*core)+.10*exp(-r*2.6))*smoothstep(1.,.55,r);o=vec4(mix(col.rgb,vec3(1.),.35*a)*col.a*a,1.);}`
 // Wolkenbänke: stehende Schleier zwischen den Graten, weich gegen das Gelände
 const MIST_VS=HEAD+COMMON+PROJ+`
 layout(location=0)in vec4 a;layout(location=1)in vec4 b;out vec3 P;out vec2 u;flat out vec4 k;   // x,y,z,Breite · Höhe,Dichte,Saat,Tempo
@@ -376,7 +454,9 @@ void main(){
   float top=texture(tR,p+vec2(sun.x*.03,.045)).r;
   float li=clamp(.60+(n-top)*1.7+.35*(u.y-.5),.1,1.15);
   float s=max(dot(normalize(P-eye),sun),0.);
-  float sh=mix(.30,1.,texture(tS,muv(P.xz)).r);
+  // Bodenschatten gilt nur bodennah und gemittelt, sonst zeichnet er senkrechte Streifen
+  float sd=0.;for(int i=-3;i<4;i++)sd+=texture(tS,muv(P.xz+vec2(float(i)*.12,0.))).r;
+  float sh=mix(.30,1.,mix(sd/7.,1.,smoothstep(.05,.45,P.y-g/9.)));
   vec3 c=sunC*(.34*li*sh+.35*pow(s,8.))+amb*.72;
   vec4 f=fog(P);c=mix(c,f.rgb,f.a*.7);
   o=vec4(tone(c),a);
@@ -416,14 +496,20 @@ function light(e){
   return {zenith:v(1),horizon:v(2),amb:v(3),fog:v(4),sun:T.map(x=>x*s(5)*smooth(-3.2,1.2,e)),glow:s(6),expo:s(7)}
 }
 
+// Äquatorial (J2000) -> galaktisch
+const GAL=[[-.0548756,-.8734371,-.4838350],[.4941094,-.4448296,.7469822],[-.8676661,-.1980764,.4559838]]
+const CLEAR={power:0,lit:0,up:0,tilt:0,dir:[0,-1,0],light:[0,0,1],beam:[-.62,.5,-.6]}
+
 /* ------------------------------------------------------------------- Daten -- */
 async function load(base){
   if(typeof DecompressionStream==='undefined')throw new Error('DecompressionStream fehlt')
   const get=async u=>{const r=await fetch(base+u);if(!r.ok)throw new Error(u+' '+r.status);return r}
-  const [bin,img,route]=await Promise.all([
+  const [bin,img,route,sky,moon]=await Promise.all([
     get('terrain.bin').then(r=>new Response(r.body.pipeThrough(new DecompressionStream('deflate'))).arrayBuffer()),
     get('trees.webp').then(r=>r.blob()).then(b=>createImageBitmap(b,{premultiplyAlpha:'none',colorSpaceConversion:'none'})),
-    get('route.json').then(r=>r.json())])
+    get('route.json').then(r=>r.json()),
+    fetch('./assets/summit/stars.bin').then(r=>{if(!r.ok)throw new Error('stars.bin');return r.arrayBuffer()}),
+    fetch('./assets/summit/moon.webp').then(r=>r.blob()).then(b=>createImageBitmap(b,{premultiplyAlpha:'none',colorSpaceConversion:'none'}))])
   const head=new Int32Array(bin,0,8);if(head[0]!==W||head[1]!==H)throw new Error('terrain.bin: Format')
   const raw=new Uint8Array(bin,32),n=W*H,q=head[2],h=new Float32Array(n)
   const row=new Int32Array(W),prev=new Int32Array(W)
@@ -441,7 +527,7 @@ async function load(base){
   // Halbe Auflösung genügt für die weichen Masken
   const w=W/2,l=H/2,mask=new Uint8Array(w*l*4)
   for(let y=0,i=0;y<l;y++)for(let x=0;x<w;x++,i++){const k=(y>>1)*(w/2)+(x>>1);mask[4*i]=snow[i];mask[4*i+1]=flow[i];mask[4*i+2]=wood[k];mask[4*i+3]=ice[k]}
-  return {h,mask,wood,img,route}
+  return {h,mask,wood,img,route,sky,moon}
 }
 function sampler(h){return (x,z)=>{const a=clamp((x-X0)/DX-.5,0,W-1.001),b=clamp(z/DX-.5,0,H-1.001),i=a|0,j=b|0,u=a-i,v=b-j,k=j*W+i
   return (h[k]*(1-u)+h[k+1]*u)*(1-v)+(h[k+W]*(1-u)+h[k+W+1]*u)*v}}
@@ -458,7 +544,7 @@ async function create(canvas,opt){
   function start(vs,fs){const p=gl.createProgram();for(const [t,s] of [[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,fs]]){const h=gl.createShader(t);gl.shaderSource(h,s);gl.compileShader(h);gl.attachShader(p,h);p['s'+t]=h}
     gl.linkProgram(p);return p}
   const src={noise:[QUAD_VS,NOISE_FS],rock:[QUAD_VS,ROCK_FS],normal:[QUAD_VS,NORMAL_FS],aux:[QUAD_VS,AUX_FS],shadow:[QUAD_VS,SHADOW_FS],terrain:[TERRAIN_VS,TERRAIN_FS],
-    water:[WATER_VS,WATER_FS],tree:[TREE_VS,TREE_FS],sky:[QUAD_VS,SKY_FS],mist:[MIST_VS,MIST_FS],flake:[FLAKE_VS,FLAKE_FS],route:[ROUTE_VS,ROUTE_FS]}
+    water:[WATER_VS,WATER_FS],tree:[TREE_VS,TREE_FS],sky:[QUAD_VS,SKY_FS],star:[STAR_VS,STAR_FS],mist:[MIST_VS,MIST_FS],flake:[FLAKE_VS,FLAKE_FS],route:[ROUTE_VS,ROUTE_FS]}
   const P={};for(const k in src)P[k]=start(...src[k])
   // Übersetzung im Treiber-Thread abwarten statt den Hauptthread zu blockieren
   if(par)for(const k in P)while(!gl.isContextLost()&&!gl.getProgramParameter(P[k],par.COMPLETION_STATUS_KHR))await new Promise(r=>setTimeout(r,12))
@@ -474,7 +560,7 @@ async function create(canvas,opt){
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,filter);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,mip?gl.LINEAR_MIPMAP_LINEAR:filter)
     gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,wrap);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,wrap);return t}
   const E=gl.CLAMP_TO_EDGE,R=gl.REPEAT,fbo=gl.createFramebuffer(),empty=gl.createVertexArray()
-  const UNIT={tH:0,tN:1,tA:2,tS:3,tR:4,tT:5,tF:6,tP:7,tG:9}
+  const UNIT={tH:0,tN:1,tA:2,tS:3,tR:4,tT:5,tF:6,tP:7,tG:9,tK:10,tM:11}
   function bind(name,t){gl.activeTexture(gl.TEXTURE0+UNIT[name]);gl.bindTexture(gl.TEXTURE_2D,t)}
   function use(k){gl.useProgram(P[k]);for(const n in UNIT)if(U[k][n]!==undefined)gl.uniform1i(U[k][n],UNIT[n]);return U[k]}
   function pass(k,t,w,h,mip,set){gl.bindFramebuffer(gl.FRAMEBUFFER,fbo);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0)
@@ -510,6 +596,12 @@ async function create(canvas,opt){
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,E);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,E)
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAX_LEVEL,6);bind('tT',tTree);data.img.close&&data.img.close();await pause()
 
+  // Mondkarte und Himmelstabelle
+  function image(img){gl.activeTexture(gl.TEXTURE0+8);const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE,img);gl.generateMipmap(gl.TEXTURE_2D)
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,E);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,E);img.close&&img.close();return t}
+  bind('tM',image(data.moon))
+  gl.activeTexture(gl.TEXTURE0+8);const tSky=tex(48,40,gl.RGBA16F,gl.RGBA,gl.FLOAT,null,gl.LINEAR,E);bind('tK',tSky)
+
   /* Netz: Keil, dessen Zeilen dort dicht liegen, wo die Kamera sie sieht */
   const cols=Math.round(470*Math.sqrt(clamp(o.detail,.35,1.2))),zs=[]
   for(let z=.12;z<14.3;){zs.push(z);z+=clamp(z<6.4?z*.0075:z<10.4?.0175:.036,.009,.05)/Math.sqrt(clamp(o.detail,.35,1.2))}
@@ -543,6 +635,14 @@ async function create(canvas,opt){
   gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,4,gl.FLOAT,false,20,0);gl.vertexAttribDivisor(0,1)
   gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,4,gl.UNSIGNED_BYTE,true,20,16);gl.vertexAttribDivisor(1,1);gl.bindVertexArray(null)
 
+  /* Sterne: Katalog bis 6. Größe, darunter eine zufällige Hintergrundpopulation, zur Milchstraße hin dichter */
+  const cat=new DataView(data.sky),nCat=cat.byteLength/6,nBack=4200,stars=new Float32Array((nCat+nBack)*5)
+  for(let i=0;i<nCat;i++){const a=cat.getUint16(i*6,true)/65535*2*Math.PI,e=cat.getInt16(i*6+2,true)/32767*Math.PI/2,c=Math.cos(e);stars.set([c*Math.cos(a),c*Math.sin(a),Math.sin(e),cat.getUint8(i*6+4)/28-2,cat.getUint8(i*6+5)/100-.4],i*5)}
+  for(let i=nCat;i<nCat+nBack;){const z=rnd()*2-1,a=rnd()*2*Math.PI,c=Math.sqrt(1-z*z),v=[c*Math.cos(a),c*Math.sin(a),z],b=GAL[2][0]*v[0]+GAL[2][1]*v[1]+GAL[2][2]*v[2]
+    if(rnd()>.30+.70*Math.exp(-b*b/.05))continue;stars.set([...v,6+1.5*Math.pow(rnd(),.6),.1+1.1*rnd()],i*5);i++}
+  const vStar=gl.createVertexArray();gl.bindVertexArray(vStar);buffer(gl.ARRAY_BUFFER,stars)
+  gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,4,gl.FLOAT,false,20,0);gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,1,gl.FLOAT,false,20,16);gl.bindVertexArray(null)
+
   //                x    y    z    Breite Höhe Dichte Saat Tempo
   const banks=new Float32Array([ -1.6,1.30,9.0,3.6,.62,.62,1.7,1.0, 1.9,1.05,8.6,3.4,.52,.60,2.9,1.2, .1,.52,7.15,5.2,.46,.50,3.3,.9, -.9,.22,6.3,4.6,.26,.42,5.1,.8 ])
   const vMist=gl.createVertexArray();gl.bindVertexArray(vMist);buffer(gl.ARRAY_BUFFER,banks)
@@ -555,17 +655,27 @@ async function create(canvas,opt){
   const vRoute=gl.createVertexArray();gl.bindVertexArray(vRoute);buffer(gl.ARRAY_BUFFER,strip);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,4,gl.FLOAT,false,0,0);gl.bindVertexArray(null)
   function along(t){t=clamp(t,0,1);let i=1;while(i<path.length-1&&path[i][3]<t)i++;const a=path[i-1],b=path[i],u=(t-a[3])/((b[3]-a[3])||1);return [0,1,2].map(k=>mix(a[k],b[k],u))}
 
-  let shadowKey='',last=null,share=1
+  let shadowKey='',skyKey='',air=null,last=null,share=1
   const summit=path[path.length-1].slice(0,3)
   function camera(c){const w=canvas.width,h=canvas.height;return {e:c.eye,s:Math.sin(c.yaw),c:Math.cos(c.yaw),f:c.lens,hz:c.horizon,w,h}}
   function project(p,c){c=camera(c||last);const x=p[0]-c.e[0],y=p[1]-c.e[1],z=p[2]-c.e[2],u=x*c.c-z*c.s,d=x*c.s+z*c.c
     return {x:.5+.5*u*c.f/d,y:.5-.5*(y*c.f*c.w/c.h/d+c.hz),depth:d,visible:d>0}}
 
   function render(s){
-    const L=light(s.elevation),night=smooth(-3,-11,s.elevation),M=s.moonLight*night
+    const L=light(s.elevation),night=smooth(-3,-11,s.elevation),m=s.moon||CLEAR,M=m.power
     const e=Math.max(s.elevation,1.6)*Math.PI/180,a=s.azimuth*Math.PI/180
     let dir=[Math.cos(e)*Math.sin(a),Math.sin(e),Math.cos(e)*Math.cos(a)],sun=L.sun,low=mix(3.4,-1,smooth(-3.4,3.2,s.elevation))
-    if(s.elevation<-3.4){dir=[-.62,.50,-.60];const n=Math.hypot(...dir);dir=dir.map(x=>x/n);sun=[.105,.145,.215].map(x=>x*(.35+.65*M)*smooth(-3.4,-8,s.elevation));low=-1}
+    if(s.elevation<-3.4){const f=smooth(-3.4,-8,s.elevation),b=M>.02?m.beam:CLEAR.beam,n=Math.hypot(...b),w=smooth(9,34,m.altitude||0)
+      // Mondlicht fällt von der Seite ein, auf der der Mond im Bild steht; ohne Mond bleibt Sternenlicht
+      dir=b.map(x=>x/n);sun=[0,1,2].map(i=>f*(mix([.165,.140,.125][i],[.132,.168,.232][i],w)*M+[.020,.029,.046][i]*(1-M)));low=-1
+      L.amb=L.amb.map(x=>x*mix(1,.86+.40*M,f));L.fog=L.fog.map(x=>x*mix(1,.74+.42*M,f))}
+    const sk=(Math.round(s.elevation*4)/4)+'|'+Math.round(s.azimuth)
+    if(sk!==skyKey&&(s.elevation>-13||!air)){skyKey=sk
+      const lum=c=>.2126*c[0]+.7152*c[1]+.0722*c[2]
+      air=window.ORVIA.summitSky.atmosphere(s.elevation,s.azimuth,.50*lum(L.zenith)+.42*lum(L.horizon))
+      gl.activeTexture(gl.TEXTURE0+UNIT.tK);gl.bindTexture(gl.TEXTURE_2D,tSky);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA16F,48,40,0,gl.RGBA,gl.FLOAT,air.lut)}
+    // Dunst nimmt die Farbe des gerechneten Horizonts an
+    L.fog=L.fog.map((x,i)=>mix(x,air.low[i]*.62,.55*(1-night)*smooth(15,4,s.elevation)))
     const key=dir.map(x=>x.toFixed(3)).join()+low.toFixed(2)
     if(key!==shadowKey){pass('shadow',tShadow,W,H,false,u=>{gl.uniform3fv(u.dir,dir);gl.uniform1f(u.low,low)});shadowKey=key;bind('tS',tShadow)}
     const w=canvas.width,h=canvas.height;gl.viewport(0,0,w,h);last=s.camera
@@ -573,19 +683,38 @@ async function create(canvas,opt){
     function set(k){const u=use(k)
       gl.uniform3fv(u.eye,c.e);gl.uniform3fv(u.sun,dir);gl.uniform3fv(u.sunC,sun);gl.uniform3fv(u.skyT,L.zenith);gl.uniform3fv(u.skyH,L.horizon);gl.uniform3fv(u.amb,L.amb);gl.uniform3fv(u.fogC,L.fog)
       gl.uniform4f(u.cam,c.s,c.c,c.f,c.hz);gl.uniform4f(u.season,s.season.snowline,s.season.fresh,s.season.autumn,s.season.winter);gl.uniform4f(u.air,s.time,haze,s.mist,night)
-      gl.uniform2f(u.view,w,h);gl.uniform1f(u.glow,L.glow);gl.uniform1f(u.expo,L.expo);gl.uniform1f(u.wet,s.season.melt);return u}
+      gl.uniform2f(u.view,w,h);gl.uniform1f(u.glow,L.glow);gl.uniform1f(u.expo,L.expo*(1-.20*s.season.winter*smooth(6,16,s.elevation)));gl.uniform1f(u.wet,s.season.melt)
+      gl.uniform2f(u.cloud,s.clouds?s.clouds.high:.8,s.clouds?s.clouds.low:.8);gl.uniform3fv(u.moonD,m.dir);gl.uniform3fv(u.moonL,m.light);gl.uniform4f(u.moonP,m.tilt,m.lit,m.up,M);return u}
     gl.colorMask(true,true,true,true);gl.depthMask(true);gl.clear(gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.disable(gl.BLEND)
     set('tree');gl.bindVertexArray(vTree);gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,Math.floor(trees.length*share));gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE)
     set('terrain');gl.bindVertexArray(vTerrain);gl.drawElements(gl.TRIANGLES,index.length,gl.UNSIGNED_INT,0)
     set('water');gl.bindVertexArray(empty);gl.drawArrays(gl.TRIANGLE_STRIP,0,4)
-    let u=set('sky');gl.uniform4f(u.moon,...s.moon);gl.drawArrays(gl.TRIANGLES,0,3)
-    gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false)
+    let u=set('sky');const Q=s.stars||[[1,0,0],[0,1,0],[0,0,1]],G=GAL.map(g=>Q.map(h=>g[0]*h[0]+g[1]*h[1]+g[2]*h[2]))
+    gl.uniformMatrix3fv(u.gal,true,G.flat());gl.uniform4f(u.met,...(s.meteor||[0,0,0,-1]));gl.drawArrays(gl.TRIANGLES,0,3)
+    gl.enable(gl.BLEND);gl.depthMask(false)
+    if(night>.08&&s.stars){u=set('star');gl.uniformMatrix3fv(u.eq,true,Q.flat());gl.blendFunc(gl.ONE,gl.ONE);gl.bindVertexArray(vStar);gl.drawArrays(gl.POINTS,0,nCat+nBack)}
+    gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false)
     if(s.route&&s.route.alpha>0){u=set('route');gl.uniform1f(u.px,w*.0042);gl.uniform1f(u.done,s.route.progress);gl.uniform1f(u.alpha,s.route.alpha);gl.bindVertexArray(vRoute);gl.drawArrays(gl.TRIANGLE_STRIP,0,path.length*2)}
     set('mist');gl.bindVertexArray(vMist);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,4)
     if(s.snowfall>.01){u=set('flake');gl.uniform1f(u.amount,s.snowfall);gl.bindVertexArray(empty);gl.disable(gl.DEPTH_TEST);gl.drawArrays(gl.POINTS,0,90)}
     gl.depthMask(true);gl.bindVertexArray(null)
   }
-  return {render,project,along,summit,path,ground:at,gl,stats:{vertices:vert.length/3,triangles:index.length/3,trees:trees.length},
+  /* Fertigstellung statt Aufrufabstand: jedes Bild wird mit einem Pixel zurückgelesen. Das erzwingt,
+     dass Treiber und Grafikchip wirklich fertig sind. Zusätzlich GPU-Uhr, wo der Browser sie freigibt. */
+  async function benchmark(s,n=40){
+    const clock=gl.getExtension('EXT_disjoint_timer_query_webgl2'),px=new Uint8Array(4),wall=[],submit=[],gpu=[]
+    for(let i=0;i<n+4;i++){
+      await new Promise(r=>requestAnimationFrame(r))
+      const q=clock&&gl.createQuery();if(q)gl.beginQuery(clock.TIME_ELAPSED_EXT,q)
+      const t=performance.now();render({...s,time:s.time+i*.016});const c=performance.now()
+      if(q)gl.endQuery(clock.TIME_ELAPSED_EXT)
+      gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);const e=performance.now()
+      if(i>3){submit.push(c-t);wall.push(e-t);if(q&&gl.getQueryParameter(q,gl.QUERY_RESULT_AVAILABLE)&&!gl.getParameter(clock.GPU_DISJOINT_EXT))gpu.push(gl.getQueryParameter(q,gl.QUERY_RESULT)/1e6)}
+      if(q)gl.deleteQuery(q)}
+    const at=(a,p)=>a.length?a.sort((x,y)=>x-y)[Math.min(a.length-1,Math.floor(a.length*p))]:null
+    return {frame:at(wall,.5),slow:at(wall,.95),submit:at(submit,.5),gpu:at(gpu,.5),width:canvas.width,height:canvas.height,frames:wall.length}
+  }
+  return {render,benchmark,project,along,summit,path,ground:at,gl,stats:{vertices:vert.length/3,triangles:index.length/3,trees:trees.length},
     treeShare(v){share=clamp(v,.2,1)},finish(){gl.finish()},lost:()=>gl.isContextLost()}
 }
 window.ORVIA=window.ORVIA||{}

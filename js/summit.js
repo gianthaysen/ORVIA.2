@@ -10,41 +10,9 @@
   layer.append(canvas);today.before(layer)
   const still=matchMedia('(prefers-reduced-motion: reduce)')
 
-  /* ------------------------------------------------ Sonne, Mond, Jahreszeit */
-  const DAY=864e5
+  /* Sonne, Mond, Sterne und Jahreszeit rechnet js/summit-sky.js */
   let fixed=null                                            // Vorschauzeit, nur über ORVIA.summit.preview
-  const now=()=>fixed||new Date()
-  function yearDay(d){return (Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())-Date.UTC(d.getFullYear(),0,1))/DAY}
-  function zone(d){
-    const y=d.getFullYear(),jan=-new Date(y,0,1).getTimezoneOffset(),jul=-new Date(y,6,1).getTimezoneOffset()
-    return {dst:(-d.getTimezoneOffset()-Math.min(jan,jul))/60,south:jan>jul}
-  }
-  // Standort wird bewusst nicht abgefragt: Alpenbreite 47°, Sonnenhöchststand 12:20 Zonenzeit.
-  function sky(d){
-    const z=zone(d),n=yearDay(d)+(z.south?182.6:0),dec=-23.44*Math.cos((n+10)/365.25*2*Math.PI)*Math.PI/180,lat=47*Math.PI/180
-    const hour=d.getHours()+d.getMinutes()/60+d.getSeconds()/3600-z.dst-12.33,H=hour*15*Math.PI/180
-    const elevation=Math.asin(Math.sin(lat)*Math.sin(dec)+Math.cos(lat)*Math.cos(dec)*Math.cos(H))*180/Math.PI
-    const set=Math.acos(clamp(-Math.tan(lat)*Math.tan(dec),-1,1))*12/Math.PI
-    // Blickrichtung so gewählt, dass die Sonne fast immer seitlich steht und das Relief zeichnet
-    const t=hour/set,azimuth=t<-.25?mix(180,114,Math.pow(clamp((-t-.25)/.75,0,1),.55)):mix(180,250,Math.pow(clamp((t+.25)/1.25,0,1),.5))
-    return {elevation,azimuth,t,n:n%365.25}
-  }
-  //      Tag Schneegrenze Frische Herbst Winter Schmelze
-  const YEAR=[[-22,-.32,0,0,.96,0],[15,-.45,0,0,1,0],[68,-.05,.1,0,.62,.4],[108,.55,1,0,0,1],[150,.84,.65,0,0,.8],[200,1.02,.25,0,0,.5],
-    [255,.98,0,.25,0,.35],[290,.76,0,1,0,.3],[322,.25,0,.4,.3,.1],[343,-.32,0,0,.96,0],[380,-.45,0,0,1,0]]
-  function season(n){
-    let i=0;while(i<YEAR.length-2&&YEAR[i+1][0]<n)i++
-    const a=YEAR[i],b=YEAR[i+1],t=ease(clamp((n-a[0])/(b[0]-a[0]),0,1)),v=k=>mix(a[k],b[k],t)
-    return {snowline:v(1),fresh:v(2),autumn:v(3),winter:v(4),melt:v(5)}
-  }
-  function world(){
-    const d=now(),s=sky(d),y=season(s.n),phase=((d-Date.UTC(2000,0,6,18,14))/DAY/29.530588)%1
-    const morning=Math.exp(-(((s.t+.95)/.45)**2)),evening=Math.exp(-(((s.t-1)/.35)**2))
-    const roll=(Math.sin(Math.floor(d/DAY)*12.9898)*43758.5453)%1,flakes=Math.abs(roll)<.5?.35+.5*Math.abs(roll):0
-    return {elevation:s.elevation,azimuth:s.azimuth,season:y,mist:.025+(.15+.12*y.autumn)*morning+(.045+.05*y.autumn)*evening,haze:.013,
-      moon:[-.150,.196,.969,phase],moonLight:.5-.5*Math.cos(phase*2*Math.PI),snowfall:flakes*clamp((y.winter-.6)*2.5,0,1),
-      period:s.elevation<-6?'nacht':s.elevation<9?(s.t<0?'morgen':'abend'):'tag'}
-  }
+  const world=()=>window.ORVIA.summitSky.world(fixed||new Date())
   // Himmel als Platzhalter und Kontraststeuerung der weißen Schrift: ohne WebGL-Zugriff berechnet
   function tint(){
     const e=env.elevation,k=[[-18,8,14,34,18,32,62],[-4,38,54,100,122,104,140],[4,62,92,150,186,158,160],[14,52,98,166,150,180,206],[40,38,88,160,150,188,222]]
@@ -149,7 +117,7 @@
       if(size(true))dirty=true
       if(dirty){
         scene.treeShare(1)
-        try{scene.render({...env,time,camera:detail?goalCamera():camera(),route:detail?null:route})}
+        try{scene.render({...env,time,camera:detail?goalCamera():camera(),route:detail?null:route,meteor:null})}
         catch(e){fail(e);return}
         layer.classList.add('rendered')
         dirty=false
@@ -172,7 +140,7 @@
     if(moving||dirty){
       time+=(drawn?Math.min(t-drawn,120):16)/1000*rate
       const c=camera(),w=1-intro,open=1-ease(intro)
-      try{scene.render(Object.assign({},env,{time,camera:c,haze:env.haze+.05*open,mist:env.mist+.22*open,route}))}catch(e){fail(e);return}
+      try{scene.render(Object.assign({},env,{time,camera:c,haze:env.haze+.05*open,mist:env.mist+.22*open,route,meteor:ORVIA.summitSky.meteor(time)}))}catch(e){fail(e);return}
       if(!layer.classList.contains('rendered'))layer.classList.add('rendered')
       if(moving&&continuous&&drawn){
         measure(t-drawn)
@@ -278,6 +246,8 @@
     setLandscape(base){if(base!==landscape){landscape=base;reset()}},
     /** Tages- und Jahreszeit prüfen: preview('2026-10-20T07:10') · zurück: preview() */
     preview(d){fixed=d?new Date(d):null;env=world();envAt=performance.now();tint();dirty=true;wake();return env},
+    /** Reale Rechenzeit je Bild inklusive Fertigstellung auf dem Grafikchip */
+    async benchmark(n){if(!scene)return null;const r=await scene.benchmark({...env,time,camera:camera(),route:null},n);dirty=true;wake();return r},
     get state(){return {reading,renderWidth:canvas.width,renderHeight:canvas.height,ready:!!scene,failed,freeze,step,intro,scroll,env,stats:scene&&scene.stats}}
   }
   window.ORVIA=window.ORVIA||{};window.ORVIA.summit=api
