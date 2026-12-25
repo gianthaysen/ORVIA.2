@@ -2146,7 +2146,7 @@ function renderAdaptCard(){
 }
 function adaptChoose(choice){var d=currentDecision();if(!d)return;var e=entry(todayStr());e.adaptChoice={action:d.todayAction,choice:choice};if(typeof save==='function')save();renderAdaptCard();if(typeof toast==='function')toast(choice==='original'?'' + _uiT('ui.als_hinweis_angezeigt') + '':'' + _uiT('ui.anpassung_uebernommen') + '');}
 function adaptReopen(){var e=entry(todayStr());if(e.adaptChoice){delete e.adaptChoice;if(typeof save==='function')save();}renderAdaptCard();}
-function adaptFeelDifferent(){var mf=document.getElementById('morningForm');if(mf)mf.scrollIntoView({behavior:'smooth',block:'start'});if(typeof toast==='function')toast('' + _uiT('ui.passe_deinen_check_in_an') + '');}
+function adaptFeelDifferent(){expandCheckinCard();var mf=document.getElementById('morningForm');if(mf)mf.scrollIntoView({behavior:'auto',block:'start'});if(typeof toast==='function')toast('' + _uiT('ui.passe_deinen_check_in_an') + '');}
 /* ============ MORGEN ============ */
 function checkinContextHint(){
   var hints=[];
@@ -6518,6 +6518,7 @@ function gmPrimeWideResolve(force){
       if(owner!==(ORVIA.user&&ORVIA.user.id)||t!==todayStr())return;
       if(r&&r.success){
         gmStashResolved({date:t,days:14,resolved:(r.data&&r.data.resolved)||{},entries:(r.data&&r.data.entries)||[]});
+        gmPaintFreshness();
         if(force&&ORVIA.uiRefresh&&ORVIA.uiRefresh.schedule){
           ORVIA.uiRefresh.schedule([],{protectInput:true});
         }else if(!ORVIA.hydrating){
@@ -6698,12 +6699,15 @@ function gmBbBalance(pts){
 /* Lädt eine Tages-Serie asynchron in einen vorhandenen Slot. Nur innerHTML-Ersatz
    (keine Listener → keine DOM-/Listener-Akkumulation bei mehrfachem Öffnen).
    Fehlend/leer/offline ⇒ ehrlicher Leerzustand, NIE 0/erfundene Kurve. */
-function gmLoadSeriesInto(slotId,metricType,renderFn){
+function gmLoadSeriesInto(slotId,metricType,renderFn,day){
+  var target=document.getElementById(slotId);
+  if(!target)return;
+  var date=day||todayStr();
   try{
     var R=window.ORVIA&&ORVIA.seriesReader;if(!R||!R.read)return;
-    R.read({metricType:metricType,fromDate:todayStr(),today:todayStr(),fetchRows:gmSeriesFetch}).then(function(res){
-      var el=document.getElementById(slotId);if(!el)return;
-      if(res.state==='ok'&&res.series.length&&res.series[0].points.length){
+    R.read({metricType:metricType,fromDate:date,toDate:date,today:date,fetchRows:gmSeriesFetch}).then(function(res){
+      var el=document.getElementById(slotId);if(el!==target)return;
+      if(res.state==='ok'&&res.series.length&&res.series[0].metric_date===date&&res.series[0].points.length){
         var svg='';try{svg=renderFn(res.series[0].points);}catch(_){ }
         el.innerHTML=svg?(svg+(res.stale?'<div style="font-size:10px;color:var(--muted);font-weight:650">veraltet</div>':'')):('<div style="font-size:11px;color:var(--muted)">'+GM_NA+' — kein zeitlicher Verlauf gespeichert.</div>');
       }else if(res.state==='error'){
@@ -6711,7 +6715,7 @@ function gmLoadSeriesInto(slotId,metricType,renderFn){
       }else{
         el.innerHTML='<div style="font-size:11px;color:var(--muted)">'+GM_NA+' — kein zeitlicher Verlauf für diesen Tag gespeichert.</div>';
       }
-    }).catch(function(){var el=document.getElementById(slotId);if(el)el.innerHTML='<div style="font-size:11px;color:var(--muted)">'+GM_NA+'</div>';});
+    }).catch(function(){var el=document.getElementById(slotId);if(el===target)el.innerHTML='<div style="font-size:11px;color:var(--muted)">'+GM_NA+'</div>';});
   }catch(_){ }
 }
 /* --- GM6.1 §4: kanonische Stimmungsprojektion --------------------------------
@@ -6881,8 +6885,10 @@ function gmDeviceSyncRefresh(){
     if(Date.now()-_gmDevSync.fetchedAt<60000&&_gmDevSync.state==='ready')return;
     var repo=window.ORVIA&&ORVIA.repos&&ORVIA.repos.metrics;
     if(!repo||!repo.listProviders){_gmDevSync.state='unavailable';return;}
+    var syncOwner=window.ORVIA?.user?.id;
     _gmDevSync.state='loading';
     repo.listProviders().then(function(r){
+      if(syncOwner!==window.ORVIA?.user?.id){_gmDevSync={state:'idle',fetchedAt:0};return;}
       if(r&&r.success&&Array.isArray(r.data)&&r.data.length){
         var best=null;
         /* KF-019: connection_status, reauthentication_required und last_error_code
@@ -6899,6 +6905,18 @@ function gmDeviceSyncRefresh(){
           reauth:!!(best&&best.reauth),errCode:best?best.errCode:null,status:best?best.status:null,fetchedAt:Date.now()};
       }else{_gmDevSync={state:'none',provider:null,lastSyncAt:null,reauth:false,errCode:null,status:null,fetchedAt:Date.now()};}
       try{var stx=document.getElementById('syncTxt');if(stx)gmApplySyncLine();}catch(_){ }
+      // Never start repeated worker jobs on rapid foreground changes.
+      if(syncOwner&&gmGarminReady()&&_gmDevSync.status&&navigator.onLine&&!document.hidden&&
+         !_gmDevSync.errCode&&Date.now()-Date.parse(_gmDevSync.lastSyncAt)>1800000&&
+         window.ORVIA_CFG?.GARMIN_WORKER_URL&&_gmDevSyncNow.state==='idle'){
+        try{
+          var stamp='orvia_last_watch_request_'+syncOwner;
+          if(Date.now()-Number(localStorage.getItem(stamp)||0)>1800000){
+            localStorage.setItem(stamp,String(Date.now()));
+            gmDeviceSyncNowTrigger();
+          }
+        }catch(_){}
+      }
       try{if(typeof gmRerenderConnections==='function')gmRerenderConnections();}catch(_){ }
     }).catch(function(){_gmDevSync.state='error';_gmDevSync.fetchedAt=Date.now();});
   }catch(_){ }
@@ -6920,9 +6938,39 @@ function gmDeviceSyncText(){
   if(_gmDevSync.state==='none')return '' + _uiT('ui.kein_geraet_verbunden') + '';
   return null; /* unbekannt/lokal -> Cloud-Sync-Status anzeigen */
 }
+function gmGarminReady(){
+  return _gmDevSync.state==='ready'&&/^garmin(_unofficial|_connect)?$/.test(_gmDevSync.provider)&&
+    !_gmDevSync.reauth&&(!_gmDevSync.status||['connected','active'].includes(_gmDevSync.status));
+}
+function gmOpenFreshness(){
+  var sh=document.getElementById('detailSheet');
+  if(!sh)return;
+  sh.innerHTML='<div class="grab"></div><h3>'+gmEsc(_uiT('today.data'))+'</h3>'+
+    '<p role="status" id="watchFreshStatus"></p><div class="card prestart" id="watchFreshRows"></div>'+
+    '<button class="cta prim" id="watchRefresh" onclick="gmDeviceSyncNowTrigger()">'+_uiT('ui.jetzt_synchronisieren')+'</button>'+
+    '<button class="cta wide-ghost" id="watchSettings">'+_uiT('ui.geraete_amp_datenquellen')+'</button>';
+  document.getElementById('watchSettings').onclick=function(){gmCloseSheets();openProfile();_gmProfDirectEntry=true;gmOpenProfPage('connections');};
+  gmOpenSheet('detailSheet');gmPaintFreshness();gmDeviceSyncRefresh();
+}
+function gmPaintFreshness(){
+  var el=document.getElementById('watchFreshStatus');
+  if(!el)return;
+  var state=_gmDevSyncNow||{},busy=state.state==='running';
+  el.textContent=busy?_uiT('ui.synchronisiert_gerade'):(state.error||gmDeviceSyncText()||document.getElementById('syncTxt').textContent);
+  var b=document.getElementById('watchRefresh');
+  b.style.display=gmGarminReady()?'flex':'none';b.disabled=busy||!navigator.onLine;
+  document.getElementById('watchFreshRows').innerHTML=['sleep_score','hrv_ms','body_battery','steps','stress_avg','resting_hr'].map(function(id){
+    var r=gmMetric(id),def=GM_METRIC_DEFS[id];
+    if(r?.metricDate!==todayStr()&&Number.isFinite(dayWatch(todayStr())[id]))r={metricDate:todayStr()};
+    return '<div class="ps-row"><span>'+gmEsc(id==='sleep_score'?_uiT('ui.schlaf_score'):def?.label||id)+'</span><b>'+gmEsc(r?_rcvWhen(r):GM_NA)+'</b></div>';
+  }).join('');
+}
 function gmApplySyncLine(){
+  gmPaintFreshness();
   try{var stx=document.getElementById('syncTxt'),sl=document.getElementById('syncLine');
     var dev=gmDeviceSyncText();
+    if(_gmDevSyncNow?.state==='error'&&stx&&sl&&!gmDevReauthNeeded()){stx.textContent=_uiT('ui.sync_fehlgeschlagen').split('(')[0].trim();sl.dataset.state='error';return;}
+    if(_gmDevSyncNow?.state==='running'&&stx&&sl){stx.textContent=_uiT('ui.synchronisiert_gerade');sl.dataset.state='pending';return;}
     /* KF-019: Neuanmeldung ist ein Fehlerzustand, kein „synced". */
     if(dev!=null){if(stx)stx.textContent=dev;if(sl)sl.dataset.state=(gmDevReauthNeeded()?'error':(_gmDevSync.state==='ready'?'synced':'local'));return;}
     if(stx&&typeof window.orviaSyncState==='function'){var st=window.orviaSyncState();
@@ -7257,15 +7305,61 @@ function gmTodayDoneLabel(){
     var by=(planActualResolveForDates([t])||{}).byOcc||{};
     return u.every(function(x){var r=by['po:'+t+':'+x.id];return r&&r.state==='completed';})?u.map(function(x){return x.l;}).join(' + '):null;}catch(_){return null;}
 }
+// The dashboard must still refer to the same local date and occurrence at confirmation.
+function gmOpenTodayUnits(){
+  var date=todayStr(),di=(new Date(date+'T12:00').getDay()+6)%7;
+  var row=activeWeekPlan()[di]||[];
+  var done=(planActualResolveForDates([date])||{}).byOcc||{};
+  return row.map(function(item,ii){return {item:item,di:di,ii:ii,date:date};})
+    .filter(function(u){return u.item&&u.item.id&&(done['po:'+date+':'+u.item.id]||{}).state!=='completed';});
+}
+function gmTodayPreview(planOnly){
+  var units=gmOpenTodayUnits(),d=getDecision(),sh=document.getElementById('detailSheet');
+  if(!sh)return;
+  var changed=d&&(d.todayAction!=='KEEP'||d.dayState==='RED');
+  if(!units.length&&!changed)return planOnly?showTab('plan'):gmStartTraining();
+  if(units.length===1&&!changed){
+    if(planOnly)return openUnit(units[0].di,units[0].ii,units[0].date);
+    if(!d||d.recommendedSession?.label===units[0].item.l)return gmPreviewUnit(units[0]);
+  }
+  var rec=d&&d.recommendedSession;
+  sh.innerHTML='<div class="grab"></div><h3>'+gmEsc(changed?DECISION_WORD[d.dayState]:_uiT('today.today'))+'</h3>'+
+    (rec?'<p>'+gmEsc(rec.label)+' · '+gmEsc(rec.detail||'')+'</p>':'')+
+    (d?.safety?.advice?'<p>'+gmEsc(d.safety.advice)+'</p>':'')+
+    (changed?'<p>'+gmEsc(_uiT('today.unchanged'))+'</p>':'');
+  function option(label,fn){
+    var b=document.createElement('button');b.type='button';b.className='cta wide-ghost';b.textContent=label;
+    b.onclick=function(){gmCloseSheets();fn();}; sh.append(b);
+  }
+  units.forEach(function(u){
+    option((changed?_uiT('today.look'):'')+u.item.t+' · '+u.item.l,function(){
+      var current=gmOpenTodayUnits().find(function(v){return v.date===u.date&&v.item.id===u.item.id;});
+      if(!current)return showTab('plan');
+      if(planOnly||changed)return openUnit(current.di,current.ii,current.date);
+      gmPreviewUnit(current);
+    });
+  });
+  if(changed)option(_uiT('today.change'),adaptFeelDifferent);
+  gmOpenSheet('detailSheet');
+}
+function gmPreviewUnit(u){
+  var sport=u.item.t;
+  var sel=gmPlannedStartSelection(sport);
+  if(sel.status!=='unique'||sel.item.id!==u.item.id)return openUnit(u.di,u.ii,u.date);
+  _gmStartCtx={mode:'planned',sport:sport,explicit:true,occurrence:u.item.id,day:u.date};
+  gmStartSport(sport);
+}
 function gmCtaRow(d){
   var lvl=gmLevel();
-  if(d.statusColor==='crit')return '<div class="cta-row"><button class="cta wide-ghost" onclick="gmStartTraining()">'+icon('shield','sm')+' Leichte Alternative ansehen<span class="ct-sub">'+gmEsc(d.session.detail)+'</span></button></div>';
+  if(d.statusColor==='crit')return '<div class="cta-row"><button class="cta wide-ghost" onclick="gmTodayPreview()">'+icon('shield','sm')+' '+_uiT('today.review')+'<span class="ct-sub">'+gmEsc(d.session.detail)+'</span></button></div>';
   /* v8-469: ist die heutige Einheit erledigt, laedt der Knopf nicht mehr zu ihrem Start ein. */
   var _dn=gmTodayDoneLabel();
   if(_dn)return '<div class="cta-row"><button class="cta wide-ghost" onclick="showTab(\'plan\')">'+icon('check','sm')+' '+gmEsc(_uiT('ui.heute_erledigt'))+'</button></div>';
-  var prim='<button class="cta prim" onclick="gmStartTraining()">'+icon('play','sm')+' '+gmEsc(d.session.name)+' starten<span class="ct-sub">'+gmEsc(d.session.detail)+'</span></button>';
+  var action=typeof getDecision==='function'?getDecision():null;
+  var review=action&&action.todayAction!=='KEEP';
+  var prim='<button class="cta prim" onclick="gmTodayPreview()">'+icon(review?'info':'play','sm')+' '+(review?_uiT('today.review'):gmEsc(d.session.name)+' starten')+'<span class="ct-sub">'+gmEsc(d.session.detail)+'</span></button>';
   if(lvl==='a')return '<div class="cta-row">'+prim+'</div>';
-  return '<div class="cta-row">'+prim+'<button class="cta ghost" aria-label="Im Plan ansehen" onclick="showTab(\'plan\')">'+icon('calendar','sm')+'</button></div>';
+  return '<div class="cta-row">'+prim+'<button class="cta ghost" aria-label="Im Plan ansehen" onclick="gmTodayPreview(true)">'+icon('calendar','sm')+'</button></div>';
 }
 function gmBatt(d){
   var v=d.battery;var lvl=gmLevel();
@@ -7288,7 +7382,7 @@ function gmLoadHeroBattBalance(){
     R.read({metricType:'body_battery_intraday',fromDate:todayStr(),today:todayStr(),fetchRows:gmSeriesFetch}).then(function(res){
       var c=document.getElementById('gmBattChg'),dr=document.getElementById('gmBattDrn');
       if(!c||!dr)return;
-      if(res.state==='ok'&&res.series.length&&res.series[0].points.length>=2){
+      if(res.state==='ok'&&res.series.length&&res.series[0].metric_date===date&&res.series[0].points.length>=2){
         var pts=res.series[0].points,up=0,down=0;
         for(var i=1;i<pts.length;i++){var dv=pts[i][1]-pts[i-1][1];if(!isFinite(dv))continue;if(dv>0)up+=dv;else down+=-dv;}
         c.textContent='▲ +'+Math.round(up);dr.textContent='▼ −'+Math.round(down);
@@ -7373,7 +7467,7 @@ function gmAdpChoose(choice){
   if(typeof save==='function')save();
   gmAdpLog(d,choice);
   gmRenderDecisionCard();
-  try{if(typeof toast==='function')toast(choice==='original'?'' + _uiT('ui.als_hinweis_angezeigt') + '':choice==='planned'?'' + _uiT('ui.adp_toast_planned') + '':'' + _uiT('ui.anpassung_uebernommen') + '');}catch(_){ }
+  try{if(typeof toast==='function')toast(choice==='original'?'' + _uiT('ui.als_hinweis_angezeigt') + '':choice==='planned'?'' + _uiT('ui.adp_toast_planned') + '':_uiT('today.saved'));}catch(_){ }
 }
 function gmAdpReopen(){var e=entry(todayStr());if(e.adaptChoice){delete e.adaptChoice;if(typeof save==='function')save();}gmRenderDecisionCard();}
 function gmAdpTime(iso){try{if(!iso)return '';var t=new Date(iso);if(isNaN(t))return '';return t.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})+' Uhr';}catch(_){return '';}}
@@ -8044,12 +8138,30 @@ function openScore(){
     '<div class="source">'+icon('db','xs')+' ORVIA-Engine · Anzeige ohne Neuberechnung</div>';
   gmOpenSheet('detailSheet');
 }
-function openMetric(key){
+function openMetric(key,selection){
+  var series=selection?.series||(key==='load'?null:gmMetricSeries(key,14));
+  var plotted=series&&series.values.length>=3;
+  var day=selection?.day||(plotted?series.dates[series.dates.length-1]:gmMetric(key)?.metricDate)||todayStr();
+  var historical=day!==todayStr();
+  function readMetric(id){
+    var current=gmMetric(id);
+    if(current&&current.metricDate===day&&(!plotted||id!==key||current.value===series.values[series.dates.indexOf(day)]))return current;
+    var seq=id===key?series:gmMetricSeries(id,14);
+    if(!historical&&!plotted&&Number.isFinite(dayWatch(day)[id]))return {value:dayWatch(day)[id],metricDate:day,sourceType:'Garmin'};
+    var index=seq?.dates.indexOf(day)??-1;
+    return index<0?null:{value:seq.values[index],metricDate:day,sourceType:'historical'};
+  }
+  function loadDaySeries(slot,type,render){
+    var target=document.getElementById(slot);
+    setTimeout(function(){
+      if(target&&document.getElementById(slot)===target)gmLoadSeriesInto(slot,type,render,day);
+    },selection?160:0);
+  }
   var def=GM_METRIC_DEFS[key]||{label:'Metrik',icon:'chart',color:'neutral',unit:''};
   var sh=document.getElementById('detailSheet');if(!sh)return;
   var valTxt='—';var src=GM_NA;var meta='';var curVal=null;
   if(key==='load'){return openLoadSheet();}   /* GM7.2: dediziertes Last-Sheet (gleiche Serie wie Übersicht) */
-  else{var r=gmMetric(key);
+  else{var r=readMetric(key);
     if(r){curVal=(r.value!=null)?r.value:null;
       valTxt=(r.value!=null?fmtDe(r.value):String(r.valueText))+def.unit;
       /* GM7.6b: lesbares Quellen-Label statt Rohschluessel (device_measurement etc.). */
@@ -8059,7 +8171,7 @@ function openMetric(key){
       var _md='';try{if(r.metricDate){var _d=new Date(r.metricDate+'T12:00');_md='' + _uiT('ui.stand_') + ''+_d.toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit'});}}catch(_){ }
       meta=(r.stale?' · veraltet':'')+_md;}}
   /* GM7: echte Serie + Aggregation aus dem Resolver-Cache — kein unbedingter Leerzustand mehr. */
-  var series=(key==='load')?null:gmMetricSeries(key,14);
+
   var stats=(key==='load')?null:gmMetricTrendStats(key,curVal);
   /* GM7.6c-Fix: Anzeige-Dezimalstellen aus der kanonischen metric-registry (SSOT) —
      vorher zeigten Zaehlmetriken „12947,4 Schritte". */
@@ -8088,7 +8200,7 @@ function openMetric(key){
   var hb=(info&&info.hb!=null)?info.hb:null;
   var baseVal=null;
   try{
-    if(key==='hrv_ms'||key==='resting_hr'){var _bcx=recoveryCtx(todayStr());
+    if(key==='hrv_ms'||key==='resting_hr'){var _bcx=recoveryCtx(day);
       if(key==='hrv_ms'&&_bcx&&_bcx.hrvBase7!=null)baseVal=Math.round(Math.exp(_bcx.hrvBase7));
       if(key==='resting_hr'&&_bcx&&_bcx.rhrBase!=null)baseVal=Math.round(_bcx.rhrBase);}
   }catch(_){ }
@@ -8099,7 +8211,7 @@ function openMetric(key){
     '<div><div class="n" style="color:'+devCol(stats&&stats.vs!=null?stats.vs:null)+'">'+((stats&&stats.vs!=null)?((stats.vs>=0?'+':'')+gmEsc(_fmtStat(stats.vs))+'<small>'+gmEsc(def.unit)+'</small>'):'—')+'</div><div class="l">vs. Ø</div></div></div>';
   var extra='';
   if(key==='sleep_duration_min'){
-    var ssc=gmMetric('sleep_score');
+    var ssc=readMetric('sleep_score');
     /* GM7.4: Schlafphasen-DAUERN aus dem kanonischen Speicher (Worker liest
        jetzt deep/light/rem/awakeSleepSeconds → sleep_*_min). Nur echte Werte;
        fehlt eine Phase → „—". Der zeitaufgelöste Hypnogramm-Verlauf braucht
@@ -8108,7 +8220,7 @@ function openMetric(key){
        divergierten Phasenbalken und Hypnogramm (dieselbe Phase in zwei Farben). */
     var _phc=(window.ORVIA&&ORVIA.seriesReader&&ORVIA.seriesReader.STAGE_COLOR)||{deep:'var(--sleep)',light:'#9db4d8',rem:'#7c9cff',awake:'var(--gold-soft)'};
     var _ph=[['sleep_deep_min','Tief',_phc.deep],['sleep_light_min','Leicht',_phc.light],['sleep_rem_min','REM',_phc.rem],['sleep_awake_min','Wach',_phc.awake]];
-    var _pv=_ph.map(function(p){var mm=gmMetric(p[0]);return {l:p[1],c:p[2],v:(mm&&mm.value!=null)?mm.value:null};});
+    var _pv=_ph.map(function(p){var mm=readMetric(p[0]);return {l:p[1],c:p[2],v:(mm&&mm.value!=null)?mm.value:null};});
     var _anyPh=_pv.some(function(x){return x.v!=null;});
     var _tot=_pv.reduce(function(s,x){return s+(x.v||0);},0);
     var _phaseHtml;
@@ -8168,7 +8280,7 @@ function openMetric(key){
   else if(key==='stress_avg'){
     /* GM7.4: Tages-Höchststress (stress_max) aus dem kanonischen Speicher. Die
        Intraday-Kurve ist eine Zeitreihe (separater Speicher) — kein interpoliertes Mittel. */
-    var _smx=gmMetric('stress_max');
+    var _smx=readMetric('stress_max');
     extra='<div class="sh-block"><div class="bh">' + _uiT('ui.tages_maximum') + '</div><p>'+(_smx&&_smx.value!=null?('<b style="font-size:18px">'+gmEsc(fmtDe(_smx.value))+'</b> — höchster gemessener Stresswert des Tages (Garmin).'):(GM_NA+'' + _uiT('ui.kein_tages_maximum_gespeichert') + ''))+'</p></div>'+
       /* GM7.4: echte Intraday-Stresskurve aus user_metric_series (stress_intraday) —
          nur gespeicherte Punkte, kein interpoliertes Tagesmittel. */
@@ -8187,10 +8299,11 @@ function openMetric(key){
   }
   /* GM7.6: metrikspezifischer Header-Untertitel (GM sleepSheet: „Letzte Nacht · 7h 31min · Score 84"). */
   var subTxt='heute '+valTxt;
-  if(key==='sleep_duration_min'){try{var _ss2=gmMetric('sleep_score');
+  if(key==='sleep_duration_min'){try{var _ss2=readMetric('sleep_score');
     var _durTxt=(curVal!=null)?(Math.floor(curVal/60)+'h '+String(Math.round(curVal%60)).padStart(2,'0')+'min'):valTxt;
     subTxt='' + _uiT('ui.letzte_nacht') + ''+_durTxt+((_ss2&&_ss2.value!=null)?'' + _uiT('ui.score') + ''+Math.round(_ss2.value):'');}catch(_){ }}
-  sh.innerHTML='<div class="grab"></div><div class="sh-head"><div class="sh-hic" style="background:'+(TINT[def.color]||'var(--surface-2)')+';color:'+(SC[def.color]||'var(--muted)')+'">'+icon(def.icon)+'</div><div><h3>'+gmEsc(def.label)+'</h3><div class="sh-sub" style="margin:2px 0 0">'+gmEsc(subTxt)+'</div></div></div>'+
+  if(historical)subTxt=new Date(day+'T12:00').toLocaleDateString('de-DE',{weekday:'short',day:'numeric',month:'long'})+' · '+(key==='sleep_duration_min'?_durTxt:valTxt);
+  var markup='<div class="grab"></div><div class="sh-head"><div class="sh-hic" style="background:'+(TINT[def.color]||'var(--surface-2)')+';color:'+(SC[def.color]||'var(--muted)')+'">'+icon(def.icon)+'</div><div><h3>'+gmEsc(def.label)+'</h3><div class="sh-sub" style="margin:2px 0 0">'+gmEsc(subTxt)+'</div></div></div>'+
     chart+statsRow+extra+
     (function(){
       /* GM7.6: metrikspezifische Einordnung in drei Tiefen (GM: interp.a/f/p, factors,
@@ -8206,10 +8319,10 @@ function openMetric(key){
          (identische Statistik wie hrvScoreOf: hrvBase7/hrvSd28) bzw. Ruhepuls in bpm vs.
          28-T-Median. Ohne Produzent bleibt der Chip ehrlich „—". */
       var confBlock='';
-      if(lvl2!=='a'){
+      if(lvl2!=='a'&&!historical){
         var dqLbl=null;try{var _dq=dataConfidence();dqLbl=_dq&&_dq.level?_dq.level.l:null;}catch(_){ }
         var devChip='—';
-        try{var _cx2=recoveryCtx(todayStr());
+        try{var _cx2=recoveryCtx(day);
           if(key==='hrv_ms'&&curVal!=null&&_cx2&&_cx2.hrvBase7!=null&&_cx2.hrvSd28){var _z=(Math.log(curVal)-_cx2.hrvBase7)/_cx2.hrvSd28;devChip=(_z>=0?'+':'')+fmtDe(Math.round(_z*10)/10)+'' + _uiT('ui.sd') + '';}
           else if(key==='resting_hr'&&curVal!=null&&_cx2&&_cx2.rhrBase!=null){var _dv2=Math.round(curVal-_cx2.rhrBase);devChip=(_dv2>=0?'+':'')+_dv2+' bpm';}
         }catch(_){ }
@@ -8224,16 +8337,37 @@ function openMetric(key){
         (info.meaning?'<div class="sh-block"><div class="bh">' + _uiT('ui.bedeutung_fuer_training_amp_erholung') + '</div><p>'+gmEsc(info.meaning)+'</p></div>':'')+
         confBlock;
     })()+
-    (key==='active_kcal'?'<div class="sh-block"><span class="deeplink" onclick="gmCloseSheets();gmShowCarryover(\'nutritionBox\')">'+icon('chev','xs')+' Ernährung erfassen</span></div>':'')+
+    (key==='active_kcal'&&!historical?'<div class="sh-block"><span class="deeplink" onclick="gmCloseSheets();gmShowCarryover(\'nutritionBox\')">'+icon('chev','xs')+' Ernährung erfassen</span></div>':'')+
     '<div class="source">'+icon('db','xs')+' '+gmEsc(src)+gmEsc(meta)+'</div>';
-  gmOpenSheet('detailSheet');
+  if(selection){
+    var host=selection.host;
+    if(!host.isConnected||!sh.contains(host))return;
+    var template=document.createElement('template');template.innerHTML=markup;
+    sh.querySelector('.sh-head').replaceWith(template.content.querySelector('.sh-head'));
+    while(host.nextSibling)host.nextSibling.remove();
+    var stub=template.content.querySelector('#gmMetricChartSlot');
+    while(stub.nextSibling)sh.append(stub.nextSibling);
+  }else{
+    sh.innerHTML=markup;
+    gmOpenSheet('detailSheet');
+  }
+  if(historical){
+    var back=document.createElement('button');back.type='button';back.className='metric-return';
+    back.textContent=plotted&&series.dates.includes(todayStr())?_uiT('today.back'):_uiT('today.recent');
+    back.onclick=function(){
+      var slider=sh.querySelector('.v3canvas');
+      if(slider){slider.dispatchEvent(new KeyboardEvent('keydown',{key:'End'}));slider.focus({preventScroll:true});}
+    };
+    if(day!==series?.dates.at(-1)&&plotted)sh.querySelector('.sh-head').append(back);
+  }
   /* GM7.5h: GM-Chart mit Baseline-Ø + Scrubbing (identisches Muster wie openLoadSheet) —
      ersetzt den sparkline-Fallback im id-Slot; Baseline = 14-T-Ø aus gmMetricTrendStats
      (reine Aggregation derselben Serie), kein neuer Wert. */
   try{
-    if(series&&series.values.length>=3&&window.ORVIA&&ORVIA.charts&&ORVIA.charts.richChart){
+    if(!selection&&series&&series.values.length>=3&&window.ORVIA&&ORVIA.charts&&ORVIA.charts.richChart){
       var _cs=document.getElementById('gmMetricChartSlot');
-      if(_cs)ORVIA.charts.richChart(_cs,{label:def.label,series:series.values,times:series.dates.map(function(x){return x.slice(5);}),unit:def.unit||'',color:def.color,baseline:(baseVal!=null)?baseVal:((stats&&stats.avg!=null)?stats.avg:null),higherBetter:hb!==false,dec:_dec});
+      if(_cs)ORVIA.charts.richChart(_cs,{label:def.label,series:series.values,times:series.dates.map(function(x){return x.slice(8)+'.'+x.slice(5,7)+'.';}),
+        onDay:function(index){openMetric(key,{series:series,day:series.dates[index],host:_cs});},unit:def.unit||'',color:def.color,baseline:(baseVal!=null)?baseVal:((stats&&stats.avg!=null)?stats.avg:null),higherBetter:hb!==false,dec:_dec});
     }
   }catch(_){ }
   /* GM7.4: echte Tages-Serien asynchron nachladen (read-only) — nur innerHTML in
@@ -8241,19 +8375,19 @@ function openMetric(key){
   if(key==='sleep_duration_min'&&window.ORVIA&&ORVIA.seriesReader){
     /* Phase 4 (P2-3): Spurenbeschriftung liefert renderHypnogram selbst; darunter die
        Legende aus derselben Farb-/Label-Quelle (STAGE_COLOR/STAGE_LABEL). */
-    gmLoadSeriesInto('gmHypnoSlot','sleep_stages',function(p){
+    loadDaySeries('gmHypnoSlot','sleep_stages',function(p){
       var h=ORVIA.seriesReader.renderHypnogram(p);if(!h)return '';
       var SC2=ORVIA.seriesReader.STAGE_COLOR||{},SL2=ORVIA.seriesReader.STAGE_LABEL||{};
       var leg=['deep','light','rem','awake'].map(function(s){return '<span><i style="background:'+(SC2[s]||'var(--muted)')+'"></i>'+gmEsc(SL2[s]||s)+'</span>';}).join('');
       return h+'<div class="dist-leg" style="margin-top:6px">'+leg+'</div>';});
-    gmLoadSeriesInto('gmSleepHrSlot','sleep_hr',function(p){return ORVIA.seriesReader.renderCurve(p,{color:'var(--ready)',axes:true,unit:'bpm'});});
-    gmLoadSeriesInto('gmSleepStressSlot','sleep_stress',function(p){return ORVIA.seriesReader.renderCurve(p,{color:'var(--attention)',axes:true});});
-    gmLoadSeriesInto('gmSleepBbSlot','sleep_body_battery',function(p){return ORVIA.seriesReader.renderCurve(p,{color:'var(--activity)',axes:true});});
-    gmLoadSeriesInto('gmSleepRespSlot','sleep_respiration',function(p){return ORVIA.seriesReader.renderCurve(p,{color:'var(--cyan)',axes:true,unit:'/min'});});
+    loadDaySeries('gmSleepHrSlot','sleep_hr',function(p){return ORVIA.seriesReader.renderCurve(p,{color:'var(--ready)',axes:true,unit:'bpm'});});
+    loadDaySeries('gmSleepStressSlot','sleep_stress',function(p){return ORVIA.seriesReader.renderCurve(p,{color:'var(--attention)',axes:true});});
+    loadDaySeries('gmSleepBbSlot','sleep_body_battery',function(p){return ORVIA.seriesReader.renderCurve(p,{color:'var(--activity)',axes:true});});
+    loadDaySeries('gmSleepRespSlot','sleep_respiration',function(p){return ORVIA.seriesReader.renderCurve(p,{color:'var(--cyan)',axes:true,unit:'/min'});});
   }
-  else if(key==='stress_avg'&&window.ORVIA&&ORVIA.seriesReader)gmLoadSeriesInto('gmStressIntraSlot','stress_intraday',function(p){var c=ORVIA.seriesReader.renderCurve(p,{color:'var(--attention)',axes:true,height:64});return c?c+gmStressDistribution(p):'';});
-  else if(key==='hrv_ms'&&window.ORVIA&&ORVIA.seriesReader)gmLoadSeriesInto('gmHrvNightSlot','sleep_hrv',function(p){return ORVIA.seriesReader.renderCurve(p,{color:'var(--ready)',axes:true,unit:'ms',height:56});});
-  else if(key==='body_battery'&&window.ORVIA&&ORVIA.seriesReader)gmLoadSeriesInto('gmBbIntraSlot','body_battery_intraday',function(p){var c=ORVIA.seriesReader.renderCurve(p,{color:'var(--activity)',axes:true,height:64});return c?gmBbBalance(p)+c:'';});
+  else if(key==='stress_avg'&&window.ORVIA&&ORVIA.seriesReader)loadDaySeries('gmStressIntraSlot','stress_intraday',function(p){var c=ORVIA.seriesReader.renderCurve(p,{color:'var(--attention)',axes:true,height:64});return c?c+gmStressDistribution(p):'';});
+  else if(key==='hrv_ms'&&window.ORVIA&&ORVIA.seriesReader)loadDaySeries('gmHrvNightSlot','sleep_hrv',function(p){return ORVIA.seriesReader.renderCurve(p,{color:'var(--ready)',axes:true,unit:'ms',height:56});});
+  else if(key==='body_battery'&&window.ORVIA&&ORVIA.seriesReader)loadDaySeries('gmBbIntraSlot','body_battery_intraday',function(p){var c=ORVIA.seriesReader.renderCurve(p,{color:'var(--activity)',axes:true,height:64});return c?gmBbBalance(p)+c:'';});
 }
 /* ===== GM7.2: dediziertes Trainingsbelastungs-Sheet — GLEICHE kanonische Kette wie die
    Übersicht (allLoads()+Calc.loadSeries/loadModel). Behebt den Anschlussfehler
@@ -11782,7 +11916,7 @@ function gmStartSport(sport){
   /* Readiness-/Safety-Hinweis NUR aus bestehender kanonischer Ausgabe — nie ausgeblendet.
      v8-397: hintKind unterscheidet echte Empfehlung (gruen) von einer Leerstelle (neutral). */
   var hint='',hintKind='note';
-  try{var d=(typeof getDecision==='function')?getDecision():null;if(d){hint=String(d.reco||d.title||'');if(hint)hintKind='reco';}}catch(_){ }
+  try{var d=(typeof getDecision==='function')?getDecision():null;if(d){hint=String(d.safety?.advice||d.recommendedSession?.detail||d.reco||d.title||'');if(hint)hintKind='reco';}}catch(_){ }
   if(!hint)hint='' + _uiT('ui.keine_kanonische_readiness_bewertung_verfuegbar') + '';
   if(autoFree){hint='' + _uiT('ui.keine_planeinheit_frei_vorgewaehlt') + '';hintKind='note';}
   else if(plannedMode&&!planned){hintKind='note';hint=(_sel.status==='ambiguous')
@@ -11804,6 +11938,7 @@ function gmStartSport(sport){
      (sourceType device_measurement/provider_calculation), ohne Markenname —
      die Quelle wird nicht geraten. Die Slots kommen zurueck, sobald es Daten gibt. */
   var rows=[];
+  if(planned&&_gmStartCtx.occurrence&&tItem.d&&typeof tItem.d==='string'&&!/^(iv|ez|lr|tempo)$/.test(tItem.d))rows.push([_uiT('ui.umfang'),gmEsc(tItem.d)]);
   if(planned)rows.push(['' + _uiT('ui.ziel_der_einheit') + '',gmEsc(tItem.l)]);
   var _wear=gmWearableRow([_bb,_st5]);
   if(_wear)rows.push(['Wearable',gmEsc(_wear)]);
@@ -11853,6 +11988,14 @@ function gmWearableRow(metrics){
 }
 function gmStartFromPreStart(){
   var sport=_gmStartCtx.sport;
+  if(_gmStartCtx.mode==='planned'&&_gmStartCtx.occurrence){
+    var check=gmPlannedStartSelection(sport),decision=getDecision();
+    if(_gmStartCtx.day!==todayStr()||check.status!=='unique'||check.item.id!==_gmStartCtx.occurrence||
+       !gmOpenTodayUnits().some(function(v){return v.item.id===check.item.id;})||
+       (decision&&(decision.todayAction!=='KEEP'||decision.dayState==='RED'))){
+      gmCloseSheets();toast(_uiT('today.recheck'));return;
+    }
+  }
   var sel=(_gmStartCtx.mode==='planned')?gmPlannedStartSelection(sport):null;
   /* v8-310a/310b: Der Hub-Einstieg „Aktivitäten → Training starten →
      Geplant" uebergibt das heutige dateIso AUSDRUECKLICH. Die konkrete
@@ -13867,6 +14010,7 @@ function gmProfHealth(){
 var _gmDevSyncNow={state:'idle',error:null};
 var _gmDevSyncPollTimer=null;
 function gmRerenderConnections(){
+  if(typeof gmApplySyncLine==='function')gmApplySyncLine();
   if(_gmProfRoute!=='connections')return;
   var pg=document.getElementById('gmProfPage');if(!pg)return;
   pg.innerHTML=gmProfConnections()+((/tabspacer/.test(pg.innerHTML))?'':'<div class="tabspacer"></div>');
@@ -13883,6 +14027,7 @@ function gmDeviceSyncPollFinish(){
   gmDeviceSyncPollStop();
   try{_gmDevSync.fetchedAt=0;gmDeviceSyncRefresh();}catch(_){ }
   if(_gmDevSyncNow.state==='success'){
+    try{ORVIA.watchDay?.refresh({force:true});gmPrimeWideResolve(true);}catch(_){}
     try{if(window.ORVIA&&ORVIA.readinessStore&&ORVIA.readinessStore.hydrateRecentScores)ORVIA.readinessStore.hydrateRecentScores(60);}catch(_){ }
     try{if(window.ORVIA&&ORVIA.uiRefresh&&ORVIA.uiRefresh.schedule)ORVIA.uiRefresh.schedule([],{protectInput:true});}catch(_){ }
     /* GM7.8: frisch synchronisierte Einheit direkt erzaehlen (force = erneuter Versuch). */
@@ -13970,7 +14115,7 @@ async function gmDeviceSyncNowTrigger(){
 }
 function gmProfConnections(){
   var devLbl=null;try{devLbl=(typeof gmDeviceSyncText==='function')?gmDeviceSyncText():null;}catch(_){ }
-  var connected=(devLbl!=null);
+  var connected=typeof gmGarminReady==='function'?(gmGarminReady()||gmDevReauthNeeded()):devLbl!=null;
   /* KF-019: reauth_required ehrlich anzeigen — Sync-Knopf sperren und die
      notwendige Handlung benennen. Die Neuanmeldung geht NUR am eigenen Rechner
      (Garmin blockt Cloud-Logins); der Worker wartet auf ein frisches Token. */

@@ -1087,3 +1087,14 @@ html[data-orbit] body .screen #tab-heute #modules>.card[data-orb]{margin-bottom:
   :is(.sheet,.orvia-sheet,.gm-page,.screen) :is(.kpi,.kcard,.pl-row,.iconbtn,.seg-nav button){transition:scale .18s ease-out}
   :is(.sheet,.orvia-sheet,.gm-page,.screen) :is(.kpi,.kcard,.pl-row,.iconbtn,.seg-nav button):active{scale:.975}
 }
+
+#detailSheet .metric-return{margin-left:auto;background:transparent;color:var(--gold,#efce97);padding:6px;min-height:44px;font:inherit;font-size:12px;border:0;max-width:92px}
+#tab-heute [onclick="gmOpenDaySheet()"],#tab-heute [onclick="gmOpenMM()"]{min-height:44px;align-content:center}
+#checkinCard{scroll-margin-top:calc(65px + env(safe-area-inset-top))}
+#morningForm{scroll-margin-top:calc(94px + env(safe-area-inset-top))}
+
+#tab-heute #syncLine{min-height:44px;cursor:pointer;width:fit-content}
+#tab-heute #syncLine:after{content:'›';font-size:16px;opacity:.8}
+#detailSheet :is(#watchRefresh,#watchSettings){width:100%;margin-top:12px}
+#watchFreshRows .ps-row{gap:10px;min-height:44px}
+#watchFreshRows b{text-align:right}

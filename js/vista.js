@@ -115,7 +115,17 @@ document.addEventListener('click',e=>{
  e.target.closest('dialog')?.close()
  if(a==='variants')variants()
  if(a==='accept'){gmSetPlanVariant(letters[chosen]);if(cur===todayStr())renderDay()}
- if(a==='plan'||a.startsWith('day')){showTab('plan');if(a!=='plan')setTimeout(()=>document.querySelectorAll('.peak-week button')[+a.at(-1)]?.click(),150)}
+ if(a==='plan')showTab('plan')
+ if(a.startsWith('day')){
+   const i=+a.at(-1),date=planLocalDateForIndex(i),units=activeWeekPlan()[i]||[]
+   const day=new Date(date+'T12:00').toLocaleDateString('de-DE',{weekday:'long',day:'numeric',month:'long'})
+   const preview=dialog(day,(units.length?units.map((u,k)=>'<button class="sun-choice" data-preview="'+k+'"><b>'+esc(u.l||u.t)+'</b><small>'+esc(u.t)+(u.d&&!/^(iv|ez|lr|tempo)$/.test(u.d)?' · '+esc(u.d):'')+'</small></button>').join(''):'<p>'+esc(T('today.empty'))+'</p>')+'<button class="sun-quiet" data-sun="plan">'+esc(T('today.week'))+'</button>')
+   preview.querySelectorAll('[data-preview]').forEach((b,k)=>b.onclick=()=>{
+     preview.close()
+     if(planLocalDateForIndex(i)!==date||activeWeekPlan()[i]?.[k]?.id!==units[k].id)return showTab('plan')
+     openUnit(i,k,date)
+   })
+ }
  if(a==='free')gmOpenStartSheet('free')
  if(a==='check')adaptFeelDifferent()
 })

@@ -81,6 +81,7 @@ window.vistaBars=(host,cfg)=>{
  chart.setAttribute('aria-valuenow',selected+1);chart.setAttribute('aria-valuetext',date(selected)+' · '+val)
  host.querySelector('.v3date').textContent=(weekly?root.ORVIA.i18n.t('vista.woche_ab'):'')+date(selected)
  host.querySelector('.v3value').textContent=val
+ if(!initial&&cfg.onDay)cfg.onDay(selected)
  if(!initial)host.dispatchEvent(new CustomEvent('orvia:chart-pick',{bubbles:true}))
  host.querySelector('.v3foot').textContent=weekly?root.ORVIA.i18n.t('vista.letzte_s_ule_laufende_woche'):(sets.length>1?['Fitness · CTL',root.ORVIA.i18n.t('vista.erm_dung_atl'),'Form · CTL − ATL'][k]:name)+'  ·  '+(Number.isFinite(a)&&!cfg.fmtValue?((a>mean?'+':'')+num(a-mean,1)+unit+root.ORVIA.i18n.t('vista.zum_mittelwert')):'Gestrichelt · Durchschnitt')
  if(cfg.ranges){
