@@ -74,44 +74,63 @@
   }
 
   /* --------------------------------------------------------------- Qualität */
-  const STEPS=[3,2.5,2,1.6,1.25]
-  let step=1,ceiling=0
-  try{const v=localStorage.getItem('orvia_summit_step');if(v!==null&&STEPS[v])step=ceiling=+v}catch(_){}
-  const remember=()=>{try{localStorage.setItem('orvia_summit_step',step)}catch(_){}}
-  let beat=16.7,slow=0,fast=0,stalls=0,continuous=false
+  // Re-evaluate each session. Never carry a throttled thermal state into tomorrow.
+  const nativeScale=Math.min(3,Math.max(1,devicePixelRatio||1))
+  const STEPS=[nativeScale,2.5,2,1.65,1.35,1].filter((v,i,a)=>!i||v<nativeScale)
+  let step=0,beat=16.7,slow=0,fast=0,stalls=0,continuous=false
+  let sampleMs=0,sampleFrames=0,reading=null,settled=false
+  function measure(dt){
+    sampleMs+=dt;sampleFrames++
+    if(sampleMs>=750){
+      reading={fps:Math.round(sampleFrames*1000/sampleMs),width:canvas.width,height:canvas.height}
+      sampleMs=sampleFrames=0
+    }
+  }
   // Grundtakt vor dem ersten Rendern messen: im Stromsparmodus liefert iOS 30 statt 60 Bilder
   async function pulse(){let l=0;const d=[];await new Promise(ok=>{const f=t=>{if(l)d.push(t-l);l=t;d.length<9?requestAnimationFrame(f):ok()};requestAnimationFrame(f)});d.sort((a,b)=>a-b);beat=clamp(d[3],6,40)}
   function judge(dt){
     // Only consecutive active frames count. Never persist a stall caused by startup.
     stalls=dt>=240?stalls+1:0
     if(stalls>=7){fail('Dauerhaft langsame Darstellung');return}
-    if(stalls===3){step=STEPS.length-1;scene.treeShare(.45);size();return}
+    if(stalls===3){step=STEPS.length-1;scene.treeShare(.45);return}
     if(dt>=240)return
-    if(dt>Math.max(beat*1.55,24)){slow++;fast=0}else{fast++;slow=Math.max(0,slow-.34)}
-    if(slow>14){slow=fast=0
-      if(step<STEPS.length-1){step++;ceiling=step;remember();size()}else scene.treeShare(.45)}
-    else if(fast>110&&step>ceiling&&intro>=1){fast=0;step--;size()}
+    if(dt<beat&&dt>=7)beat=beat*.85+dt*.15
+    if(dt>Math.max(beat*1.52,12)){slow++;fast=0}
+    else{fast+=dt;slow=Math.max(0,slow-.42)}
+    if(slow>=10){
+      slow=fast=0
+      if(step<STEPS.length-1)step++
+      else scene.treeShare(.55)
+    }else if(fast>2400&&step>0){
+      fast=slow=0;step--;scene.treeShare(1)
+    }
   }
-  function size(){
-    const w=layer.clientWidth;if(!w)return false
-    const px=Math.min(1440,Math.round(w*Math.min(STEPS[step],devicePixelRatio||1)))
-    if(canvas.width!==px){canvas.width=px;canvas.height=Math.round(px*1.42);return true}
+  let cssWidth=0
+  function size(high=false){
+    if(!cssWidth)cssWidth=layer.clientWidth
+    if(!cssWidth)return false
+    const scale=high?Math.max(2,nativeScale*1.18):STEPS[step]
+    const px=Math.min(1680,Math.round(cssWidth*scale))
+    if(canvas.width!==px){
+      canvas.width=px;canvas.height=Math.round(px*1.42)
+      sampleMs=sampleFrames=0
+      return true
+    }
     return false
   }
 
   /* ----------------------------------------------------------------- Ablauf */
-  const REST=26e3,FADE=6e3,AMBIENT=1000/24                  // Ruhe nach 26 s ohne Eingabe, dann ausblenden
+  const REST=26e3,FADE=6e3                  // Ruhe nach 26 s ohne Eingabe, dann ausblenden
   let scene=null,loading=false,failed=false,queued=false,last=0,drawn=0,touched=performance.now(),veil=-1,dirty=true,timer=0,route=null
   const active=()=>!document.hidden&&root.dataset.orbit==='0'&&root.dataset.theme!=='light'&&!today.classList.contains('hide')&&!root.classList.contains('orvia-gated')
   function goal(){return still.matches?0:clamp(scrollY/Math.max(1,innerHeight*.72),0,1)}
   function frame(t){
-    queued=false;if(!active()){last=0;continuous=false;stalls=0;return}
+    queued=false;if(!active()){last=drawn=0;continuous=false;stalls=0;return}
     const reading=clamp((scrollY-55)/120,0,1);if(reading!==veil){css('--reading-veil',String(.46*reading));veil=reading}
-    if(failed){env=world();tint();clearTimeout(timer);timer=setTimeout(schedule,60000);return}
+    if(failed){if(t-envAt>45e3){env=world();envAt=t;tint()}clearTimeout(timer);timer=setTimeout(schedule,60000);return}
     if(!scene){boot();return}
     const gap=last?t-last:16,dt=Math.min(gap,60);last=t
     if(t-envAt>45e3||t<envAt){env=world();envAt=t;tint();dirty=true}
-    if(size())dirty=true
     const g=goal();let busy=false
     if(intro<1){intro=still.matches?1:Math.min(1,intro+dt/INTRO);busy=true}
     if(g!==scroll){                                         // zeitbasierte Dämpfung, unabhängig von der Bildrate
@@ -119,21 +138,26 @@
     if(flight){const d=dt/flight.ms;if(flight.dir>0){flight.t=Math.min(1,flight.t+d);if(flight.t<1)busy=true}else{flight.t=Math.max(0,flight.t-d);busy=true;if(!flight.t)flight=null}}
     // Umgebung läuft weiter, bis der Berg verdeckt ist oder niemand mehr zusieht
     const idle=t-touched,rate=still.matches||scroll>.92?0:1-ease(clamp((idle-REST)/FADE,0,1))
-    if(busy||dirty||rate>0&&t-drawn>=AMBIENT-3){
+    // Full browser cadence in motion, supersample the last frame once at rest.
+    const moving=busy||rate>0
+    const sharp=!moving&&scroll<=.92
+    if(settled!==sharp){settled=sharp;dirty=true}
+    if(size(sharp))dirty=true
+    if(moving||dirty){
       time+=(drawn?Math.min(t-drawn,120):16)/1000*rate
       const c=camera(),w=1-intro,open=1-ease(intro)
       try{scene.render(Object.assign({},env,{time,camera:c,haze:env.haze+.05*open,mist:env.mist+.22*open,route}))}catch(e){fail(e);return}
       if(!layer.classList.contains('rendered'))layer.classList.add('rendered')
-      if(busy&&continuous&&drawn)judge(t-drawn)
-      else stalls=0
-      continuous=busy
+      if(moving&&continuous&&drawn){
+        measure(t-drawn)
+        judge(t-drawn)
+      }else{stalls=0;sampleMs=sampleFrames=0}
+      continuous=moving
       if(failed)return
       drawn=t;dirty=false
     }
     clearTimeout(timer)
-    if(!busy)continuous=false
-    if(busy)schedule()
-    else if(rate>0)timer=setTimeout(schedule,Math.max(4,AMBIENT-18))
+    if(moving)schedule()
     else{last=0;drawn=0;timer=setTimeout(schedule,60e3)}    // Schlaf: nur noch der Sonnenstand, einmal pro Minute
   }
   function schedule(){if(!queued){queued=true;requestAnimationFrame(frame)}}
@@ -152,29 +176,28 @@
       if(!window.ORVIA?.summitScene)await new Promise((ok,no)=>{const s=document.createElement('script');s.src='js/summit-scene.js';s.onload=ok;s.onerror=()=>no(new Error('summit-scene.js'));document.head.append(s)})
       if(current!==canvas||failed)return
       size()
-      const lite=step>=3
-      const built=await ORVIA.summitScene.create(canvas,{base:landscape,detail:lite?.55:1,trees:lite?.55:1})
+      const built=await ORVIA.summitScene.create(canvas,{base:landscape,detail:1,trees:1})
       if(!still.matches)await pulse()
       if(current!==canvas||failed)return
       scene=built;loading=false;last=drawn=0;dirty=true;touched=performance.now();env=world();envAt=touched;scroll=goal();schedule()
     }catch(e){if(current===canvas)fail(e)}
   }
   function reset(){                                        // neuer Kontext nach Verlust oder Landschaftswechsel
-    const c=document.createElement('canvas');canvas.replaceWith(c);canvas=c;watchCanvas();scene=null;stalls=0;continuous=false;loading=failed=false;layer.classList.remove('rendered','poster');schedule()
+    const c=document.createElement('canvas');canvas.replaceWith(c);canvas=c;watchCanvas();scene=null;reading=null;stalls=0;continuous=false;loading=failed=false;layer.classList.remove('rendered','poster');schedule()
   }
   function watchCanvas(){const c=canvas;c.addEventListener('webglcontextlost',e=>{if(c!==canvas)return;e.preventDefault();scene=null;fail('Kontext verloren')})
     c.addEventListener('webglcontextrestored',()=>{if(c===canvas)reset()})}
   watchCanvas();tint()
   addEventListener('scroll',()=>{touched=performance.now();schedule()},{passive:true})
   for(const k of ['pointerdown','keydown','pageshow'])addEventListener(k,wake,{passive:true})
-  addEventListener('resize',()=>{dirty=true;schedule()})
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden){envAt=-1e9;last=drawn=0;wake();schedule()}})
+  addEventListener('resize',()=>{cssWidth=0;dirty=true;schedule()})
+  document.addEventListener('visibilitychange',()=>{continuous=false;stalls=0;if(!document.hidden){envAt=-1e9;last=drawn=0;wake();schedule()}})
   still.addEventListener?.('change',()=>{dirty=true;schedule()})
   const look=()=>{if(active()){dirty=true;schedule()}}
   const watch=new MutationObserver(look)
   watch.observe(root,{attributes:true,attributeFilter:['data-orbit','data-theme','class']})
   watch.observe(today,{attributes:true,attributeFilter:['class']})
-  if(window.ResizeObserver)new ResizeObserver(()=>{dirty=true;schedule()}).observe(layer)
+  if(window.ResizeObserver)new ResizeObserver(()=>{cssWidth=0;dirty=true;schedule()}).observe(layer)
   schedule()
 
   /* --------------------------------------------- Schnittstelle für später --
@@ -195,7 +218,7 @@
     setLandscape(base){if(base!==landscape){landscape=base;reset()}},
     /** Tages- und Jahreszeit prüfen: preview('2026-10-20T07:10') · zurück: preview() */
     preview(d){fixed=d?new Date(d):null;env=world();envAt=performance.now();tint();dirty=true;wake();return env},
-    get state(){return {ready:!!scene,failed,step,intro,scroll,env,stats:scene&&scene.stats}}
+    get state(){return {reading,renderWidth:canvas.width,renderHeight:canvas.height,ready:!!scene,failed,step,intro,scroll,env,stats:scene&&scene.stats}}
   }
   window.ORVIA=window.ORVIA||{};window.ORVIA.summit=api
 })()

@@ -238,6 +238,15 @@ const WATER_FS=HEAD+COMMON+GROUND+`
 in vec3 P;out vec4 o;
 void main(){
   float b=hgt(P.xz);if(b>.004)discard;
+  float open=smoothstep(.50,.66,texture(tR,P.xz*vec2(.55,1.1)).r+.25*(texture(tR,P.xz*3.).b-.5));
+  float sh=texture(tS,muv(P.xz)).r;
+  vec3 iceC=vec3(.80,.85,.91)*(sunC*max(sun.y+.06,0.)*sh+amb*.92);
+  // Opaque snow hides the reflection. Skip the height-field ray march on these pixels.
+  if(season.w>=.95 && open==0.){
+    vec4 veil=fog(P);
+    o=vec4(tone(mix(iceC,veil.rgb,veil.a))+dither(gl_FragCoord.xy),1.);
+    return;
+  }
   vec3 v=normalize(P-eye);float L=length(P-eye);
   float t=air.x*.004,amp=.020*(1.-season.w);
   vec2 w=vec2(texture(tR,P.xz*vec2(2.1,5.)+vec2(t,t*.6)).r+texture(tR,P.xz*vec2(5.3,13.)-vec2(t*1.3,0.)).b-1.,texture(tR,P.xz*vec2(3.,7.)+vec2(.4,t)).b-.5)*amp;
@@ -255,12 +264,9 @@ void main(){
   float F=.03+.97*pow(1.-max(dot(-v,n),0.),5.);F=clamp(F*.92,0.,.86);
   float dep=smoothstep(0.,-.09,b);
   vec3 body=mix(vec3(.17,.34,.27),mix(vec3(.010,.105,.115),vec3(.012,.060,.085),season.z*.5),dep);
-  float sh=texture(tS,muv(P.xz)).r;
   vec3 deep=body*(sunC*max(sun.y,0.)*sh*1.1+amb*.9);
   vec3 col=mix(deep,c,F);
   // Winter: gefroren, vom Wind stellenweise freigeblasen
-  float open=smoothstep(.50,.66,texture(tR,P.xz*vec2(.55,1.1)).r+.25*(texture(tR,P.xz*3.).b-.5));
-  vec3 iceC=vec3(.80,.85,.91)*(sunC*max(sun.y+.06,0.)*sh+amb*.92);
   vec3 blue=mix(vec3(.16,.27,.34)*(sunC*max(sun.y,0.)*sh+amb),c,.42*F+.12);
   col=mix(col,mix(iceC,blue,open*.75),smoothstep(.55,.95,season.w));
   vec4 f=fog(P);col=mix(col,f.rgb,f.a);

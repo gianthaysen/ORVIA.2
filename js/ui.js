@@ -16424,6 +16424,16 @@ function gmOpenDebriefAt(di,ii,clickDateIso){
       let b=button('orb-scene',s,()=>{scene(i);dlg.close()});
       b.dataset.orbit=String(i);b.setAttribute('aria-pressed',String(root.dataset.orbit===String(i)));dlg.querySelector('.orb-scenes').append(b);
     });
+    const mountain=window.ORVIA?.summit?.state;
+    if(root.dataset.orbit==='0'&&mountain&&root.dataset.theme!=='light'){
+      const m=mountain.reading;
+      const label=mountain.failed?_uiT('summit.poster'):!mountain.ready?_uiT('summit.loading'):
+        m?_uiT('summit.recent')+' · '+m.fps+' FPS · '+m.width+' × '+m.height+' px':
+        _uiT('summit.resolution')+' · '+mountain.renderWidth+' × '+mountain.renderHeight+' px';
+      const info=node('p','',label);
+      info.style.cssText='font-size:13px;line-height:1.5;color:inherit;margin:0 0 16px;font-variant-numeric:tabular-nums';
+      dlg.querySelector('h2').after(info);
+    }
     dlg.append(button('btn sec','Schließen',()=>dlg.close()));
     dlg.onclose=()=>dlg.remove();document.body.append(dlg);dlg.showModal();
   }

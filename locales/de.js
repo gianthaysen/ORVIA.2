@@ -4,6 +4,10 @@
 (function (root) {
   var O = root.ORVIA = root.ORVIA || {}; O.locales = O.locales || {};
   O.locales.de = {
+    "summit.poster": "Standbild aktiv",
+    "summit.loading": "3D-Berg wird geladen …",
+    "summit.recent": "Letzte 3D-Messung",
+    "summit.resolution": "Renderauflösung",
     "today.today": "Heute im Plan",
     "today.review": "Empfehlung ansehen",
     "today.look": "Im Plan ansehen · ",
