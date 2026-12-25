@@ -609,14 +609,15 @@ let token;new MutationObserver(()=>{if(!token)token=setTimeout(()=>{token=null;v
     '.statgrid3 .n','.sh-stat .n','.sh-block p>b:first-child','.v-orb b','.kpi b',
     '.ig-stat b','.figures b','.ax-stats dd','.aa-hero-main b','.aa-hero-sub b',
     '.bt-time','.bts-time','.bts-tile b','.mt-v','.ps-score b','.kp-hero b',
-    '.kp-read .rv','.oc-read2 .rv','.fc-head b','.link4>b','.wst-cell b',
+    '.kp-read .rv','.oc-read2 .rv','.fc-head b','.wst-cell b',
     '.pl-stat b','.pl-feature h2','#gmPlan .ci-w b','#gmAna .spread strong',
-    '.gd-target .tv','.rev-serie .s b','.sun-water strong','.sh-head .sh-sub',
+    '.rev-serie .s b','.sun-water strong','.sh-head .sh-sub',
     '.sheet .kv','.sheet .fraw','.orvia-sheet .kv','.sheet .ring-c .big'
   ].join(',')
   const groups = '#command .hero-top,#command .ov-load,#command .batt,#modules .kcard,#modules .card:not(.warn),.v3plot,'+metrics
   const fields = '.ring-c .big,.ov-load b,.batt-head .v,.kv,.load-stats .n,.ring-c>div:first-child,.datacell .dn,.nu-hero b,.trend-main b,.v3head strong,.v3value,[onclick*="hrv_ms"] div[style*="font-weight:800"],[onclick*="stress_avg"] div[style*="font-weight:800"]'
   function counter(el) {
+    if(el.closest(".link4,.gd-target")||el.matches(".rh-num")&&el.textContent.includes(":"))return
     const node=el.firstChild
     if (!node || node.nodeType!==3) return
     const raw=node.data

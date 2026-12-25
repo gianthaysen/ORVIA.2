@@ -1194,3 +1194,21 @@ html[data-orbit="0"]:not([data-theme=light]) #tab-heute #syncLine{text-shadow:0 
 .orb-scenes [data-orbit="0"]{--view:url(./summit.webp)}
 .orb-scenes [data-orbit="0"]{background-color:#2b5989}
 html[data-orbit="5"]:not([data-theme=light]) .screen:before{background-size:cover,auto min(92dvh,200vw)!important;background-position:center,56% -16dvh!important;background-repeat:no-repeat!important}
+
+/* Goal close-up. The live summit layer is shared with Today. */
+html[data-orbit="0"]:not([data-theme=light]) body .gd2 .gd-hero:has(>.summit-object){
+  isolation:isolate;background:#0e1929!important;padding:clamp(39px,14vw,68px) 16px 16px;
+  border:1px solid #ffffff24
+}
+.gd2 .gd-hero>.summit-object{
+  display:block;position:absolute;inset:0;pointer-events:none;z-index:-1;overflow:hidden
+}
+.gd2 .gd-hero>.summit-object::after{
+  background:linear-gradient(90deg,#050b17bc,transparent 83%),linear-gradient(transparent 27%,#060b15a8 66%,#080d15f7)
+}
+.gd2 .gd-hero>.summit-object.poster::before{background-size:140% auto;background-position:38% 14%}
+.gd2 .gd-hero:has(>.summit-object) .gd-target{flex-direction:column;align-items:flex-start;gap:4px;margin-top:5px}
+.gd2 .gd-hero:has(>.summit-object) .gd-target .tl{color:#f3f5fa;text-shadow:0 1px 5px #030914}
+html body .gd2 .gd-hero:has(>.summit-object) .gd-cd>div{
+  background:#10192696!important;border:1px solid #ffffff20!important
+}
