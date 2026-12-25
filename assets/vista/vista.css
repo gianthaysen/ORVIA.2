@@ -1127,3 +1127,38 @@ html[data-orbit] body .screen #tab-heute #modules>.card[data-orb]{margin-bottom:
  #detailSheet .v-brief i{transform-origin:left;animation:focus-fill 1.1s cubic-bezier(.18,.65,.25,1) both}
 }
 @keyframes focus-fill{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+
+/* Heute · the image moves independently of controls and hit areas. */
+@media (prefers-reduced-motion:no-preference){
+  html[data-orbit]:not([data-theme=light]) body .screen:has(#tab-heute:not(.hide))::before{
+    transform-origin:50% 20%;
+    transform:translate3d(0,var(--ridge-shift,0px),0) scale(var(--ridge-scale,1))
+  }
+  #tab-heute #command .hero-top[data-reading=in] .ring-wrap:has(.big[data-count])::after{
+    content:"";position:absolute;inset:0;pointer-events:none;
+    background:radial-gradient(circle at 50% 21.5%,#fff 0 1.5px,#ffe7b5 2px,rgba(255,199,97,.36) 4px,transparent 10px);
+    transform:rotate(var(--tip-angle,0deg));opacity:clamp(0,calc((1 - var(--reading))*10),1)
+  }
+  #tab-heute #command .hero-top:not([data-reading=wait]) .ring-wrap::before{
+    animation:summit-silk 1.15s ease-out backwards,orvia-tide 13s 1.15s ease-in-out infinite
+  }
+  #tab-heute #command .hero-top[data-reading=wait] .ring-wrap::before{animation-play-state:paused}
+  .v3plot[data-reading=day] .v3hit.picked{animation:orvia-pick .54s ease-out}
+  .v3plot .v3date{display:block}
+  .v3plot :is(.v3value,.v3head strong){font-variant-numeric:tabular-nums}
+}
+@keyframes orvia-tide{
+  0%,100%{transform:rotate(0)}
+  32%{transform:rotate(13deg) scale(1.035,.986)}
+  68%{transform:rotate(-8deg) scale(.99,1.04)}
+}
+@keyframes orvia-pick{from{background-color:#ffdf9c23}to{background-color:#ffdf9c0b}}
+@media not all and (prefers-reduced-transparency:reduce){
+  html[data-orbit]:not([data-theme=light]) body .screen #tab-heute#tab-heute :is(#modules .card,#modules .kcard,.decision-hero,.sun-days,.pl-panel){
+    background:linear-gradient(135deg,#18212dc2,#101521a6 60%,#0c101ac2)!important;
+    border-color:#edf6ff30 #edf6ff1a #edf6ff1c #edf6ff26!important;
+    box-shadow:inset 0 1px 0 #ffffff09,0 6px 18px #02071114!important;
+    -webkit-backdrop-filter:blur(14px) saturate(115%)!important;
+    backdrop-filter:blur(14px) saturate(115%)!important
+  }
+}

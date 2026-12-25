@@ -563,10 +563,21 @@ let token;new MutationObserver(()=>{if(!token)token=setTimeout(()=>{token=null;v
 ;(() => {
   const host = document.querySelector('#command')
   if (!host || !window.requestAnimationFrame) return
-  let pending = false, previous
+  const scene = host.closest('.screen')
+  const still = window.matchMedia?.('(prefers-reduced-motion: reduce)')
+  let pending = false, previous, lastLift
   function paint() {
     pending = false
-    const distance = Math.min(210, window.innerHeight * .24)
+    const y = Math.max(0, window.scrollY)
+    // Move the existing photo on its own layer. Stop updating below the hero.
+    const lift = still?.matches ? 0 : Math.min(1, y / Math.max(1, window.innerHeight * .72))
+    if (scene && lift !== lastLift) {
+      const depth = 1 - (1-lift)**2
+      scene.style.setProperty('--ridge-shift', (-32*depth).toFixed(2)+'px')
+      scene.style.setProperty('--ridge-scale', (1+.036*depth).toFixed(4))
+      lastLift = lift
+    }
+    const distance = Math.min(182, window.innerHeight * .21)
     const t = Math.max(0, Math.min(1, window.scrollY / (distance || 1)))
     const shade = (1 - t*t*(3 - 2*t)).toFixed(3)
     if (shade === previous) return
@@ -582,6 +593,7 @@ let token;new MutationObserver(()=>{if(!token)token=setTimeout(()=>{token=null;v
   window.addEventListener('scroll', schedule, {passive:true})
   window.addEventListener('resize', schedule)
   window.addEventListener('pageshow', schedule)
+  still?.addEventListener?.('change', schedule)
   paint()
 })()
 
@@ -657,11 +669,19 @@ let token;new MutationObserver(()=>{if(!token)token=setTimeout(()=>{token=null;v
     const circle=box.querySelector('.ringsvg circle[stroke-dashoffset]')
     const bars=box.querySelectorAll('.bar-mini i,.batt-fill,.spark rect,.v3hit i,.nu-stack')
     if(!nums.length&&!bars.length)return
+    // A pick may interrupt the entrance before other bars have finished.
+    // Finish them first, then animate only the selected measurement.
+    if(day && !reduce.matches){
+      const label=box.querySelector('.v3date')
+      label?.getAnimations?.().forEach(a=>{if(a.id==='day-label')a.cancel()})
+      label?.animate?.([{opacity:.42,translate:'0 3px'},{opacity:1,translate:'0 0'}],{id:'day-label',duration:220,easing:'ease-out'})
+    }
     const key=[box.dataset.trend,box.getAttribute('onclick'),box.querySelector('.ctitle,.kh')?.textContent,box.classList[0],...nums.map(n=>n.raw)].join('|')
     const start=replay?performance.now():(starts.get(key)??performance.now())
     starts.set(key,start)
     if(starts.size>160)starts.delete(starts.keys().next().value)
-    const duration=day?650:box.matches('.hero-top')?1350:1100
+    const hero=box.matches('.hero-top')
+    const duration=day?540:hero?1350:1050
     const length=Number(circle?.getAttribute('stroke-dasharray'))
     const end=Number(circle?.getAttribute('stroke-dashoffset'))
     let id
@@ -672,9 +692,10 @@ let token;new MutationObserver(()=>{if(!token)token=setTimeout(()=>{token=null;v
     function frame(stop=false){
       if(!box.isConnected)stop=true
       const p=stop||reduce.matches?1:Math.min(1,(performance.now()-start)/duration)
-      const t=1-(1-p)**2.4
+      const t=hero ? 1-(1-p)**3*(1+1.6*p) : 1-(1-p)**2.4
       for(const n of nums)n.update(t)
       if(circle&&length){
+        if(hero && length>end)box.style.setProperty('--tip-angle', (360*(1-end/length)*t)+'deg')
         circle.style.transition='none'
         circle.style.strokeDashoffset=String(length+(end-length)*t)
       }
@@ -684,6 +705,7 @@ let token;new MutationObserver(()=>{if(!token)token=setTimeout(()=>{token=null;v
         active.delete(box)
         delete box.dataset.reading
         box.style.removeProperty('--reading')
+        if(hero)box.style.removeProperty('--tip-angle')
         if(circle){circle.style.removeProperty('stroke-dashoffset');circle.style.removeProperty('transition')}
       }
     }
@@ -706,6 +728,12 @@ let token;new MutationObserver(()=>{if(!token)token=setTimeout(()=>{token=null;v
   })
   document.addEventListener('visibilitychange',()=>{
     if(!document.hidden)for(const box of visible)reveal(box,true)
+  })
+  reduce.addEventListener?.('change',()=>{
+    for(const box of visible){
+      if(reduce.matches)active.get(box)?.()
+      else reveal(box,true)
+    }
   })
   const io=new IntersectionObserver(entries=>{
     for(const entry of entries){
