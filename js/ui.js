@@ -16398,13 +16398,13 @@ function gmOpenDebriefAt(di,ii,clickDateIso){
 (function(){
   if(typeof MutationObserver==='undefined'||!document.getElementById('tab-heute'))return;
   const root=document.documentElement;
-  const scenes=['Matterhorn','Seceda','Moraine Lake','Dolomiten','Mitternacht'];
+  const scenes=['ORVIA 3D','Seceda','Moraine Lake','Dolomiten','Mitternacht','Matterhorn'];
   function scene(i){
     root.dataset.orbit=String(i);
     try{localStorage.setItem('orvia_scene',String(i))}catch(_){}
   }
   let saved=0;
-  try{saved=Number(localStorage.getItem('orvia_scene')??2)}catch(_){}
+  try{saved=Number(localStorage.getItem('orvia_scene')??0)}catch(_){}
   scene(scenes[saved]?saved:0);
   function node(tag,cls,txt){
     let el=document.createElement(tag);el.className=cls;if(txt)el.textContent=txt;return el;
