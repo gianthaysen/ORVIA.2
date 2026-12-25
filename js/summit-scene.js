@@ -150,7 +150,7 @@ void main(){
     for(int i=0;i<13;i++){mt=max(mt,(texture(tH,q+d*r/vec2(12.,14.4)).r-h)/r);r*=1.42;}
     s+=1.-mt/sqrt(1.+mt*mt);}
   vec4 p=texture(tP,q);                     // Schnee, Abfluss, Wald, Gletscher
-  o=vec4(s/14.,p.x,p.z,p.y);
+  o=vec4(s/14.,p.x,p.z,mix(p.y,p.w,smoothstep(1.62,1.72,h)));
 }`
 const SHADOW_FS=HEAD+`
 in vec2 q;out vec4 o;uniform sampler2D tH;uniform vec3 dir;uniform float low;
@@ -196,6 +196,11 @@ vec3 ground(vec3 p,out vec3 N,out float sn){
   float band=texture(tR,vec2(tilt*1.9,p.x*.045+p.z*.03)).r,streak=texture(tR,vec2((p.x+p.z)*1.25,p.y*.22)).b;
   vec3 rock=mix(vec3(.042,.044,.052),vec3(.172,.152,.134),clamp(band*.85+n1*.55-.28,0.,1.));
   rock=mix(rock,vec3(.27,.205,.145),.26*smoothstep(.52,.78,streak));
+  // Schräg verlaufende Granitklüfte, mit der Felsnormalen gefiltert
+  float seam=rel+.18*(streak-.5)+.12*(band-.5);
+  float aa=clamp(fwidth(seam),.018,.16);
+  float joint=1.-smoothstep(.34-aa,.39+aa,seam);
+  rock*=mix(vec3(1.),vec3(.94,1.,1.09)*(1.08-.43*joint+.24*(rel-.5)),cliff);
   rock*=.62+.6*nm.b;rock*=mix(1.,.30+1.45*rel,cliff);
   // Geröll, Matten, Waldboden
   vec3 scree=vec3(.150,.143,.135)*(.68+.6*n2);
@@ -216,25 +221,43 @@ vec3 ground(vec3 p,out vec3 N,out float sn){
   // Uferkies
   float shore=(1.-smoothstep(.006,.022,p.y));c=mix(c,vec3(.33,.31,.27)*(.75+.5*n2),shore*(1.-wood*.4));
   // Schmelzwasser
-  float flow=ax.a;
+  float flow=ax.a; // oberhalb der Wasserfälle ab 1,72 km ist dieser Kanal die Gletschermaske
   float cas=smoothstep(.50,.62,flow)*smoothstep(.10,.30,steep)*smoothstep(.12,.3,p.y)*(1.-smoothstep(1.3,1.8,p.y));
   float run=texture(tR,vec2((p.x+p.z)*6.,p.y*2.4+air.x*.11)).b;
   c=mix(c,vec3(.72,.80,.86)*(.6+.7*run),cas*wet);
   // Schnee und Eis
   float cover=snowLine(p,ax.g,n1*.45+n2*.35+.2*rel)+.10*(rel-.5)*cliff;
+  float lee=dot(N0.xz,vec2(.86,.51));
+  float drift=(n3-.5)*.11+.074*lee+.042*(n1-.5);
+  cover+=drift-.07*cliff*joint;
   sn=smoothstep(-.02,.07,cover)*(1.-smoothstep(.46,.66,1.-mix(N0.y,N.y,.45)-.16*ax.g));
   sn*=1.-.80*wood*(1.-.22*season.w);
   float dust=smoothstep(-.06,.22,cover)*smoothstep(.50,.80,N.y+.25*(n2-.5)+.2*(rel-.5))*.8;
   sn=max(sn,dust*(1.-wood*.8));
   vec3 white=mix(vec3(.80,.845,.90),vec3(.90,.915,.93),n2);
   // Gletschereis in Bruchzonen
-  float ice=smoothstep(.60,.80,ax.g)*smoothstep(.16,.30,steep)*(1.-smoothstep(.42,.55,steep));
-  float crev=smoothstep(.60,.82,texture(tR,vec2(p.x*2.2+p.y*3.,p.z*.8+p.y*7.)).g);
-  white=mix(white,vec3(.30,.52,.66),ice*crev*.62);
+  float glacier=smoothstep(1.72,1.83,p.y)*ax.a;
+  float ice=max(glacier,.36*smoothstep(.6,.82,ax.g)*smoothstep(1.05,1.6,p.y))
+           *smoothstep(.045,.22,steep)*(1.-smoothstep(.42,.55,steep));
+  // Unterbrochene Brüche entlang gekrümmter Höhenlinien. Helle Firnlippe zur Bergseite.
+  vec2 field=vec2(p.x*.62+p.z*.31,p.y*1.65-p.z*.14)+.13*vec2(n1,n3);
+  vec2 fractures=texture(tR,field).rg;
+  float edge=fractures.x+.16*(n2-.5)-.50;
+  float fw=max(.009,fwidth(edge));
+  float breaks=(.044/(.044+fw))
+                 *smoothstep(.40,.66,fractures.y+.24*(n1-.5));
+  float fissure=(1.-smoothstep(.012,.036+fw,abs(edge)))*breaks;
+  float lip=(1.-smoothstep(.01,.055+fw,abs(edge-.068)))*breaks;
+  white*=1.+drift*.75+.10*(n3-.5);
+  white=mix(white,vec3(.21,.48,.59),ice*(.13+.83*fissure))+.15*lip*ice;
   c=mix(c,white,sn);
-  N=normalize(mix(N,N0,sn*.82));sn*=1.-.6*ice*crev;
+  N=normalize(mix(N,N0,sn*.86)+sn*vec3(n3-.5,0.,n2-.5)*.115);
+  sn*=1.-.6*ice*fissure;
   // Waldboden liegt im Schatten der Kronen
   c*=mix(1.,.62,wood*(1.-sn));
+  float winterDay=season.w*(1.-air.w);
+  c*=mix(vec3(1.),vec3(.62,.72,.86),sn*winterDay*(1.-.32*smoothstep(.15,.55,sun.y)));
+  c=mix(c,pine*vec3(.54,1.04,1.14),winterDay*wood*(.50+.33*n1));
   return c;
 }
 vec3 lit(vec3 p,vec3 c,vec3 N,float sn){
@@ -242,6 +265,8 @@ vec3 lit(vec3 p,vec3 c,vec3 N,float sn){
   float nl=dot(N,sun),d=max(nl,0.);
   d=mix(d,max((nl+.18)/1.18,0.),sn*.7);
   vec3 sk=mix(fogC*.55,amb,.5+.5*N.y);
+  float shade=texture(tR,p.xz*.076+vec2(-air.x*.0018,.13)).g;
+  sh*=1.-.30*cloud.y*smoothstep(.47,.71,shade)*(1.-air.w);
   vec3 L=sunC*d*sh+sk*(.22+.78*ao*ao);
   // Rückstrahlung der Schneefelder
   L+=sunC*(.055+.05*sn)*ao*max(0.,.55-.45*N.y+.2)*smoothstep(.4,1.5,p.y);
@@ -270,7 +295,10 @@ void main(){
   float sh=texture(tS,muv(P.xz)).r;
   vec3 iceC=vec3(.80,.85,.91)*(sunC*max(sun.y+.06,0.)*sh+amb*.92);
   // Opaque snow hides the reflection. Skip the height-field ray march on these pixels.
-  if(season.w>=.95 && open==0.){
+  if(season.w>=.95){
+    float scour=texture(tR,P.xz*vec2(.8,4.2)).g;
+    vec3 clearIce=vec3(.21,.39,.50)*(amb+sunC*sh*max(sun.y,0.))+.065*skyH;
+    iceC=mix(iceC*(.92+.16*scour),clearIce,open*(.46+.33*scour));
     vec4 veil=fog(P);
     o=vec4(tone(mix(iceC,veil.rgb,veil.a))+dither(gl_FragCoord.xy),1.);
     return;
@@ -305,7 +333,7 @@ layout(location=0)in vec4 inst;layout(location=1)in vec4 kind;   // x,y,z,Höhe 
 out vec2 uv;out vec3 L0,L1,tint;out float frost,fa;out vec3 fc;
 void main(){
   vec2 q=vec2(gl_VertexID&1,gl_VertexID>>1);
-  float h=inst.w,w=h*.5*(.8+.45*kind.w);
+  float h=inst.w*(.90+.20*kind.z),w=h*.55*(.68+.62*kind.w);
   float ph=inst.x*31.+inst.z*17.;
   float sway=(sin(air.x*.9+ph)+.5*sin(air.x*1.7+ph*1.3))*.0065*q.y*q.y*h;
   vec3 p=inst.xyz;vec2 rt=vec2(cam.y,-cam.x);
@@ -323,7 +351,7 @@ void main(){
   tint=mix(tint,vec3(.062,.045,.033),larch*season.w*.9);
   L0=sunC*sh*1.15;L1=amb*(.30+.75*ao);
   float n=texture(tR,inst.xz*.52).r;
-  frost=smoothstep(-.10,.24,snowLine(inst.xyz,.58,n))*(.22+.70*kind.z*kind.z+.25*n);
+  frost=smoothstep(-.10,.24,snowLine(inst.xyz,.58,n))*(.15+.65*kind.w+.35*n)*(.60+.55*q.y);
   vec4 f=fog(inst.xyz+vec3(0.,h*.5,0.));fc=f.rgb;fa=f.a;
 }`
 const TREE_FS=HEAD+COMMON+`
@@ -337,10 +365,13 @@ void main(){
   float nl=n.x*s*.95+n.y*sun.y*.8+b*.45+.18;
   float d=max(nl,0.)*(.35+.9*t.r)+.10*max(-b,0.)*t.r;
   vec3 c=tint*(.65+.75*t.r);
-  float w=frost*smoothstep(.10,.85,n.y+.5*t.r-.18);
-  c=mix(c,vec3(.80,.85,.91),clamp(w,0.,.92));
+  c*=mix(vec3(1.),vec3(.78,1.24,1.19),season.w);
+  float w=frost*smoothstep(.20,.93,n.y+.52*t.r-.19);
+  w*=1.-.27*season.w*(1.-air.w);
+  c=mix(c,mix(vec3(.48,.65,.79),vec3(.99,.97,.94),smoothstep(.05,.70,nl)),clamp(w,0.,.96));
   vec3 L=L0*d+L1*(.18+1.0*t.r)*(.7+.3*n.y);
-  c=mix(c*L,fc,fa);
+  vec3 needles=c*L*mix(vec3(1.),vec3(.61,.95,1.12),season.w*(1.-air.w)*(1.-w));
+  c=mix(needles,fc,fa*(1.-.27*season.w));
   o=vec4(tone(c)+dither(gl_FragCoord.xy),a);
 }`
 const SKY_FS=HEAD+COMMON+`
@@ -447,6 +478,17 @@ void main(){
   float n=texture(tR,p+w*.16).r*.68+texture(tR,p*2.7+w*.3+vec2(-t*1.4,t*.7)).b*.30+texture(tR,p*7.1-vec2(t*2.,0.)).b*.10;
   vec2 e=smoothstep(vec2(0.),vec2(.28,.42),u)*smoothstep(vec2(0.),vec2(.28,.55),1.-u);
   float d=smoothstep(.50,.86,n+.20*e.x*e.y-.05)*e.x*e.y;
+  if(k.z>2.39 && k.z<2.41){
+    // Windfahne am Gipfel, hinter dem Fels durch den Tiefentest verdeckt
+    float ridge=.37+.30*u.x+.09*(w+n-.50);
+    float plume=1.-smoothstep(.03,.08+.34*u.x,abs(u.y-ridge));
+    float gust=.62+.28*sin(air.x*.72)+.10*sin(air.x*1.9);
+    float dust=texture(tR,vec2(u.x*.42-air.x*.059,u.y*.53+w*.08)).b;
+    o=vec4(tone(amb*.83+sunC*.44),plume*e.x*gust*smoothstep(.25,.78,dust)*(.19+.34*season.w));
+    return;
+  }
+  d*=.83+.24*season.w+.19*sin(air.x*.21+k.z);
+  if(d*k.y<.004)discard;
   // Weites Mittel des Geländes: der Schleier folgt dem Hang, nicht jeder Rippe
   float g=0.,n1=0.;for(int i=-4;i<5;i++){float x=float(i);g+=hgt(P.xz+vec2(x*.105,x*.02));if(abs(x)<2.5)n1+=hgt(P.xz+vec2(x*.022,0.));}
   d*=smoothstep(-.12,.42,P.y-g/9.)*smoothstep(-.02,.34,P.y-n1/5.);
@@ -644,7 +686,7 @@ async function create(canvas,opt){
   gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,4,gl.FLOAT,false,20,0);gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,1,gl.FLOAT,false,20,16);gl.bindVertexArray(null)
 
   //                x    y    z    Breite Höhe Dichte Saat Tempo
-  const banks=new Float32Array([ -1.6,1.30,9.0,3.6,.62,.62,1.7,1.0, 1.9,1.05,8.6,3.4,.52,.60,2.9,1.2, .1,.52,7.15,5.2,.46,.50,3.3,.9, -.9,.22,6.3,4.6,.26,.42,5.1,.8 ])
+  const banks=new Float32Array([ -1.6,1.30,9.0,3.6,.62,.62,1.7,1.0, 1.9,1.05,8.6,3.4,.52,.60,2.9,1.2, .1,.52,7.15,5.2,.46,.50,3.3,.9, -.9,.22,6.3,4.6,.26,.42,5.1,.8, ...data.route[data.route.length-1].map((v,i)=>v+[.31,.048,-.085][i]),.89,.24,.68,2.4,1.5 ])
   const vMist=gl.createVertexArray();gl.bindVertexArray(vMist);buffer(gl.ARRAY_BUFFER,banks)
   for(let i=0;i<2;i++){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,4,gl.FLOAT,false,32,i*16);gl.vertexAttribDivisor(i,1)}
   gl.bindVertexArray(null)
@@ -695,7 +737,7 @@ async function create(canvas,opt){
     if(night>.08&&s.stars){u=set('star');gl.uniformMatrix3fv(u.eq,true,Q.flat());gl.blendFunc(gl.ONE,gl.ONE);gl.bindVertexArray(vStar);gl.drawArrays(gl.POINTS,0,nCat+nBack)}
     gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(false)
     if(s.route&&s.route.alpha>0){u=set('route');gl.uniform1f(u.px,w*.0042);gl.uniform1f(u.done,s.route.progress);gl.uniform1f(u.alpha,s.route.alpha);gl.bindVertexArray(vRoute);gl.drawArrays(gl.TRIANGLE_STRIP,0,path.length*2)}
-    set('mist');gl.bindVertexArray(vMist);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,4)
+    set('mist');gl.bindVertexArray(vMist);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,5)
     if(s.snowfall>.01){u=set('flake');gl.uniform1f(u.amount,s.snowfall);gl.bindVertexArray(empty);gl.disable(gl.DEPTH_TEST);gl.drawArrays(gl.POINTS,0,90)}
     gl.depthMask(true);gl.bindVertexArray(null)
   }

@@ -54,17 +54,17 @@
   // Re-evaluate each session. Never carry a throttled thermal state into tomorrow.
   const nativeScale=Math.min(3,Math.max(1,devicePixelRatio||1))
   const STEPS=[nativeScale,2.5,2,1.65,1.35,1].filter((v,i,a)=>!i||v<nativeScale)
-  let step=0,beat=16.7,slow=0,fast=0,stalls=0,continuous=false
+  let step=0,beat=1000/120,slow=0,fast=0,stalls=0,continuous=false
   let sampleMs=0,sampleFrames=0,reading=null,settled=false
   function measure(dt){
     sampleMs+=dt;sampleFrames++
     if(sampleMs>=750){
-      reading={fps:Math.round(sampleFrames*1000/sampleMs),width:canvas.width,height:canvas.height}
+      reading={targetHz:Math.round(1000/beat),source:'requestAnimationFrame',fps:Math.round(sampleFrames*1000/sampleMs),width:canvas.width,height:canvas.height}
       sampleMs=sampleFrames=0
     }
   }
   // Grundtakt vor dem ersten Rendern messen: im Stromsparmodus liefert iOS 30 statt 60 Bilder
-  async function pulse(){let l=0;const d=[];await new Promise(ok=>{const f=t=>{if(l)d.push(t-l);l=t;d.length<9?requestAnimationFrame(f):ok()};requestAnimationFrame(f)});d.sort((a,b)=>a-b);beat=clamp(d[3],6,40)}
+  async function pulse(){let l=0;const d=[];await new Promise(ok=>{const f=t=>{if(l)d.push(t-l);l=t;d.length<9?requestAnimationFrame(f):ok()};requestAnimationFrame(f)});d.sort((a,b)=>a-b);beat=clamp(d[2],1000/120,40);if(beat<10)step=STEPS.findIndex(x=>x<=2)}
   function judge(dt){
     // Only consecutive active frames count. Never persist a stall caused by startup.
     stalls=dt>=240?stalls+1:0
@@ -74,14 +74,14 @@
     }
     if(stalls===3){step=STEPS.length-1;scene.treeShare(.45);return}
     if(dt>=240)return
-    if(dt<beat&&dt>=7)beat=beat*.85+dt*.15
-    if(dt>Math.max(beat*1.52,12)){slow++;fast=0}
+    if(dt<beat&&dt>=7)beat=Math.max(1000/120,beat*.85+dt*.15)
+    if(dt>beat*1.38){slow++;fast=0}
     else{fast+=dt;slow=Math.max(0,slow-.42)}
-    if(slow>=10){
+    if(slow>=(beat<10?4:8)){
       slow=fast=0
       if(step<STEPS.length-1)step++
       else scene.treeShare(.55)
-    }else if(fast>2400&&step>0){
+    }else if(fast>3600&&step>0){
       fast=slow=0;step--;scene.treeShare(1)
     }
   }
@@ -136,9 +136,9 @@
     const moving=busy||(rate>0&&(step===0||idle<1800))
     const sharp=!busy&&scroll<=.92&&(!moving||idle>1800)
     if(settled!==sharp){settled=sharp;dirty=true;if(sharp)scene.treeShare(1)}
-    if(size(sharp))dirty=true
+    if(size(sharp)){dirty=true;continuous=false}
     if(moving||dirty){
-      time+=(drawn?Math.min(t-drawn,120):16)/1000*rate
+      time+=(drawn?Math.min(t-drawn,180):16)/1000*rate
       const c=camera(),w=1-intro,open=1-ease(intro)
       try{scene.render(Object.assign({},env,{time,camera:c,haze:env.haze+.05*open,mist:env.mist+.22*open,route,meteor:ORVIA.summitSky.meteor(time)}))}catch(e){fail(e);return}
       if(!layer.classList.contains('rendered'))layer.classList.add('rendered')
