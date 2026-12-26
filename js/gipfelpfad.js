@@ -51,12 +51,12 @@ function ridge(x,z){
  // One high point, with a broken lateral divide and branching downhill arêtes.
  let t=z+.1,dx=x-.047+.048*fractal(7*x,4*z,4)+.036*sin(t*9),dz=t+.061*fractal(x*7,z*6,4)
  let h=dx+.2*dz,r=abs(h),front=abs(dz-.23*h+.052*sin(11*h))
- let crest=1.44-(h<0?1.32:1.04)*r-.058*abs(sin(h*17))+.048*fractal(19*h,2*z,3)
+ let crest=1.44-(h<0?.94:1.13)*r-.067*abs(sin(h*15))+.082*max(0,1-abs(h+.235)*10)+.048*fractal(19*h,2*z,3)
  let wall=crest-.78*front-1.28*max(0,front-.085)
  let toe=max(0,dz),fan=dx/(1+.98*toe)
- let prow=1.414-1.13*abs(dz)-2.34*abs(dx+.38*dz+.021*sin(dz*12))
- let east=1.262-.91*abs(dz)-2.18*abs(dx-.52*dz-.058-.024*sin(15*dz))
- let west=1.23-.91*abs(dz)-1.78*abs(dx+.71*dz+.196)
+ let prow=1.407-1.18*abs(dz)-2.48*abs(dx+.38*dz+.034*sin(dz*12))
+ let east=1.284-.99*abs(dz)-2.18*abs(dx-.52*dz-.058-.024*sin(15*dz))
+ let west=1.245-1.01*abs(dz)-1.78*abs(dx+.71*dz+.196)
  let apron=1.16-1.04*abs(dz)-1.04*abs(dx+.09*dz)
  let gullies=abs(fractal(fan*19+dz*2.7,dz*6,4))+.32*abs(fractal(fan*62,dz*6,3))
  let ledges=1.09-.76*abs(dz)-1.51*abs(dx-.34+.29*dz+.046*sin(14*dz))
@@ -64,7 +64,13 @@ function ridge(x,z){
  let mass=max(wall,prow,east,west,apron,ledges,bench)-min(.074,.022+.16*abs(dz))*gullies
  a=smoothMax(a*(.88+.09*sin(8*x+1.5)+.055*noise(13*x,z)),mass,.034)
  a=max(a,.62-.44*abs(z-.11)-.49*abs(x+.16-.27*z)+.045*fractal(x*5,z*5),.67-.49*abs(z-.02)-.78*abs(x-.33-.57*z)+.042*fractal(x*7,z*6));let f=fractal(u*18,v*11)
- return max(base,a+(.032*f+.008*fractal(x*65,z*48)+.002*noise(124*x,118*z))*max((.21),min(1,(a-.46)*4)))-.12*z
+ // Glacial trough between the central arête and the eastern buttress.
+ const along=z+.06, axis=x-.072-.11*sin(4*along)+.055*along
+ const span=.11+.22*max(0,along)
+ const bed=1.116-.985*along-.11*along*along-.115*(axis/span)**2+.009*f+.03*flow
+ const mask=max(0,min(1,(along-.13)*9,(1.02-along)*6,(1-abs(axis)/span)*3))
+ const rockBed=max(base,a+(.032*f+.008*fractal(x*65,z*48)+.002*noise(124*x,118*z))*max((.21),min(1,(a-.46)*4)))-.12*z
+ return rockBed+mask*mask*(3-2*mask)*min(.083,smoothMax(rockBed,bed,.044)-rockBed)
 }
 const towers=[[-2.08,.04,.68,.27,.25,.32],[-1.85,.18,.79,.19,.22,.21],[1.84,.13,.8,.23,.25,-.2],[2.12,.06,.65,.31,.16,-.42],
  [-1.52,-.08,.72,.26,.23,.1],[-1.2,-.33,.79,.18,.16,.3],[-1.02,-.18,.74,.15,.13,.5],[-.89,-.32,.82,.133,.125,.4],[-.738,-.13,1.005,.074,.115,.39],[-.657,-.16,.94,.068,.14,.42],[-.56,-.11,.82,.078,.115,.29],[-.418,-.37,.77,.15,.12,.17],[-.32,-.24,.84,.069,.083,.4],[-.24,.08,1.008,.076,.114,-.34],[-.162,.012,.936,.078,.077,-.46],[-.12,.25,.77,.067,.068,-.56],[.017,-.25,1.031,.076,.117,-.31],[.096,-.22,1.068,.103,.154,-.4],[.208,-.23,1.01,.087,.104,-.26],[.321,-.265,.935,.123,.14,-.33],[.409,-.1,.966,.054,.106,-.15],[.526,-.17,.834,.135,.107,-.39],[.638,-.11,.795,.12,.09,-.36],[.74,-.08,.88,.093,.132,-.46],[.86,.02,.867,.159,.18,-.34],[1.13,-.11,.91,.185,.16,-.44],[1.335,.11,.986,.15,.18,-.27],[1.51,.03,.91,.11,.13,-.3]]
@@ -99,7 +105,7 @@ const stands=Array.from({length:8},()=>[]);const treeStart=np,treeIndex=ni
 for(let i=0;i<14700;i++){
  let x=rand()*3.5-1.75,z=rand()*2.02+.72,y=valley(x,z)
  if(y<.083||y>.346||fractal(x*4,z*4)+.24*noise(x*28,z*31)<-.065||z>1.82&&abs(x)<.39+.08*sin(z*18)||z>2.18)continue
- let h=.029+rand()**1.56*.075,w=h*(.249+.087*rand()),t=np,idx=Math.floor(rand()*4)+(fractal(x*2+16,z*4)+.42*rand()>.4?4:0)
+ let h=(.029+rand()**1.56*.075)*(.965+.17*noise(x*7,z*8)),w=h*(.252+.088*rand()),t=np,idx=Math.floor(rand()*4)+(fractal(x*2+16,z*4)+.42*rand()>.4?4:0)
  let angle=rand()*6.283,scale=w/.245/h
  let tint=.82+.39*rand(),variety=rand();rand()
  if(z<1.28){
@@ -187,7 +193,7 @@ centroid in vec2 twig;centroid in vec3 dye;flat in int material;uniform highp sa
 uniform bool shadow;uniform int mode;uniform float snow;
 in vec3 normal;in vec3 S,W;out vec4 col;
 float f(vec2 p){return texture(tex,p/256.).r;}
-uniform float hour,phase,autumn,day,ice,aspect;
+uniform float hour,phase,autumn,day,ice,aspect,altitude,lunar;
 uniform bool backdrop;
 
 in vec2 screen;
@@ -208,10 +214,13 @@ vec3 heavens(vec2 p){
  float r=length(m);
  float maria=.54*f(m*102.)+.32*f(m*225.)+.14*f(m*510.);
  float disc=1.-smoothstep(.016,.017,r);
- c+=(1.-day)*((.57+.32*maria)*disc+.145*exp(-r*32.));
- c+=vec3(.95,.94,1.)*stars*(1.-day)*(1.-disc);
+ vec2 disk=m/.0168;
+ float terminator=dot(vec2(disk.x,sqrt(max(0.,1.-dot(disk,disk)))),vec2(sin(lunar),-cos(lunar)));
+ float lit=smoothstep(-.044,.044,terminator);
+ c+=(1.-smoothstep(-7.,1.,altitude))*((.62+.32*maria)*(.06+.94*lit)*disc+.079*(1.-cos(lunar))*exp(-r*32.));
+ c+=vec3(.95,.94,1.)*stars*(1.-smoothstep(-8.,-1.,altitude))*(1.-disc);
  vec2 sun=s-vec2(aspect*(.15+.7*clamp((hour-6.)/12.,0.,1.)),.34-.315*sin((hour-6.)*.262));
- c+=0.*day*vec3(1.,.72,.38)*(.43*exp(-length(sun)*11.)+1.-smoothstep(.023,.026,length(sun)));
+ c+=.16*day*vec3(1.,.72,.38)*exp(-length(sun)*8.);
  vec2 q=vec2(s.x+phase*.003,y*2.8);
  float g=f(q*4.)*.52+f(q*9.)*.25+f(q*17.)*.13+f(q*39.)*.065+f(q*99.)*.035;
  float a=smoothstep(.454,.64,g-abs(y-.235)*.68);
@@ -261,7 +270,8 @@ if(kind==5){
  vec3 frozen=mix(vec3(.29,.49,.59),vec3(.89,.94,.98),smoothstep(.24,.75,.55*g+.27*f(W.xz*26.)+.18*f(W.xz*105.)+.08*(seam-.5)))*(.91+.09*f(W.xz*228.));
  // The low sun projects needle-thin shadows across the ice. Reduce their
  // contrast on the diffuse surface rather than darkening whole stripes.
- float iceLight=.9+.10*vis;
+ float iceLight=.79+.11*vis+.1*day;
+ frozen*=mix(vec3(.64,.66,.85),vec3(1.),smoothstep(1.,13.,altitude));
  if(ice>=1.){c=frozen*iceLight;}else{
  float ripple=f(vec2(W.x*49.,W.z*358.+phase*.8))-.5;
  float wave=f(vec2(W.x*17.,W.z*82.+phase*.24))-.5;
@@ -300,14 +310,27 @@ if(kind==5){
  N=normalize(N+.06*bump+.115*fracture+.14*(chips-.5)*vec3(.6,1.,-.7));
  d=max(0.,dot(N,L));
  float ledge=smoothstep(.12,.86,N.y);
+ float flow=W.x-.072-.11*sin(4.*(W.z+.06))+.055*(W.z+.06);
+ float basin=(1.-smoothstep(.53,1.,abs(flow)/(.11+.22*max(0.,W.z+.06))))*smoothstep(.08,.27,W.z)*(1.-smoothstep(.77,.96,W.z));
  float frost=smoothstep(.71,.91,snow*.558+W.y*.195+ledge*.48+.078*smoothstep(.86,1.42,W.y)+.19*(g-.5)+.05*(vertical-.5)+.07*(band-.5));
+ float firn=basin*smoothstep(.22,.62,g)*smoothstep(.28,.65,N.y)*smoothstep(.17,.55,W.y);
+ frost=max(frost,firn*smoothstep(.0,.45,snow+.14));
  float blueIce=smoothstep(.17,.57,snow)*smoothstep(.1,.45,W.y)*(1.-frost)*smoothstep(.68,.95,vertical)*.52;
  vec3 stone=rock*mix(vec3(.86,.85,.85),vec3(1.,.89,.74),smoothstep(.25,.68,g));
- stone=mix(stone,vec3(.46,.69,.79),blueIce);
+ float crease=1.-smoothstep(.008,.045,abs(f(vec2(flow*8.,W.z*52.+flow*flow*65.+g*.22))-.51));
+ stone=mix(stone,vec3(.51,.72,.81)*(.85+.25*g-.19*crease),max(blueIce,firn));
  stone=mix(stone,vec3(.99,1.,1.)*(.98+grain*.045),frost);
  float ao=kind==0?clamp(length(normal),.53,1.):1.;
  float ambient=(.76+.27*N.y+.15*g)*ao;
- vec3 sky=vec3(.105,.205,.39)*ambient;
+ float glow=smoothstep(-5.,.4,altitude)*(1.-smoothstep(2.,11.,altitude));
+ float rim=smoothstep(.44,1.31,W.y);
+ sunlight=mix(sunlight,vec3(1.38,.715,.315),glow);
+ vec3 sky=mix(vec3(.135,.238,.425),vec3(.245,.198,.39),glow)*ambient;
+ float rough=mix(.76,.49,frost);
+ float sheen=pow(max(0.,dot(N,normalize(L+vec3(0.,.24,1.)))),mix(68.,8.,rough));
+ sky+=frost*vec3(.042,.073,.098)*(1.-d)*ao;
+ sunlight*=1.+.13*sheen;
+ sunlight*=mix(1.,.32+.81*rim,glow);
 
  c=stone*(sky+sunlight*vis*(.035+1.04*pow(d,.9)*(.68+.32*ao)));
  c=min(c,vec3(.8))+.19*(1.-exp(-max(vec3(0.),c-.8)*5.));
@@ -648,7 +671,7 @@ self.onmessage=({data})=>{
  if(light!==priorLight){dirty=true;priorLight=light}
  gl.uniform4f(loc('crop'),...(tile||[1,1,0,0]));gl.uniform3f(loc('L'),sin(az)*cos(el),sin(el),cos(az)*cos(el))
  gl.uniform4f(loc('eye'),yaw,pitch,z/a,z)
- for(let [k,v] of Object.entries({hour,phase,autumn,day,ice:min(1,max(0,(snow-.55)/.39)),aspect:a,snow,level}))gl.uniform1f(loc(k),v)
+ for(let [k,v] of Object.entries({hour,phase,autumn,day,altitude:elevation,lunar:6.283185*(data.moon?.[3]??.5),ice:min(1,max(0,(snow-.55)/.39)),aspect:a,snow,level}))gl.uniform1f(loc(k),v)
  gl.uniform1i(loc('mode'),day<.88?2:0)
  function pass(sh,w,h,mir=false){
  gl.uniform2f(loc("viewport"),w,h);gl.uniform1i(loc("mirror"),mir);gl.uniform1i(loc("reservoir"),3);gl.uniform1i(loc("branches"),4);

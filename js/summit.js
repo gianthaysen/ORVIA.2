@@ -52,7 +52,7 @@
   let stageId=0, saved='', placeholder=null
   const previewKey=e=>Math.floor(e.month)+'-'+e.period
   try{
-    const cache=JSON.parse(localStorage.getItem('orvia.landscape.522'))
+    const cache=JSON.parse(localStorage.getItem('orvia.landscape.523'))
     if(cache&&/^data:image\/(webp|jpeg);base64,[A-Za-z0-9+/=]+$/.test(cache.url))placeholder=cache
   }catch{}
   function remember(key){
@@ -68,7 +68,7 @@
         reader.onload=()=>{
           if(saved!==key)return
           placeholder={key,url:reader.result}
-          try{localStorage.setItem('orvia.landscape.522',JSON.stringify(placeholder))}catch{}
+          try{localStorage.setItem('orvia.landscape.523',JSON.stringify(placeholder))}catch{}
         }
         reader.readAsDataURL(blob)
       },'image/jpeg',.84)
@@ -377,7 +377,16 @@
   function watchCanvas(){const c=canvas;c.addEventListener('webglcontextlost',e=>{if(c!==canvas)return;e.preventDefault();scene=null;fail('Kontext verloren')})
     c.addEventListener('webglcontextrestored',()=>{if(c===canvas)reset()})}
   watchCanvas();tint()
-  addEventListener('scroll',()=>{if(drift&&!flight&&!detail&&scrollY>=175&&veil===1)return;touched=performance.now();schedule()},{passive:true})
+  // Linked motion doesn't need JS camera updates or a document layout read.
+  addEventListener('scroll',()=>{
+    if(!onStage||detail)return
+    if(drift&&!flight&&!still.matches){
+      const amount=clamp((scrollY-55)/120,0,1)
+      if(amount!==veil){shade.style.opacity=String(.46*amount);veil=amount}
+      return
+    }
+    touched=performance.now();schedule()
+  },{passive:true})
   for(const k of ['pointerdown','keydown','pageshow'])addEventListener(k,wake,{passive:true})
   // Safari changes the viewport height as the address bar slides away.
   // Only a changed canvas width needs a fresh landscape.
@@ -428,7 +437,7 @@
     badge.textContent='2 Sekunden stillhalten'
     document.body.append(badge)
     const idle=[],moving=[]
-    let start,last,previous=0,changed=false
+    let start,last,previous=0,changed=false,idleMoved=false,events=0,end=0
     const mark=()=>{changed=true}
     addEventListener('scroll',mark,{passive:true})
     function stats(a){
@@ -437,7 +446,9 @@
       a.sort((x,y)=>x-y)
       return hz+' FPS · p95 '+a[Math.ceil(.95*a.length)-1].toFixed(1)+' ms'
     }
+    let expire
     function stop(){
+      clearTimeout(expire)
       removeEventListener('scroll',mark)
       cancelAnimationFrame(probe);probe=null;badge.remove()
       document.removeEventListener('visibilitychange',stop)
@@ -447,15 +458,28 @@
       if(start===undefined)start=t
       const elapsed=t-start
       if(last!==undefined){
-        if(elapsed<2000&&!changed)idle.push(t-last)
-        if(elapsed>=2000&&changed)moving.push(t-last)
+        if(elapsed<2000){
+          if(changed)idleMoved=true
+          if(elapsed>220)idle.push(t-last)
+        }else{
+          // Keep the entire span of the gesture, even callbacks with no scroll event.
+          if(events)moving.push(t-last)
+          if(changed){events++;end=moving.length}
+        }
       }
       last=t;changed=false
       if(elapsed>=7000){
-        const result=stats(moving)
-        report='Ruhe '+stats(idle)+' · Scrollen '+result+' ('+moving.length+' Intervalle) · '+(drift?'Scroll-Timeline':'JS')
-        badge.textContent=moving.length<8?'Zu wenig gescrollt':result
-        setTimeout(stop,3500)
+        moving.length=end
+        const enough=events>=12&&moving.reduce((a,b)=>a+b,0)>=1800
+        const result=enough?stats(moving):'Zu wenig gescrollt'
+        const base=idleMoved?'Bewegung erkannt':stats(idle)
+        report='Ruhe '+base+'\nScrollen '+result+'\n'+moving.length+' Intervalle · '+(still.matches?'Bewegung reduziert':drift?'Scroll-Timeline':'JS')+' · v8-523'
+        badge.style.whiteSpace='pre-line'
+        badge.style.textAlign='center'
+        badge.style.width='min(82vw,330px)'
+        badge.textContent=report
+        badge.style.pointerEvents="auto";badge.onclick=stop
+        expire=setTimeout(stop,6500)
         return
       }
       const second=Math.floor(elapsed/1000)
@@ -474,7 +498,7 @@
     btn.type='button';btn.className='btn sec';btn.textContent='Scroll-FPS messen · 7 s'
     btn.onclick=()=>testPan(dlg)
     const note=document.createElement('p')
-    note.style.cssText='font-size:13px;line-height:1.45;margin:8px 0 16px'
+    note.style.cssText='font-size:13px;line-height:1.45;white-space:pre-line;margin:8px 0 16px'
     note.textContent=report||'2 s stillhalten, dann 5 s auf und ab scrollen. Browser-Takt, Ziel 120 FPS (8,33 ms).'
     dlg.querySelector('.orb-scenes').before(btn,note)
   }
