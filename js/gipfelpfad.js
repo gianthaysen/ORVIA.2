@@ -606,12 +606,17 @@ self.onmessage=({data})=>{
  if(!sh){gl.uniform1i(loc('backdrop'),1);gl.drawArrays(gl.TRIANGLES,0,3);gl.uniform1i(loc('backdrop'),0)}
  // Keep the visible terrain identical to the shadow caster throughout movement.
  let fast=mir;gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,fast?fastI:I);gl.drawElements(gl.TRIANGLES,fast?fastN:count,gl.UNSIGNED_INT,0);
- let sy=sin(yaw),cy=cos(yaw),sp=sin(pitch),cp=cos(pitch)
+ // Test a conservative crown bound in the same clip space as the
+ // vertex shader. The reflection pass uses an unshifted camera.
+ const sy=sin(yaw),cy=cos(yaw),sp=sin(pitch),cp=cos(pitch)
+ const sx=3.7*z/a,syScale=3.7*z,offset=mir?0:shift
+ const padX=hypot(sx,1+abs(offset)),padY=hypot(syScale,1)
  forestPass(snow,autumn,(x,y,Z,h)=>{
  if(sh)return true
- let H=h*25,Y=(mir?.13-y-H*.5:y+H*.5)-level,axis=x*sy+Z*cy,d=(3.7-axis*cp-Y*sp+H)*.27028/z
- if(mir&&Z>2.02)return false
- return abs(x*cy-Z*sy)<d*a+H*.55&&abs(Y*cp-axis*sp)<d+H*.75
+ const radius=h*25,Y=(mir?.13-y-radius*.5:y+radius*.5)-level
+ const axis=x*sy+Z*cy,depth=3.7-axis*cp-Y*sp
+ const u=(x*cy-Z*sy)*sx+offset*depth,v=(Y*cp-axis*sp)*syScale
+ return abs(u)<=depth+radius*padX&&abs(v)<=depth+radius*padY
  });
  }
  if(dirty){gl.bindTexture(gl.TEXTURE_2D,null);gl.bindFramebuffer(gl.FRAMEBUFFER,fb);pass(1,size,size);dirty=false}

@@ -131,7 +131,9 @@
       // A slow GPU can still paint one sharp view. Reserve the poster for actual errors.
       freeze=true;dirty=true;intro=1;flight=null;scroll=goal();return
     }
-    if(stalls===3){step=STEPS.length-1;scene.treeShare(.45);return}
+    // The fallback stores trees in depth order. Truncating its draw count
+    // removes the far slope. Adapt pixel density only, even during stalls.
+    if(stalls===3){step=STEPS.length-1;return}
     if(dt>=240)return
     if(dt<beat&&dt>=7)beat=beat*.85+dt*.15
     if(dt>Math.max(beat*1.52,12)){slow++;fast=0}
@@ -139,9 +141,8 @@
     if(slow>=10){
       slow=fast=0
       if(step<STEPS.length-1)step++
-      else scene.treeShare(.55)
     }else if(fast>2400&&step>0){
-      fast=slow=0;step--;scene.treeShare(1)
+      fast=slow=0;step--
     }
   }
   let cssWidth=0
@@ -176,7 +177,6 @@
       // A single fully resolved pass, using the same mesh, light and GPU context.
       if(size(true))dirty=true
       if(dirty){
-        scene.treeShare(1)
         try{scene.render({...env,time,camera:detail?goalCamera():camera(),route:detail?null:route})}
         catch(e){fail(e);return}
         if(!scene.asyncPaint)layer.classList.add('rendered')
@@ -195,7 +195,7 @@
     // Full browser cadence in motion, supersample the last frame once at rest.
     const moving=busy||(rate>0&&(step===0||idle<1800))
     const sharp=!busy&&scroll<=.92&&(!moving||idle>1800)
-    if(settled!==sharp){settled=sharp;dirty=true;if(sharp)scene.treeShare(1)}
+    if(settled!==sharp){settled=sharp;dirty=true}
     if(size(sharp))dirty=true
     if(moving||dirty){
       time+=(drawn?Math.min(t-drawn,120):16)/1000*rate
@@ -292,7 +292,6 @@
         ctx=target.getContext('2d',{alpha:false})
         if(!ctx)return abort('Canvas nicht verfügbar')
         api={asyncPaint:true,stats:data.stats,summit:path[path.length-1],project,along,ground:()=>0,
-          treeShare(){/* Keep the same 3D geometry in motion. */},
           targetSize(w){const changed=w!==px;px=w;return changed},
           render:send,dispose}
         resolve(api)
@@ -342,7 +341,6 @@
     stageId++
     last=drawn=slow=fast=stalls=sampleMs=sampleFrames=cssWidth=0
     reading=null;continuous=false;step=0;settled=false;freeze=false
-    scene?.treeShare(1)
     if(!detail){scroll=goal();if(scene)intro=1}
     dirty=true;envAt=-1e9
     touched=performance.now()-2000
