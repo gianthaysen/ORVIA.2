@@ -127,7 +127,7 @@
   }
 
   /* ---------- Zwischenspeicher + Laden ---------- */
-  var mem = null, busy = null, lastTry = 0, lastUser = null;
+  var mem = null, busy = null, follow = null, lastTry = 0, lastUser = null;
   function uid() { return (O.user && O.user.id) ? String(O.user.id) : null; }
   function key(u) { return 'orvia_watch_days_v1_' + u; }
   function days() {
@@ -143,17 +143,30 @@
   async function refresh(opts) {
     var u = uid(), repo = O.repos && O.repos.metrics;
     if (!u || !repo || !O.metricResolver) return { success: false, changed: false };
-    if (lastUser !== u) { lastUser = u; lastTry = 0; busy = null; }
-    if (busy) return busy;
+    if (lastUser !== u) { lastUser = u; lastTry = 0; busy = follow = null; }
+    if (busy) {
+      if (!opts?.force) return busy;
+      // Coalesce forced refreshes, but read again after the older snapshot.
+      if (!follow) {
+        var queued = busy.then(function () {
+          if (follow !== queued || uid() !== u) return { success: false, changed: false };
+          follow = null;
+          return refresh({force:true});
+        });
+        follow = queued;
+      }
+      return follow;
+    }
     if (!(opts && opts.force) && Date.now() - lastTry < REFRESH_MS) return { success: true, changed: false, throttled: true };
     lastTry = Date.now();
-    busy = (async function () {
+    busy = Promise.resolve().then(async function () {
       try {
         var r = await repo.listRecent(DAYS, METRICS);
         if (!r || !r.success || uid() !== u) { if (uid() === u) lastTry = Date.now() - REFRESH_MS + 60000; return { success: false, changed: false }; }
         var next = fromEntries(r.data, O.metricResolver, O.metricRegistry);
         var changed = JSON.stringify(next) !== JSON.stringify(days());
         mem = { uid: u, days: next };
+        try { root.gmApplySyncLine?.(); } catch (_) {}
         if (changed) {
           try { root.localStorage.setItem(key(u), JSON.stringify({ v: 1, days: next })); } catch (e) { /* voll: Speicher im RAM genuegt */ }
           try { if (typeof root.invalidateDecision === 'function') root.invalidateDecision(); } catch (e) {}
@@ -162,7 +175,7 @@
         return { success: true, changed: changed };
       } catch (e) { return { success: false, changed: false }; }
       finally { if (lastUser === u) busy = null; }
-    })();
+    });
     return busy;
   }
 
@@ -185,13 +198,16 @@
         if (!result.success && pending.user === uid()) refresh({ force: true });
       });
     });
-    root.addEventListener('online', function () { refresh({ force: true }); });
-    root.document.addEventListener('visibilitychange', function () {
-      if (root.document.hidden || !uid() || O.hydrating || Date.now()-lastTry < 60000) return;
+    function resume(force) {
+      if (root.document.hidden || !uid() || O.hydrating) return;
+      root.gmDeviceSyncRefresh?.(force);
+      if (!force && Date.now()-lastTry < 60000) return;
       refresh({ force: true });
-      if (typeof root.gmDeviceSyncRefresh === 'function') root.gmDeviceSyncRefresh();
-      if (typeof root.gmPrimeWideResolve === 'function') root.gmPrimeWideResolve(true);
-    });
+      root.gmPrimeWideResolve?.(true);
+    }
+    root.addEventListener('online', function () { resume(true); });
+    root.addEventListener('pageshow', function (e) { if (e.persisted) resume(true); });
+    root.document.addEventListener('visibilitychange', function () { resume(false); });
   }
   if (typeof module !== 'undefined' && module.exports) module.exports = O.watchDay;
 })(typeof window !== 'undefined' ? window : globalThis);

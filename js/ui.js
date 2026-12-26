@@ -6503,18 +6503,17 @@ function gmStashResolved(next){
    Heute-Collector laeuft mit days:3, und der Fenster-Guard in gmMetricSeries weist einen
    3-Tage-Cache fuer 14-Tage-Anfragen korrekt ab. Gleicher Resolver, gleiche Parameter wie
    renderRecoveryTilesV5 — kein neuer Vertrag. Fehlschlag: 60s-Sperre statt Retry-Schleife. */
-var _gmWideResolveBusy=false,_gmWideResolveFailAt=0;
+var _gmWidePending=null,_gmWideResolveBusy=false,_gmWideResolveFailAt=0;
 function gmPrimeWideResolve(force){
   try{
     var c=window._metricsResolved;
     if(!force&&c&&c.date===todayStr()&&(c.days==null||c.days>=14))return;
-    if(_gmWideResolveBusy)return;
-    if(_gmWideResolveFailAt&&(Date.now()-_gmWideResolveFailAt)<60000)return;
+    if(_gmWideResolveBusy){if(force)_gmWidePending=window.ORVIA?.user?.id;return;}
+    if(!force&&_gmWideResolveFailAt&&(Date.now()-_gmWideResolveFailAt)<60000)return;
     var P=window.ORVIA&&ORVIA.profileMetricResolver;
     if(!P||typeof P.collect!=='function')return;
     _gmWideResolveBusy=true;var t=todayStr(),owner=ORVIA.user&&ORVIA.user.id;
     P.collect({withMeta:false,days:14,today:t}).then(function(r){
-      _gmWideResolveBusy=false;
       if(owner!==(ORVIA.user&&ORVIA.user.id)||t!==todayStr())return;
       if(r&&r.success){
         gmStashResolved({date:t,days:14,resolved:(r.data&&r.data.resolved)||{},entries:(r.data&&r.data.entries)||[]});
@@ -6526,7 +6525,11 @@ function gmPrimeWideResolve(force){
           try{if(typeof renderCommand==='function'&&!document.getElementById('command').contains(document.activeElement))renderCommand();}catch(_){ }
         }
       }else{_gmWideResolveFailAt=Date.now();}
-    }).catch(function(){_gmWideResolveBusy=false;_gmWideResolveFailAt=Date.now();});
+    }).catch(function(){_gmWideResolveFailAt=Date.now();}).finally(function(){
+      _gmWideResolveBusy=false;
+      var next=_gmWidePending;_gmWidePending=null;
+      if(next&&next===window.ORVIA?.user?.id)gmPrimeWideResolve(true);
+    });
   }catch(_){ }
 }
 function _rcvResolvedToday(){var c=(typeof window!=='undefined')?window._metricsResolved:null;
@@ -6882,25 +6885,40 @@ var _gmDevSync={state:'idle',provider:null,lastSyncAt:null,fetchedAt:0};
 function gmMarkWatchRequest(owner){
   try{if(owner)localStorage.setItem('orvia_last_watch_request_'+owner,String(Date.now()));}catch(_){}
 }
-function gmDeviceSyncRefresh(){
+var _gmSyncOwner=null,_gmSyncPending=false;
+function gmDeviceSyncRefresh(force){
   try{
+    var syncOwner=window.ORVIA?.user?.id||null;
+    if(syncOwner!==_gmSyncOwner){
+      _gmSyncOwner=syncOwner;_gmSyncPending=false;
+      _gmDevSync={state:'idle',fetchedAt:0};
+      gmDeviceSyncPollStop();_gmDevSyncNow={state:'idle',error:null};
+    }
+    if(!syncOwner)return;
+    if(force&&_gmDevSync.state==='loading')_gmSyncPending=true;
     if(_gmDevSync.state==='loading')return;
-    if(Date.now()-_gmDevSync.fetchedAt<60000&&_gmDevSync.state==='ready')return;
+    if(!force&&Date.now()-_gmDevSync.fetchedAt<60000&&['ready','none','error'].includes(_gmDevSync.state)){gmApplySyncLine();return;}
     var repo=window.ORVIA&&ORVIA.repos&&ORVIA.repos.metrics;
     if(!repo||!repo.listProviders){_gmDevSync.state='unavailable';return;}
-    var syncOwner=window.ORVIA?.user?.id;
-    _gmDevSync.state='loading';
-    repo.listProviders().then(function(r){
-      if(syncOwner!==window.ORVIA?.user?.id){_gmDevSync={state:'idle',fetchedAt:0};return;}
-      if(r&&r.success&&Array.isArray(r.data)&&r.data.length){
+    var request=_gmDevSync;
+    request.state='loading';
+    gmApplySyncLine();
+    var timeout;
+    Promise.race([Promise.resolve().then(()=>repo.listProviders()),new Promise((_,reject)=>{
+      timeout=setTimeout(()=>reject(new Error('providers_timeout')),15000);
+    })]).then(function(r){
+      if(request!==_gmDevSync||syncOwner!==window.ORVIA?.user?.id)return;
+      if(!r?.success||!Array.isArray(r.data))throw new Error('providers');
+      if(r.data.length){
+        var garmin=r.data.filter(p=>/^garmin(_unofficial|_connect)?$/i.test(p.provider_type||p.provider));
         var best=null;
         /* KF-019: connection_status, reauthentication_required und last_error_code
            werden vom Worker gepflegt (reauth_required/TOKENS_MISSING, sobald das
            lokal erzeugte Garmin-Token ablaeuft). Vorher wurde „verbunden" allein
            daraus abgeleitet, DASS eine Zeile existiert — die App verschwieg damit
            eine notwendige Neuanmeldung. */
-        r.data.forEach(function(p){var ts=p.last_sync_at||p.last_sync||p.lastSyncAt||null;
-          if(!best||(ts&&(!best.ts||ts>best.ts)))best={provider:p.provider_type||p.provider||'Gerät',ts:ts,
+        (garmin.length?garmin:r.data).forEach(function(p){var ts=p.last_sync_at||p.last_sync||p.lastSyncAt||null;
+          if(!best||(Number.isFinite(Date.parse(ts))&&(!Number.isFinite(Date.parse(best.ts))||Date.parse(ts)>Date.parse(best.ts))))best={provider:p.provider_type||p.provider||'Gerät',ts:ts,
             status:p.connection_status||p.status||null,
             reauth:!!(p.reauthentication_required||p.connection_status==='reauth_required'),
             errCode:p.last_error_code||null};});
@@ -6910,18 +6928,23 @@ function gmDeviceSyncRefresh(){
       try{var stx=document.getElementById('syncTxt');if(stx)gmApplySyncLine();}catch(_){ }
       // Never start repeated worker jobs on rapid foreground changes.
       if(syncOwner&&gmGarminReady()&&_gmDevSync.status&&navigator.onLine&&!document.hidden&&
-         !_gmDevSync.errCode&&Date.now()-Date.parse(_gmDevSync.lastSyncAt)>1800000&&
+         !_gmDevSync.errCode&&(!_gmDevSync.lastSyncAt||Date.now()-Date.parse(_gmDevSync.lastSyncAt)>1800000)&&
          window.ORVIA_CFG?.GARMIN_WORKER_URL&&['idle','success'].includes(_gmDevSyncNow?.state)){
         try{
           var stamp='orvia_last_watch_request_'+syncOwner;
           if(Date.now()-Number(localStorage.getItem(stamp)||0)>1800000){
-            gmMarkWatchRequest(syncOwner);
             gmDeviceSyncNowTrigger();
           }
         }catch(_){}
       }
       try{if(typeof gmRerenderConnections==='function')gmRerenderConnections();}catch(_){ }
-    }).catch(function(){_gmDevSync.state='error';_gmDevSync.fetchedAt=Date.now();});
+    }).catch(function(){
+      if(request!==_gmDevSync||syncOwner!==window.ORVIA?.user?.id)return;
+      _gmDevSync={state:'error',fetchedAt:Date.now()};gmApplySyncLine();
+    }).finally(function(){
+      clearTimeout(timeout);
+      if(_gmSyncPending&&syncOwner===_gmSyncOwner){_gmSyncPending=false;gmDeviceSyncRefresh(true);}
+    });
   }catch(_){ }
 }
 function gmDevProviderName(){
@@ -6953,13 +6976,13 @@ function gmOpenFreshness(){
     '<button class="cta prim" id="watchRefresh" onclick="gmDeviceSyncNowTrigger()">'+_uiT('ui.jetzt_synchronisieren')+'</button>'+
     '<button class="cta wide-ghost" id="watchSettings">'+_uiT('ui.geraete_amp_datenquellen')+'</button>';
   document.getElementById('watchSettings').onclick=function(){gmCloseSheets();openProfile();_gmProfDirectEntry=true;gmOpenProfPage('connections');};
-  gmOpenSheet('detailSheet');gmPaintFreshness();gmDeviceSyncRefresh();
+  gmOpenSheet('detailSheet');gmPaintFreshness();gmDeviceSyncRefresh(_gmDevSync.state==='error');
 }
 function gmPaintFreshness(){
   var el=document.getElementById('watchFreshStatus');
   if(!el)return;
   var state=_gmDevSyncNow||{},busy=state.state==='running';
-  el.textContent=busy?_uiT('ui.synchronisiert_gerade'):(state.error||gmDeviceSyncText()||document.getElementById('syncTxt').textContent);
+  el.textContent=busy?_uiT('ui.synchronisiert_gerade'):(state.error||gmWatchHint());
   var b=document.getElementById('watchRefresh');
   b.style.display=gmGarminReady()?'flex':'none';b.disabled=busy||!navigator.onLine;
   document.getElementById('watchFreshRows').innerHTML=['sleep_score','hrv_ms','body_battery','steps','stress_avg','resting_hr'].map(function(id){
@@ -6968,14 +6991,33 @@ function gmPaintFreshness(){
     return '<div class="ps-row"><span>'+gmEsc(id==='sleep_score'?_uiT('ui.schlaf_score'):def?.label||id)+'</span><b>'+gmEsc(r?_rcvWhen(r):GM_NA)+'</b></div>';
   }).join('');
 }
+function gmWatchHint(){
+  if(!navigator.onLine)return _uiT('ui.offline_lokal');
+  if(gmDevReauthNeeded())return gmDeviceSyncText();
+  if(_gmDevSyncNow?.state==='running')return _uiT('ui.synchronisiert_gerade');
+  if(_gmDevSyncNow?.state==='error'||_gmDevSync.state==='error'||_gmDevSync.errCode)return _uiT('ui.sync_fehlgeschlagen').split('(')[0].trim();
+  if(_gmDevSync.state==='loading')return _uiT('ui.geraete_datenquellen')+' …';
+  return gmDeviceSyncText()||_uiT('ui.geraete_datenquellen');
+}
 function gmApplySyncLine(){
+  var note=document.querySelector('[data-watch-hint]');
+  if(note)note.textContent=gmWatchHint();
   gmPaintFreshness();
   try{var stx=document.getElementById('syncTxt'),sl=document.getElementById('syncLine');
     var dev=gmDeviceSyncText();
+    if(stx&&sl&&(!navigator.onLine||['loading','error'].includes(_gmDevSync.state)||_gmDevSync.errCode)){
+      stx.textContent=gmWatchHint();sl.dataset.state=!navigator.onLine?'offline':_gmDevSync.state==='loading'?'pending':'error';return;
+    }
     if(_gmDevSyncNow?.state==='error'&&stx&&sl&&!gmDevReauthNeeded()){stx.textContent=_uiT('ui.sync_fehlgeschlagen').split('(')[0].trim();sl.dataset.state='error';return;}
     if(_gmDevSyncNow?.state==='running'&&stx&&sl){stx.textContent=_uiT('ui.synchronisiert_gerade');sl.dataset.state='pending';return;}
     /* KF-019: Neuanmeldung ist ein Fehlerzustand, kein „synced". */
-    if(dev!=null){if(stx)stx.textContent=dev;if(sl)sl.dataset.state=(gmDevReauthNeeded()?'error':(_gmDevSync.state==='ready'?'synced':'local'));return;}
+    if(dev!=null){
+      var age=Date.now()-Date.parse(_gmDevSync.lastSyncAt);
+      var fresh=age>=0&&age<=1800000&&(!/^garmin/i.test(_gmDevSync.provider)||gmGarminReady()&&window.ORVIA?.watchDay?.morningFrom(dayWatch(todayStr())));
+      if(stx)stx.textContent=dev;
+      if(sl)sl.dataset.state=gmDevReauthNeeded()?'error':_gmDevSync.state==='none'?'local':fresh?'synced':'pending';
+      return;
+    }
     if(stx&&typeof window.orviaSyncState==='function'){var st=window.orviaSyncState();
       stx.textContent=({local:'' + _uiT('ui.lokaler_modus') + '',synced:'' + _uiT('ui.cloud_synchronisiert') + '',pending:'' + _uiT('ui.cloud_sync_laeuft') + '',error:'Sync-Fehler',offline:'' + _uiT('ui.offline_lokal') + ''})[st]||'' + _uiT('ui.lokaler_modus') + '';
       if(sl)sl.dataset.state=st;}
@@ -7420,13 +7462,7 @@ function gmHero(d){
        Tagesentscheidung direkt darunter. Sie steht jetzt genau dort, einmal. */
     reco='';
   }else if(lvl==='p'){
-    reco='<div class="reco flow '+d.reco.cls+'"><div class="rc-ic">'+icon(d.reco.ic)+'</div><div><div class="rt">'+gmEsc(d.reco.t)+'</div><div class="prescription">'+d.pro+'</div></div></div>'+
-      '<div class="adjust"><div class="adjust-h">' + _uiT('ui.empfehlung_anpassen') + '</div><div class="adjust-row">'+
-      ['gauge|' + _uiT('ui.intensitaet') + '','calendar|Dauer','chart|Volumen','run|Sportart','target|' + _uiT('ui.prioritaet') + ''].map(function(x){var p=x.split('|');
-        /* Phase 1b: war ein anklickbar wirkender Chip ohne Funktion. Jetzt reine
-           Auflistung dessen, was die Empfehlung spaeter anpassen koennen soll. */
-        return '<span class="adjchip adj-na">'+icon(p[0])+' '+p[1]+'</span>';}).join('')+'</div>'+
-      (d.changelog?'<div class="changelog">'+icon('pen','sm')+'<div><b>' + _uiT('ui.zuletzt_geaendert') + '</b> '+gmEsc(d.changelog.from)+' → '+gmEsc(d.changelog.to)+'' + _uiT('ui.grund') + ''+gmEsc(d.changelog.reason)+'</div></div>':'')+'</div>';
+    reco='<button type="button" class="reco flow '+d.reco.cls+'" style="width:100%;text-align:left" onclick="gmOpenFreshness()"><span class="rc-ic">'+icon(d.reco.ic)+'</span><span><span class="rt" style="display:block">'+gmEsc(_uiT('today.data'))+'</span><span class="prescription" data-watch-hint>'+gmEsc(gmWatchHint())+'</span></span>'+icon('chev','sm')+'</button>';
   }else{
     var rc=(lvl==='a'&&d.simpleReco)?d.simpleReco:d.reco;
     reco='<div class="reco flow '+(lvl==='a'?'big ':'')+rc.cls+'"'+(lvl==='a'?' style="margin-top:16px"':'')+'><div class="rc-ic">'+icon(rc.ic)+'</div><div><div class="rt">'+gmEsc(rc.t)+'</div><div class="rd">'+gmEsc(rc.d)+'</div></div></div>';
@@ -12973,10 +13009,7 @@ function gmAnaResolved(){
       if(req!==_gmAnaReq)return;              /* eine neuere Anfrage besitzt den Zustand */
       if(r&&r.success){try{window._metricsResolved={date:t,days:180,resolved:(r.data&&r.data.resolved)||{},
           entries:(r.data&&r.data.entries)||[],providers:(r.data&&r.data.providers)||[],devices:(r.data&&r.data.devices)||[]};
-          /* Provider-Sync-Zeile aus derselben Antwort speisen */
-          try{var pv=(r.data&&r.data.providers)||[];if(pv.length){var best=null;
-            pv.forEach(function(px){var ts=px.last_sync_at||px.last_sync||null;if(!best||(ts&&(!best.ts||ts>best.ts)))best={provider:px.provider_type||'Gerät',ts:ts};});
-            _gmDevSync={state:'ready',provider:best.provider,lastSyncAt:best.ts,fetchedAt:Date.now()};gmApplySyncLine();}}catch(_){ }
+          gmDeviceSyncRefresh();
         }catch(_){ }
         done(null);return;}
       done('error');                          /* erfolglose Antwort ist ein Fehler, kein „leer" */
@@ -14042,16 +14075,19 @@ function gmRerenderConnections(){
   pg.innerHTML=gmProfConnections()+((/tabspacer/.test(pg.innerHTML))?'':'<div class="tabspacer"></div>');
 }
 async function gmDeviceSyncStatus(base,token){
-  var resp=await fetch(base+'/status',{headers:{'Authorization':'Bearer '+token}});
+  var ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),12000);
+  try{
+  var resp=await fetch(base+'/status',{signal:ctrl.signal,cache:'no-store',headers:{'Authorization':'Bearer '+token}});
   if(!resp.ok)throw new Error('status_http_'+resp.status);
-  return resp.json();
+  return await resp.json();
+  }finally{clearTimeout(timer);}
 }
 function gmDeviceSyncPollStop(){
   if(_gmDevSyncPollTimer){clearTimeout(_gmDevSyncPollTimer);_gmDevSyncPollTimer=null;}
 }
 function gmDeviceSyncPollFinish(){
   gmDeviceSyncPollStop();
-  try{_gmDevSync.fetchedAt=0;gmDeviceSyncRefresh();}catch(_){ }
+  try{gmDeviceSyncRefresh(true);}catch(_){ }
   if(_gmDevSyncNow.state==='success'){
     try{ORVIA.watchDay?.refresh({force:true});gmPrimeWideResolve(true);}catch(_){}
     try{if(window.ORVIA&&ORVIA.readinessStore&&ORVIA.readinessStore.hydrateRecentScores)ORVIA.readinessStore.hydrateRecentScores(60);}catch(_){ }
@@ -14067,21 +14103,25 @@ function gmDeviceSyncPollFinish(){
    lastErrorCode sich gegenueber der Baseline aendert (Fehler). Timeout meldet ehrlich „laeuft im
    Hintergrund weiter" statt einen unbelegten Erfolg vorzutaeuschen. */
 function gmDeviceSyncPoll(base,token,baseline){
+  var owner=window.ORVIA?.user?.id,job=_gmDevSyncNow;
+  function current(){return job===_gmDevSyncNow&&owner===window.ORVIA?.user?.id;}
   var deadline=Date.now()+90000,delay=2000;
   function tick(){
+    if(!current())return;
     if(Date.now()>deadline){
       _gmDevSyncNow={state:'error',error:'' + _uiT('ui.laeuft_im_hintergrund_weiter_zeitueberschreitung') + ''};
       gmDeviceSyncPollFinish();
       return;
     }
     gmDeviceSyncStatus(base,token).then(function(st){
+      if(!current())return;
       var errNow=st&&st.lastErrorCode,succNow=st&&st.lastSuccessfulSyncAt;
       if(errNow&&errNow!==baseline.err){
         _gmDevSyncNow={state:'error',error:'' + _uiT('ui.sync_fehlgeschlagen') + ''+errNow+').'};
         gmDeviceSyncPollFinish();
         return;
       }
-      if(succNow&&succNow!==baseline.succ){
+      if(succNow&&Date.parse(succNow)>(Date.parse(baseline.succ)||0)){
         _gmDevSyncNow={state:'success',error:null};
         gmDeviceSyncPollFinish();
         return;
@@ -14089,6 +14129,7 @@ function gmDeviceSyncPoll(base,token,baseline){
       delay=Math.min(delay*1.3,6000);
       _gmDevSyncPollTimer=setTimeout(tick,delay);
     }).catch(function(){
+      if(!current())return;
       delay=Math.min(delay*1.3,6000);
       _gmDevSyncPollTimer=setTimeout(tick,delay);
     });
@@ -14099,7 +14140,9 @@ async function gmDeviceSyncNowTrigger(){
   if(_gmDevSyncNow.state==='running')return;
   gmDeviceSyncPollStop();
   _gmDevSyncNow={state:'running',error:null};
-  if(typeof gmMarkWatchRequest==='function')gmMarkWatchRequest(window.ORVIA?.user?.id);
+  var owner=window.ORVIA?.user?.id;
+  var job=_gmDevSyncNow;
+  function current(){return job===_gmDevSyncNow&&owner===window.ORVIA?.user?.id;}
   gmRerenderConnections();
   var sb=window.ORVIA&&ORVIA.sb;
   var base=(window.ORVIA_CFG&&ORVIA_CFG.GARMIN_WORKER_URL)||'';
@@ -14108,6 +14151,7 @@ async function gmDeviceSyncNowTrigger(){
     var sess=sb?await sb.auth.getSession():null;
     token=sess&&sess.data&&sess.data.session&&sess.data.session.access_token;
   }catch(_){ }
+  if(!current())return;
   if(!token){_gmDevSyncNow={state:'error',error:'' + _uiT('ui.keine_aktive_sitzung') + ''};gmRerenderConnections();return;}
   if(!base){_gmDevSyncNow={state:'error',error:'' + _uiT('ui.worker_nicht_konfiguriert') + ''};gmRerenderConnections();return;}
   /* v8-425 (Gians Befund 2.10.: „Status nicht abrufbar (offline oder Netzwerkfehler)"):
@@ -14118,8 +14162,9 @@ async function gmDeviceSyncNowTrigger(){
      Sitzung abgelaufen, oder wirklich keine Verbindung. */
   var baseline=null,stErr=null;
   for(var _try=0;_try<3&&!baseline;_try++){
+    if(!current())return;
     try{var st0=await gmDeviceSyncStatus(base,token);baseline={succ:st0&&st0.lastSuccessfulSyncAt,err:st0&&st0.lastErrorCode};}
-    catch(e0){stErr=e0;
+    catch(e0){if(!current())return;stErr=e0;
       if(/status_http_401/.test(String(e0&&e0.message||''))){
         /* Token abgelaufen ⇒ einmal frisch holen, dann erneut */
         try{var rs=sb&&sb.auth&&sb.auth.refreshSession?await sb.auth.refreshSession():null;var nt=rs&&rs.data&&rs.data.session&&rs.data.session.access_token;if(nt)token=nt;}catch(_r){ }
@@ -14127,17 +14172,23 @@ async function gmDeviceSyncNowTrigger(){
       if(_try<2)await new Promise(function(r){setTimeout(r,2500);});
     }
   }
+  if(!current())return;
   if(!baseline){
     var _hm=/status_http_(\d+)/.exec(String(stErr&&stErr.message||''));
     var _msg=_hm?((_hm[1]==='401'||_hm[1]==='403')?_uiT('ui.sync_sitzung_abgelaufen'):_uiT('ui.sync_worker_http',{code:_hm[1]})):('' + _uiT('ui.status_nicht_abrufbar_offline_oder') + '');
     _gmDevSyncNow={state:'error',error:_msg};gmRerenderConnections();return;}
   try{
-    var resp=await fetch(base+'/sync',{method:'POST',headers:{'Authorization':'Bearer '+token}});
+    if(!owner||owner!==window.ORVIA?.user?.id)return;
+    var ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),15000);
+    try{var resp=await fetch(base+'/sync',{signal:ctrl.signal,method:'POST',headers:{'Authorization':'Bearer '+token}});}
+    finally{clearTimeout(timer);}
+    if(!current())return;
+    if(resp.status===202)gmMarkWatchRequest(owner);
     if(resp.status===202){gmDeviceSyncPoll(base,token,baseline);return;}
     else if(resp.status===409){_gmDevSyncNow={state:'error',error:'' + _uiT('ui.geraet_ist_nicht_verbunden') + ''};}
     else{_gmDevSyncNow={state:'error',error:'' + _uiT('ui.synchronisierung_fehlgeschlagen') + ''+resp.status+').'};}
-  }catch(e){_gmDevSyncNow={state:'error',error:'' + _uiT('ui.worker_nicht_erreichbar_offline_oder') + ''};}
-  try{_gmDevSync.fetchedAt=0;gmDeviceSyncRefresh();}catch(_){ }
+  }catch(e){if(!current())return;_gmDevSyncNow={state:'error',error:'' + _uiT('ui.worker_nicht_erreichbar_offline_oder') + ''};}
+  try{gmDeviceSyncRefresh(true);}catch(_){ }
   gmRerenderConnections();
 }
 function gmProfConnections(){

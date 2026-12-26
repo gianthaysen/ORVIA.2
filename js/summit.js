@@ -46,6 +46,31 @@
       period:s.elevation<-6?'nacht':s.elevation<9?(s.t<0?'morgen':'abend'):'tag'}
   }
   // Himmel als Platzhalter und Kontraststeuerung der weißen Schrift: ohne WebGL-Zugriff berechnet
+  let stageId=0, saved='', placeholder=null
+  const previewKey=e=>Math.floor(e.month)+'-'+e.period
+  try{
+    const cache=JSON.parse(localStorage.getItem('orvia.landscape.515'))
+    if(cache&&/^data:image\/(webp|jpeg);base64,[A-Za-z0-9+/=]+$/.test(cache.url))placeholder=cache
+  }catch{}
+  function remember(key){
+    if(fixed||saved===key||landscape!=='./assets/summit/')return
+    saved=key
+    try{
+      const thumb=document.createElement('canvas')
+      thumb.width=540;thumb.height=767
+      thumb.getContext('2d').drawImage(canvas,0,0,540,767)
+      thumb.toBlob(blob=>{
+        if(!blob||blob.size>140000||saved!==key)return
+        const reader=new FileReader()
+        reader.onload=()=>{
+          if(saved!==key)return
+          placeholder={key,url:reader.result}
+          try{localStorage.setItem('orvia.landscape.515',JSON.stringify(placeholder))}catch{}
+        }
+        reader.readAsDataURL(blob)
+      },'image/jpeg',.84)
+    }catch{}
+  }
   function tint(){
     const e=env.elevation,k=[[-18,8,14,34,18,32,62],[-4,38,54,100,122,104,140],[4,62,92,150,186,158,160],[14,52,98,166,150,180,206],[40,38,88,160,150,188,222]]
     let i=0;while(i<k.length-2&&k[i+1][0]<e)i++
@@ -53,6 +78,7 @@
     css('--sky-top',`rgb(${c(1)} ${c(2)} ${c(3)})`);css('--sky-low',`rgb(${c(4)} ${c(5)} ${c(6)})`)
     css('--scrim',mix(.35,1,ease(clamp((e+9)/20,0,1))).toFixed(3))
     // Absolute Adresse: url() in einer Variable löst sonst relativ zur vista.css auf
+    if(!fixed&&placeholder?.key===previewKey(env))return css('--poster','url("'+placeholder.url+'")')
     css('--poster',`url("${new URL(`assets/summit/${env.season.winter>.5?'winter':'sommer'}-${env.period}.webp`,document.baseURI)}")`)
   }
   let env=world(),envAt=performance.now()
@@ -231,16 +257,18 @@
       }
       function send(s){
         if(closed)return
-        if(busy){pending=s;return}
+        if(busy){pending={s,id:stageId};return}
+        const id=stageId,saveHome=!detail&&!s.route&&!flight&&intro===1&&scroll<.01
         busy=true;started=performance.now()
         const width=px,height=Math.round(px*1.42),panel=detail
         worker.postMessage({...s,camera:map(s.camera),width,height})
         timeout=setTimeout(()=>abort('Bild nicht verfügbar'),45000)
         worker.onmessage=({data:{frame}})=>{
           clearTimeout(timeout)
-          if(target===canvas&&active()&&panel===detail){
+          if(id===stageId&&target===canvas&&active()&&panel===detail){
             if(target.width!==width){target.width=width;target.height=height}
             ctx.drawImage(frame,0,0)
+            if(saveHome)remember(previewKey(s))
             if(s.route){
               ctx.save();ctx.globalAlpha=s.route.alpha;ctx.lineWidth=width*.006;ctx.lineCap='round'
               for(let i=1;i<=80;i++){
@@ -255,7 +283,7 @@
           }
           frame.close();busy=false
           const next=pending;pending=null
-          if(next&&active())send(next)
+          if(next&&next.id===stageId&&active())send(next.s)
         }
       }
       worker.onmessage=({data})=>{
@@ -276,9 +304,9 @@
     if(loading||failed)return;loading=true;tint();layer.classList.add('poster')
     const current=canvas
     try{
-      await new Promise(r=>document.readyState==='complete'?r():addEventListener('load',r,{once:true}))
+      await new Promise(r=>document.readyState!=='loading'?r():addEventListener('DOMContentLoaded',r,{once:true}))
       // Start, Garmin-Abgleich und erste Eingaben gehen vor
-      await new Promise(r=>window.requestIdleCallback?requestIdleCallback(r,{timeout:1800}):setTimeout(r,350))
+      await new Promise(r=>window.requestIdleCallback?requestIdleCallback(r,{timeout:350}):setTimeout(r,80))
       if(current!==canvas||failed)return
       if(!active()){loading=false;return}
       size()
@@ -311,6 +339,7 @@
   // A tab can be hidden and shown before another animation frame runs.
   // Never feed the inactive interval or a stale low-resolution buffer to judge().
   function enterStage(){
+    stageId++
     last=drawn=slow=fast=stalls=sampleMs=sampleFrames=cssWidth=0
     reading=null;continuous=false;step=0;settled=false;freeze=false
     scene?.treeShare(1)
