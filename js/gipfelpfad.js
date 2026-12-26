@@ -55,8 +55,8 @@ function ridge(x,z){
  let wall=crest-.78*front-1.28*max(0,front-.085)
  let toe=max(0,dz),fan=dx/(1+.98*toe)
  let prow=1.407-1.18*abs(dz)-2.48*abs(dx+.38*dz+.034*sin(dz*12))
- let east=1.284-.99*abs(dz)-2.18*abs(dx-.52*dz-.058-.024*sin(15*dz))
- let west=1.245-1.01*abs(dz)-1.78*abs(dx+.71*dz+.196)
+ let east=1.265-.98*abs(dz)-2.18*abs(dx-.52*dz-.058-.024*sin(15*dz))
+ let west=1.21-.97*abs(dz)-1.78*abs(dx+.71*dz+.196)
  let apron=1.16-1.04*abs(dz)-1.04*abs(dx+.09*dz)
  let gullies=abs(fractal(fan*19+dz*2.7,dz*6,4))+.32*abs(fractal(fan*62,dz*6,3))
  let ledges=1.09-.76*abs(dz)-1.51*abs(dx-.34+.29*dz+.046*sin(14*dz))
@@ -67,10 +67,10 @@ function ridge(x,z){
  // Glacial trough between the central arête and the eastern buttress.
  const along=z+.06, axis=x-.072-.11*sin(4*along)+.055*along
  const span=.11+.22*max(0,along)
- const bed=1.116-.985*along-.11*along*along-.115*(axis/span)**2+.009*f+.03*flow
+ const bed=1.14-.993*along-.113*along*along-.12*(axis/span)**2+.009*f+.03*flow
  const mask=max(0,min(1,(along-.13)*9,(1.02-along)*6,(1-abs(axis)/span)*3))
  const rockBed=max(base,a+(.032*f+.008*fractal(x*65,z*48)+.002*noise(124*x,118*z))*max((.21),min(1,(a-.46)*4)))-.12*z
- return rockBed+mask*mask*(3-2*mask)*min(.083,smoothMax(rockBed,bed,.044)-rockBed)
+ return rockBed+mask*mask*(3-2*mask)*min(.093,smoothMax(rockBed,bed,.044)-rockBed)
 }
 const towers=[[-2.08,.04,.68,.27,.25,.32],[-1.85,.18,.79,.19,.22,.21],[1.84,.13,.8,.23,.25,-.2],[2.12,.06,.65,.31,.16,-.42],
  [-1.52,-.08,.72,.26,.23,.1],[-1.2,-.33,.79,.18,.16,.3],[-1.02,-.18,.74,.15,.13,.5],[-.89,-.32,.82,.133,.125,.4],[-.738,-.13,1.005,.074,.115,.39],[-.657,-.16,.94,.068,.14,.42],[-.56,-.11,.82,.078,.115,.29],[-.418,-.37,.77,.15,.12,.17],[-.32,-.24,.84,.069,.083,.4],[-.24,.08,1.008,.076,.114,-.34],[-.162,.012,.936,.078,.077,-.46],[-.12,.25,.77,.067,.068,-.56],[.017,-.25,1.031,.076,.117,-.31],[.096,-.22,1.068,.103,.154,-.4],[.208,-.23,1.01,.087,.104,-.26],[.321,-.265,.935,.123,.14,-.33],[.409,-.1,.966,.054,.106,-.15],[.526,-.17,.834,.135,.107,-.39],[.638,-.11,.795,.12,.09,-.36],[.74,-.08,.88,.093,.132,-.46],[.86,.02,.867,.159,.18,-.34],[1.13,-.11,.91,.185,.16,-.44],[1.335,.11,.986,.15,.18,-.27],[1.51,.03,.91,.11,.13,-.3]]
@@ -85,11 +85,17 @@ const mountainEnd=np
 function valley(x,z){
  let u=x+.09*sin(z*9),v=z-1.49+.06*sin(x*7)
  let lake=hypot(u*1.35,v*3.13)-.88+.12*fractal(x*7,z*8)
- return .055+.14*Math.tanh(lake*1.3)+.068*fractal(x*3,z*3)+.009*fractal(x*19,z*17)+.002*fractal(x*58,z*52)+.08*max(0,1.18-z)+.06*abs(x)+-.08*max(0,z-2.04)
+ let ground=.055+.14*Math.tanh(lake*1.3)+.068*fractal(x*3,z*3)+.009*fractal(x*19,z*17)+.002*fractal(x*58,z*52)+.08*max(0,1.18-z)+.06*abs(x)+-.08*max(0,z-2.04)
+ // A shallow meadow leads to the shore. Keep the two banks above water.
+ let corridor=max(0,min(1,(z-1.6)*6,(.54-abs(x+.06*sin(z*9)))*4))
+ let floor=.062+.08*(z-2.37)+.011*fractal(5*x,4*z)+.004*fractal(x*28,z*23)
+ let bank=ground+(min(ground,floor)-ground)*corridor*corridor*(3-2*corridor)
+ // Always intersect the near ground across the entire horizontal pan.
+ return z<=2.65?bank:bank+(min(.174,.12+.04*(z-2.65)+.012*fractal(x*6,z*4))-bank)*min(1,(z-2.65)*1.6)
 }
-sheet(552,318,(i,j)=>{let x=4.8*i-2.4,z=.45+j*2.7;return [x,valley(x,z),z]})
+sheet(552,318,(i,j)=>{let x=4.8*i-2.4,z=.45+j*3.13;return [x,valley(x,z),z]})
 const waterStart=np
-sheet(1,1,(i,j)=>[i*1.94-.97,.065,1.025+j*1.18],0)
+sheet(1,1,(i,j)=>[i*1.94-.97,.065,1.025+j*1.55],0)
 const stoneIndex=ni,stoneStart=np
 for(let k=0;k<2800;k++){
  let x=2.9*rand()-1.45,z=.9+rand()*1.97,y=valley(x,z),r=.002+.018*rand()**5
@@ -185,7 +191,7 @@ S=.5*q+.5;W=pos;if(!woodland&&!realTree)normal=norm;
 vec3 d=vec3(sin(eye.x)*cos(eye.y),sin(eye.y),cos(eye.x)*cos(eye.y)),b=vec3(cos(eye.x),0,-sin(eye.x));
 if(mirror)pos.y=.13-pos.y;v=pos-vec3(0,level,0);
 float dist=3.7-dot(v,d);
-gl_Position=shadow?vec4(q,1):vec4(dot(v,b)*eye.z*3.7,dot(v,cross(d,b))*eye.w*3.7,dist-1.,dist);if(!shadow)gl_Position.xy=gl_Position.xy*crop.xy+crop.zw*dist;
+gl_Position=shadow?vec4(q,1):vec4(dot(v,b)*eye.z*3.7,dot(v,cross(d,b))*eye.w*3.7,dist-.12,dist);if(!shadow)gl_Position.xy=gl_Position.xy*crop.xy+crop.zw*dist;
 }`)
 shader(gl.FRAGMENT_SHADER,`
 uniform bool mirror;uniform sampler2D reservoir,branches;uniform vec2 viewport;uniform vec4 crop;
@@ -235,7 +241,7 @@ if(kind==6&&(shadow||mirror||snow>.44))discard;if(mirror&&(W.y<.066||kind==2))di
  if(shadow){col=vec4(1);return;}
 vec3 N=normalize(normal);if((!gl_FrontFacing)!=mirror&&kind!=5)N=-N;
 float vis=0.;
-float bias=kind==2?.0015:.00018+.00056*(1.-abs(dot(N,L)));
+float bias=kind==1||kind==2?clamp(.00088/max(.12,abs(dot(N,L))),.001,.004):.00018+.00056*(1.-abs(dot(N,L)));
 if(kind>=4||mirror)vis=texture(depth,S-vec3(0.,0.,bias));else for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++)vis+=texture(depth,S+vec3(vec2(i,j)*.00056,-bias))*(2.-abs(float(i)))*(2.-abs(float(j)))/16.;
 float d=max(0.,dot(N,L));vec3 c=vec3(.29+.13*N.y+.53*vis*d);
 if(mode!=3){
@@ -634,8 +640,8 @@ for(let [x,y,z,h,k,c,s,tint] of closeTrees){
  let {v,n}=models[k];gl.bindVertexArray(v);gl.uniform3f(loc('treeTurn'),c,s,tint);gl.uniform4f(loc('root'),x,y,z,h);gl.drawArrays(gl.TRIANGLES,0,n)
 }
 gl.uniform3f(loc('treeTurn'),1,0,1)
-for(let [x,z,h,k] of [[-.41,1.84,.164,0],[.46,1.82,.17,1],[-.34,1.86,.137,2],[.26,1.95,.148,1],[-.61,2.13,.205,1],[.63,2.12,.224,2],[-.245,1.95,.205,0],[.57,2.23,.159,0],[-.69,2.27,.18,2]]){
- if(!visible(x,valley(x,z),z,h/22))continue
+for(let [x,z,h,k] of [[-.41,1.84,.164,0],[.46,1.82,.17,1],[-.35,2.52,.184,2],[.303,2.55,.208,0],[-.61,2.13,.205,1],[.63,2.12,.224,2],[-.39,2.47,.155,0],[.57,2.23,.159,0],[-.69,2.27,.18,2]]){
+ if(valley(x,z)<.067||!visible(x,valley(x,z),z,h/22))continue
  let {v,n}=models[k];gl.bindVertexArray(v);gl.uniform4f(loc('root'),x,valley(x,z)-.003,z,h/22);gl.drawArrays(gl.TRIANGLES,0,n)
 }
 gl.bindVertexArray(null);gl.uniform1i(loc('realTree'),0)
@@ -666,7 +672,7 @@ self.onmessage=({data})=>{
  const {yaw,pitch,level,zoom:z,shift}=camera,a=width/height,phase=time
  const snow=season.winter,autumn=season.autumn
  const day=min(1,max(0,(elevation+7)/14)),az=day<.1?-.93:(azimuth-180)*.018
- const el=max(.19,elevation*.0174533),tile=[1,1,shift,0]
+ const el=max(.19,elevation*.0174533),tile=[1,1,shift,camera.rise||0]
  const light=[month,hour,az,el,snow,autumn].join()
  if(light!==priorLight){dirty=true;priorLight=light}
  gl.uniform4f(loc('crop'),...(tile||[1,1,0,0]));gl.uniform3f(loc('L'),sin(az)*cos(el),sin(el),cos(az)*cos(el))
@@ -689,12 +695,12 @@ self.onmessage=({data})=>{
  // vertex shader. The reflection pass uses an unshifted camera.
  const sy=sin(yaw),cy=cos(yaw),sp=sin(pitch),cp=cos(pitch)
  const sx=3.7*z/a,syScale=3.7*z,offset=mir?0:shift
- const padX=hypot(sx,1+abs(offset)),padY=hypot(syScale,1)
+ const padX=hypot(sx,1+abs(offset)),padY=hypot(syScale,1+abs(tile[3]))
  forestPass(snow,autumn,(x,y,Z,h)=>{
  if(sh)return true
  const radius=h*25,Y=(mir?.13-y-radius*.5:y+radius*.5)-level
  const axis=x*sy+Z*cy,depth=3.7-axis*cp-Y*sp
- const u=(x*cy-Z*sy)*sx+offset*depth,v=(Y*cp-axis*sp)*syScale
+ const u=(x*cy-Z*sy)*sx+offset*depth,v=(Y*cp-axis*sp)*syScale+(mir?0:tile[3])*depth
  return abs(u)<=depth+radius*padX&&abs(v)<=depth+radius*padY
  });
  }

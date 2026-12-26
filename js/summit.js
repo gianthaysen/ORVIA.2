@@ -52,7 +52,7 @@
   let stageId=0, saved='', placeholder=null
   const previewKey=e=>Math.floor(e.month)+'-'+e.period
   try{
-    const cache=JSON.parse(localStorage.getItem('orvia.landscape.523'))
+    const cache=JSON.parse(localStorage.getItem('orvia.landscape.524'))
     if(cache&&/^data:image\/(webp|jpeg);base64,[A-Za-z0-9+/=]+$/.test(cache.url))placeholder=cache
   }catch{}
   function remember(key){
@@ -68,7 +68,7 @@
         reader.onload=()=>{
           if(saved!==key)return
           placeholder={key,url:reader.result}
-          try{localStorage.setItem('orvia.landscape.523',JSON.stringify(placeholder))}catch{}
+          try{localStorage.setItem('orvia.landscape.524',JSON.stringify(placeholder))}catch{}
         }
         reader.readAsDataURL(blob)
       },'image/jpeg',.84)
@@ -284,19 +284,24 @@
       }
       worker.onerror=e=>abort(e.message||'WebGL nicht verfügbar')
       function map(c){
-        const close=c.lens>4.5
-        if(close)return {level:.91,pitch:.16,yaw:-.15,zoom:1.28,shift:.46}
-        const start={level:.32,pitch:.265,yaw:0,zoom:.486,shift:-.055}
-        if(!flight)return start
-        const p=along(c.focus??flight.focus),k=c.amount||0
-        return {level:mix(start.level,p[1]-.12,k),pitch:mix(start.pitch,.18,k),
-          yaw:mix(0,-.12,k),zoom:mix(start.zoom,1.08,k),shift:mix(.3-.055*WIDE-2*(.035+.26*scroll),-p[0]*1.48,k)}
+        // A level optical axis for the valley, detail and route. Shift the
+        // framing vertically without lifting the viewpoint above the forest.
+        const level=.26,pitch=0
+        const start={level,pitch,yaw:0,zoom:.704,shift:-.055,rise:-.255}
+        if(c.lens<=4.5&&!flight)return start
+        const close=c.lens>4.5,k=close?1:(c.amount||0)
+        const [x,y,z]=along(close?1:(c.focus??flight.focus))
+        const yaw=mix(0,close?-.15:-.12,k),zoom=mix(start.zoom,close?1.28:1.08,k)
+        const scale=3.7*zoom/(3.7-x*Math.sin(yaw)-z*Math.cos(yaw))
+        return {level,pitch,yaw,zoom,
+          shift:mix(.3+start.shift*WIDE-2*(.035+.26*scroll),(close?.46:0)-(x*Math.cos(yaw)-z*Math.sin(yaw))*scale*1.42,k),
+          rise:mix(start.rise,(close?.76:.13)-(y-level)*scale,k)}
       }
       function project([x,y,z],c){
         const m=map(c),u=x*Math.sin(m.yaw)+z*Math.cos(m.yaw)
         y-=m.level
         const depth=3.7-u*Math.cos(m.pitch)-y*Math.sin(m.pitch),scale=1.85*m.zoom/depth
-        return {x:.5+m.shift/2+scale*1.42/(detail||flight?1:WIDE)*(x*Math.cos(m.yaw)-z*Math.sin(m.yaw)),y:.5-scale*(y*Math.cos(m.pitch)-u*Math.sin(m.pitch)),depth}
+        return {x:.5+m.shift/2+scale*1.42/(detail||flight?1:WIDE)*(x*Math.cos(m.yaw)-z*Math.sin(m.yaw)),y:.5-m.rise/2-scale*(y*Math.cos(m.pitch)-u*Math.sin(m.pitch)),depth}
       }
       function along(t){
         const k=clamp(t,0,1)*(path.length-1),i=Math.floor(k)
@@ -473,7 +478,7 @@
         const enough=events>=12&&moving.reduce((a,b)=>a+b,0)>=1800
         const result=enough?stats(moving):'Zu wenig gescrollt'
         const base=idleMoved?'Bewegung erkannt':stats(idle)
-        report='Ruhe '+base+'\nScrollen '+result+'\n'+moving.length+' Intervalle · '+(still.matches?'Bewegung reduziert':drift?'Scroll-Timeline':'JS')+' · v8-523'
+        report='Ruhe '+base+'\nScrollen '+result+'\n'+moving.length+' Intervalle · '+(still.matches?'Bewegung reduziert':drift?'Scroll-Timeline':'JS')+' · v8-524'
         badge.style.whiteSpace='pre-line'
         badge.style.textAlign='center'
         badge.style.width='min(82vw,330px)'
