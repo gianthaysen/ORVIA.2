@@ -1,6 +1,6 @@
 // ORVIA Gipfelpfad 02.2. Only camera and lighting values cross the worker boundary.
 'use strict'
-const cv=new OffscreenCanvas(2,2),gl=cv.getContext('webgl2',{alpha:true,antialias:true,preserveDrawingBuffer:true})
+const cv=new OffscreenCanvas(2,2),gl=cv.getContext('webgl2',{alpha:true,antialias:true,preserveDrawingBuffer:false})
 function fail(msg){throw Error(msg)}
 if(!gl)fail('WebGL 2 erforderlich')
 let seed=74125
@@ -61,7 +61,7 @@ sheet(1070,590,(i,j)=>{
  let x=4.4*i-2.2,z=j*2.35-1.08,y=ridge(x,z),g=max(0,min(1,(y-.46)*4))
  return [x+.013*g*sin(y*8+z*3),y,z+g*(.024*fractal(x*8+y*2,y*12,4)+.007*fractal(x*28,y*58,3))]})
 sheet(370,56,(i,j)=>{let x=i*5-2.5,z=j*1.4-2.38;return [x,.38+.18*fractal(4*x,z*2)+.052*fractal(24*x,z*19)-abs(j-.4)*.85,z]})
-sheet(555,206,(i,j)=>{let x=i*3.4-1.7,z=.29+j*.99,u=x+.041*fractal(5*x,6*z),v=z+.034*fractal(x*7,z*9);let y=max(.71-.88*abs(v-.58+.45*u)-.48*abs(u+.21),.55-.95*abs(v-.82+.41*u)-.38*abs(u-.48),.43-.75*abs(v-.6-.6*u)-.44*abs(u-.92),.54-.91*abs(v-.7-.35*u)-.43*abs(u+.92));return [x,y+.039*fractal(14*x,z*13)+.012*fractal(60*x,z*50)-.07,z]})
+sheet(555,206,(i,j)=>{let x=i*3.4-1.7,z=.29+j*.99,u=x+.041*fractal(5*x,6*z),v=z+.034*fractal(x*7,z*9);let y=max(.71-.88*abs(v-.58+.45*u)-.48*abs(u+.21),.55-.95*abs(v-.82+.41*u)-.38*abs(u-.48),.43-.75*abs(v-.6-.6*u)-.44*abs(u-.92),.54-.91*abs(v-.7-.35*u)-.43*abs(u+.92));return [x,y+.025*fractal(11*x,z*10)+.007*fractal(49*x,z*42)-.07,z]})
 const groundIndex=ni
 const mountainEnd=np
 function valley(x,z){
@@ -121,7 +121,7 @@ surface()
 for(let i=0;i<mountainEnd*3;i+=3){
  let x=pts[i],y=pts[i+1],z=pts[i+2],u=x+.63*z
  let bed=y+.12*x-.04*z+.004*fractal(x*23,y*15,3);let f=.0017*Math.tanh(5*noise(u*6,bed*35))+.0018*Math.tanh(4*noise((x-z*.49)*31,y*5))+.007*fractal(u*17,y*26,3)+fractal((x-z)*54,y*76,3)*.002
- for(let t=0;t<3;t++)pts[i+t]+=normals[i+t]*f
+ for(let t=0;t<3;t++)pts[i+t]+=normals[i+t]*f*(1-.42*max(0,min(1,(z-.23)/.44)))
 }
 surface()
 const size=Math.min(2048,gl.getParameter(gl.MAX_TEXTURE_SIZE))
@@ -176,10 +176,13 @@ vec3 heavens(vec2 p){
  vec2 cell=s*78.,id=floor(cell);
  float h=hash(id);
  float stars=(1.-smoothstep(.0,.115,length(fract(cell)-.15-.7*vec2(hash(id+1.),hash(id+2.)))))*step(.81,h);
- c+=vec3(.95,.94,1.)*stars*(1.-day);
- vec2 m=s-vec2(aspect*(.24+.52*fract((hour+6.)/24.)),.126);
+
+ vec2 m=s-vec2(aspect*(.23+.46*fract((hour+6.)/24.)),.107);
  float r=length(m);
- c+=(1.-day)*(.76*(1.-smoothstep(.021,.022,r))+.12*exp(-r*27.));
+ float maria=.54*f(m*102.)+.32*f(m*225.)+.14*f(m*510.);
+ float disc=1.-smoothstep(.016,.017,r);
+ c+=(1.-day)*((.57+.32*maria)*disc+.145*exp(-r*32.));
+ c+=vec3(.95,.94,1.)*stars*(1.-day)*(1.-disc);
  vec2 sun=s-vec2(aspect*(.15+.7*clamp((hour-6.)/12.,0.,1.)),.34-.315*sin((hour-6.)*.262));
  c+=0.*day*vec3(1.,.72,.38)*(.43*exp(-length(sun)*11.)+1.-smoothstep(.023,.026,length(sun)));
  vec2 q=vec2(s.x+phase*.003,y*2.8);
@@ -196,10 +199,52 @@ if(kind==6&&(shadow||mirror||snow>.44))discard;if(mirror&&(W.y<.066||kind==2))di
  if(shadow){col=vec4(1);return;}
 vec3 N=normalize(normal);if((!gl_FrontFacing)!=mirror&&kind!=5)N=-N;
 float vis=0.;
-float bias=.00018+.00056*(1.-abs(dot(N,L)));
-for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++)vis+=texture(depth,S+vec3(vec2(i,j)*.00056,-bias))*(2.-abs(float(i)))*(2.-abs(float(j)))/16.;
+float bias=kind==2?.0015:.00018+.00056*(1.-abs(dot(N,L)));
+if(kind>=4||mirror)vis=texture(depth,S-vec3(0.,0.,bias));else for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++)vis+=texture(depth,S+vec3(vec2(i,j)*.00056,-bias))*(2.-abs(float(i)))*(2.-abs(float(j)))/16.;
 float d=max(0.,dot(N,L));vec3 c=vec3(.29+.13*N.y+.53*vis*d);
 if(mode!=3){
+ vec3 sunlight=mode==2?vec3(.85,.89,1.):vec3(1.08,.88,.68);
+ sunlight=mix(sunlight,vec3(1.08,.68,.39),smoothstep(.05,.46,day)*(1.-smoothstep(.64,.88,day)));
+ if(kind==4||kind==5||kind==6){
+ float grain=f(W.xz*430.)-.5,g=f(W.xz*80.);
+if(kind==4){
+ vec3 n=normalize(normal);
+ float up=max(0.,n.y);
+ float sunlit=max(0.,dot(n,L));
+ float twigLight=.74+.22*f(W.xz*290.)+.19*f(vec2(W.x+W.z,W.y)*510.);
+ vec3 pine=dye;
+ if(twig.x>1.5)pine=mix(pine,pine.g*vec3(1.46,.75,.115),autumn);
+ float powder=smoothstep(.35,.91,snow*.78+up*.33+grain*.13)*(.13+.69*smoothstep(.0,.71,up));
+ if(twig.x>.5)pine=mix(pine,vec3(.85,.91,.98),powder);
+ c=pine*(vec3(.34,.49,.66)*(.65+.35*up)+sunlight*vis*(.39+.61*sunlit))*twigLight;
+ c=mix(c,vec3(.32,.43,.58),.16*(1.-smoothstep(.8,2.,W.z)));
+}
+if(kind==6)c=mix(vec3(.085,.17,.055),vec3(.53,.57,.235),normal.y*.86+.15*g)*(vec3(.34,.48,.59)+vis*sunlight*.65);
+if(kind==5){
+ // Subpixel foliage samples can reach the snowy region of the atlas.
+ if(material==1){
+ float needle=clamp(tip.g,.11,.44);
+ tip.rgb=vec3(.56,1.,.51)*needle;
+ }
+ c=dye*tip.rgb*sqrt(vec3(.25,.36,.48)+vis*(.22+.72*abs(dot(normalize(normal),L)))*sunlight)*1.13;
+}
+ }else if(kind==2){
+ float g=f(W.xz*9.),seam=f(W.xz*vec2(16.,110.));
+ vec3 frozen=vec3(.62,.78,.9)*(.78+.36*g+.18*seam);
+ // The low sun projects needle-thin shadows across the ice. Reduce their
+ // contrast on the diffuse surface rather than darkening whole stripes.
+ float iceLight=.75+.25*vis;
+ if(ice>=1.){c=frozen*iceLight;}else{
+ float ripple=f(vec2(W.x*49.,W.z*358.+phase*.8))-.5;
+ float wave=f(vec2(W.x*17.,W.z*82.+phase*.24))-.5;
+ vec3 lake=mix(vec3(.02,.23,.29),vec3(.015,.59,.59),.35+.42*f(W.xz*6.)+.18*wave);
+ vec2 uv=.5+.5*((gl_FragCoord.xy/viewport*2.-1.-crop.zw)/crop.xy);
+ uv+=vec2(.004*wave,.023*ripple+.014*wave);
+ vec3 refl=texture(reservoir,uv).rgb;
+ lake=mix(vec3(.012,.19,.228),vec3(.05,.46,.47),.42+.45*wave+.22*f(W.xz*4.));
+ lake=mix(lake,refl,.43+.21*wave)+.045*ripple;
+ c=mix(lake*(.54+vis*.46),frozen*iceLight,ice);}
+ }else{
  vec3 T=W+vec3(.057*W.y,.11*W.x-.04*W.z,.04*W.y);
  vec2 p=vec2(T.x+.39*T.z,T.y);
  vec2 q=vec2(T.z-.71*T.x,T.y+.08*T.x);
@@ -210,7 +255,7 @@ if(mode!=3){
  float seam=f(p*vec2(12.,112.))*.54+f(q*vec2(28.,363.))*.46;
  float vertical=f(vec2(p.x*125.+g*2.,p.y*23.));
  float crack=smoothstep(.57,.84,vertical)*smoothstep(.2,.6,g);
- float rock=.73+.24*(seam-.5)+.47*(g-.46)+grain*.15-.18*crack;
+ float rock=.73+.24*(seam-.5)+.47*(g-.46)+grain*.085-.18*crack;
  vec2 joint=vec2(1.71*T.x-.92*T.z+.17*T.y,T.y+.072*T.z);
  float twist=.006*f(joint*21.)+.002*f(p*81.)+.0006*f(q*320.);
  float lam=joint.y+.022*f(q*4.)+twist;
@@ -224,21 +269,20 @@ if(mode!=3){
  rock*=.84+.16*strata+.115*chips-.29*cleft*smoothstep(.32,.68,g)-.18*lines;
  vec3 bump=vec3(f(p*333.),f(q*254.),f((p+q)*156.))-.5;
  vec3 fracture=vec3(vertical-.5,band-.5,chisel-.5);
- N=normalize(N+.12*bump+.25*fracture+.21*(chips-.5)*vec3(.6,1.,-.7));
+ N=normalize(N+.085*bump+.17*fracture+.14*(chips-.5)*vec3(.6,1.,-.7));
  d=max(0.,dot(N,L));
  float ledge=smoothstep(.2,.94,N.y);
- float frost=smoothstep(.83,1.03,snow*.5+W.y*.31+ledge*.45+.19*smoothstep(.86,1.42,W.y)+.32*(g-.5)+.1*(vertical-.5));
+ float frost=smoothstep(.765,1.03,snow*(.57+.06*smoothstep(.22,.75,W.z))+W.y*.31+ledge*.45+.19*smoothstep(.86,1.42,W.y)+.20*(g-.5)+.065*(vertical-.5));
  float blueIce=smoothstep(.17,.57,snow)*smoothstep(.1,.45,W.y)*(1.-frost)*smoothstep(.68,.95,vertical)*.52;
  vec3 stone=rock*mix(vec3(.86,.85,.85),vec3(1.,.89,.74),smoothstep(.25,.68,g));
  stone=mix(stone,vec3(.46,.69,.79),blueIce);
  stone=mix(stone,vec3(.99,1.,1.)*(.98+grain*.045),frost);
  float ambient=.74+.27*N.y+.17*g;
  vec3 sky=vec3(.105,.205,.39)*ambient;
- vec3 sunlight=mode==2?vec3(1.04,.59,.32):mode==1?vec3(.95,.88,.77):vec3(1.08,.88,.68);
+
  c=stone*(sky+sunlight*vis*(.035+1.12*pow(d,.83)));
  c=min(c,vec3(.8))+.19*(1.-exp(-max(vec3(0.),c-.8)*5.));
- float nearWall=0.;
- c=mix(c,stone*(vec3(.22,.29,.43)*(.63+.45*N.y+.29*g)+vis*d*.18),nearWall);
+ 
  c=mix(c,vec3(.32,.54,.88),.025+.17*smoothstep(.22,1.,-W.z)+.4*smoothstep(1.,1.5,-W.z));
 float shade=.23+.77*d*vis;
 float water=1.-smoothstep(.065,.14,W.y);
@@ -253,39 +297,16 @@ if(kind==1){
  grass=mix(grass,stone,smoothstep(.245,.39,W.y+.07*g));float cover=smoothstep(.33,.64,snow+.35*(meadow-.5)+W.y*.4);
  c=mix(grass,vec3(.94,.97,.99),cover)*(vec3(.23,.36,.56)+vis*(.11+.95*d)*sunlight)*(.81+.35*meadow+.14*grain);
 }
-if(kind==2){
- float ripple=f(vec2(W.x*49.,W.z*358.+phase*.8))-.5;
- float wave=f(vec2(W.x*17.,W.z*82.+phase*.24))-.5;
- vec3 lake=mix(vec3(.02,.23,.29),vec3(.015,.59,.59),.35+.42*f(W.xz*6.)+.18*wave);
- vec2 uv=.5+.5*((gl_FragCoord.xy/viewport*2.-1.-crop.zw)/crop.xy);
- uv+=vec2(.004*wave,.023*ripple+.014*wave);
- vec3 refl=texture(reservoir,uv).rgb;
- lake=mix(vec3(.012,.19,.228),vec3(.05,.46,.47),.42+.45*wave+.22*f(W.xz*4.));
- lake=mix(lake,refl,.43+.21*wave)+.045*ripple;
- c=mix(lake,vec3(.6,.76,.87)*(.82+.31*g+.22*seam),ice)*(.54+vis*.46);
-}
-if(kind==4){
- vec3 n=normalize(normal);
- float up=max(0.,n.y);
- float sunlit=max(0.,dot(n,L));
- float twigLight=.65+.23*f(W.xz*590.)+.32*f(vec2(W.x+W.z,W.y)*1450.);
- vec3 pine=dye;
- if(twig.x>1.5)pine=mix(pine,pine.g*vec3(1.46,.75,.115),autumn);
- float powder=smoothstep(.35,.91,snow*.84+up*.33+grain*.19)*smoothstep(.0,.54,up);
- if(twig.x>.5)pine=mix(pine,vec3(.85,.91,.98),powder);
- c=pine*(vec3(.34,.49,.66)*(.65+.35*up)+sunlight*vis*(.39+.61*sunlit))*twigLight;
- c=mix(c,vec3(.32,.43,.58),.16*(1.-smoothstep(.8,2.,W.z)));
-}
-if(kind==6)c=mix(vec3(.085,.17,.055),vec3(.53,.57,.235),normal.y*.86+.15*g)*(vec3(.34,.48,.59)+vis*sunlight*.65);
-if(kind==5){
- // Subpixel foliage samples can reach the snowy region of the atlas.
- if(material==1){
- float needle=clamp(tip.g,.11,.44);
- tip.rgb=vec3(.56,1.,.51)*needle;
  }
- c=dye*tip.rgb*sqrt(vec3(.25,.36,.48)+vis*(.22+.72*abs(dot(normalize(normal),L)))*sunlight)*1.13;
-}
-c*=mix(vec3(.33,.46,.63),vec3(1.),day);
+ // Lift cool indirect light on snow and in the valley without flattening the rock.
+ vec3 night=c*vec3(.46,.51,.585)+vec3(.018,.026,.042);
+ if(kind==0||kind==3){
+   float fill=.48+.52*max(N.y,0.);
+   night=mix(night,vec3(.32,.415,.56)*fill,.15);
+ }
+ if(kind==2)night=mix(night,vec3(.34,.44,.55),.44*ice);
+ c=mix(night,c,day);
+
 }
 col=vec4(c,1.);
 }`)
@@ -301,7 +322,7 @@ for(let [start,w,h] of grids){
  let a=start+j*(w+1)+i,b=a+min(h-j,step)*(w+1),c=min(w-i,step)
  simpler.push(a,b,b+c,b+c,a+c,a)
  }}
-for(let i=stoneIndex;i<ni;i++)simpler.push(tris[i])
+for(let i=stoneIndex;i<treeIndex;i++)simpler.push(tris[i])
 const fastI=gl.createBuffer(),fastN=simpler.length
 gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,fastI);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint32Array(simpler),gl.STATIC_DRAW);simpler.length=0
 
@@ -479,11 +500,12 @@ function adjust(data,x,y,z,id,k){
  let l=data[m+3],h=data[m+5];data[m+3]=l*cos(a)-h*sin(a);data[m+5]=l*sin(a)+h*cos(a)
  for(let j=6;j<9;j++)data[m+j]*=hue
  }}
+// Reserve individual twig meshes for the nearest crowns. All other trees retain solid 3D branches.
 const closeTrees=[]
 for(let [idx,arr] of stands.entries()){
  for(let j=arr.length-8;j>=0;j-=8){
  let [x,y,z,sc,ca,sa,tone]=arr.slice(j,j+8)
- if(z>1.79&&Math.abs(x)<.59&&sc>.0037){
+ if(z>1.92&&Math.abs(x)<.42&&sc>.00455){
  closeTrees.push([x,y,z,sc,idx>=4?1:idx%2?0:2,ca,sa,tone])
  arr.splice(j,8)
  }
@@ -509,7 +531,7 @@ const groups=stands.map((instances,index)=>{
   face(A,C,B,[.32,.22,.15],0);face(C,D,B,[.3,.21,.15],0)
  }
  for(let [o,a,L,u] of axes){
-  if(r()<.37&&u<.91)continue
+  if(r()<.53&&u<.89)continue
   let length=L*(.95+.13*r()),rise=length*((lar?-.32:-.26)+.5*u+.21*(r()-.5)),width=(.22+.22*r())*length+.075
   let mid=off(o,a,length*(.34+.23*r()),rise*.55-length*(.08+.18*r()))
   let end=off(o,a+.18*(r()-.5),length,rise)
@@ -590,14 +612,14 @@ self.onmessage=({data})=>{
  const {width,height,camera,month,hour,elevation,azimuth,time,season}=data
  if(cv.width!==width||cv.height!==height){cv.width=width;cv.height=height}
  const {yaw,pitch,level,zoom:z,shift}=camera,a=width/height,phase=time
- const snow=season.winter,autumn=season.autumn,cold=.74+.26*max(0,(snow-.55)/.45)
+ const snow=season.winter,autumn=season.autumn
  const day=min(1,max(0,(elevation+7)/14)),az=day<.1?1.12:(azimuth-180)*.018
  const el=max(.19,elevation*.0174533),tile=[1,1,shift,0]
  const light=[month,hour,az,el,snow,autumn].join()
  if(light!==priorLight){dirty=true;priorLight=light}
  gl.uniform4f(loc('crop'),...(tile||[1,1,0,0]));gl.uniform3f(loc('L'),sin(az)*cos(el),sin(el),cos(az)*cos(el))
  gl.uniform4f(loc('eye'),yaw,pitch,z/a,z)
- for(let [k,v] of Object.entries({hour,phase,autumn,day,ice:max(0,(cold-.74)/.26),aspect:a,snow,level}))gl.uniform1f(loc(k),v)
+ for(let [k,v] of Object.entries({hour,phase,autumn,day,ice:min(1,max(0,(snow-.55)/.39)),aspect:a,snow,level}))gl.uniform1f(loc(k),v)
  gl.uniform1i(loc('mode'),day<.88?2:0)
  function pass(sh,w,h,mir=false){
  gl.uniform2f(loc("viewport"),w,h);gl.uniform1i(loc("mirror"),mir);gl.uniform1i(loc("reservoir"),3);gl.uniform1i(loc("branches"),4);
@@ -605,7 +627,12 @@ self.onmessage=({data})=>{
  gl.viewport(0,0,w,h);gl.uniform1i(loc('shadow'),sh);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
  if(!sh){gl.uniform1i(loc('backdrop'),1);gl.drawArrays(gl.TRIANGLES,0,3);gl.uniform1i(loc('backdrop'),0)}
  // Keep the visible terrain identical to the shadow caster throughout movement.
- let fast=mir;gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,fast?fastI:I);gl.drawElements(gl.TRIANGLES,fast?fastN:count,gl.UNSIGNED_INT,0);
+ gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,mir?fastI:I)
+ if(sh){
+   // Water must not cast a shadow on its own surface.
+   gl.drawElements(gl.TRIANGLES,stoneIndex-6,gl.UNSIGNED_INT,0)
+   gl.drawElements(gl.TRIANGLES,treeIndex-stoneIndex,gl.UNSIGNED_INT,stoneIndex*4)
+ }else gl.drawElements(gl.TRIANGLES,mir?fastN:(snow>.44?treeIndex:count),gl.UNSIGNED_INT,0)
  // Test a conservative crown bound in the same clip space as the
  // vertex shader. The reflection pass uses an unshifted camera.
  const sy=sin(yaw),cy=cos(yaw),sp=sin(pitch),cp=cos(pitch)
@@ -621,8 +648,9 @@ self.onmessage=({data})=>{
  }
  if(dirty){gl.bindTexture(gl.TEXTURE_2D,null);gl.bindFramebuffer(gl.FRAMEBUFFER,fb);pass(1,size,size);dirty=false}
  gl.bindTexture(gl.TEXTURE_2D,D)
- let key=[a,yaw,pitch,z,level,light].join()
- if(key!==lastMirror&&level<.55){
+ // Ice is opaque. Reuse subpixel changes in the rippled reflection.
+ let key=[a,Math.round(yaw*600),Math.round(pitch*600),Math.round(z*600),Math.round(level*600),light].join()
+ if(key!==lastMirror&&level<.55&&snow<.94){
  gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,null);gl.activeTexture(gl.TEXTURE0)
  gl.bindFramebuffer(gl.FRAMEBUFFER,rf);gl.uniform4f(loc("crop"),1,1,0,0);pass(0,1024,640,true)
  gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,rt);gl.activeTexture(gl.TEXTURE0);lastMirror=key}

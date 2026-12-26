@@ -200,17 +200,20 @@
       const c=camera(),w=1-intro,open=1-ease(intro)
       try{scene.render(Object.assign({},env,{time,camera:c,haze:env.haze+.05*open,mist:env.mist+.22*open,route}))}catch(e){fail(e);return}
       if(!scene.asyncPaint&&!layer.classList.contains('rendered'))layer.classList.add('rendered')
-      if(moving&&continuous&&drawn&&!scene.asyncPaint){
+      if(busy&&continuous&&drawn&&!scene.asyncPaint){
         measure(t-drawn)
         judge(t-drawn)
       }else if(!scene.asyncPaint||!moving){stalls=0;sampleMs=sampleFrames=0}
-      continuous=moving
+      continuous=busy
       if(freeze){schedule();return}
       if(failed)return
       drawn=t;dirty=false
     }
     clearTimeout(timer)
-    if(moving)schedule()
+    // Slow sky drift does not need a full terrain pass at display cadence.
+    // Scroll, flight and input schedule their own animation frame immediately.
+    if(busy)schedule()
+    else if(moving)timer=setTimeout(schedule,80)
     else{last=0;drawn=0;timer=setTimeout(schedule,60e3)}    // Schlaf: nur noch der Sonnenstand, einmal pro Minute
   }
   function schedule(){if(!queued){queued=true;requestAnimationFrame(frame)}}
