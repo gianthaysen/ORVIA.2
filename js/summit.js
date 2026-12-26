@@ -112,9 +112,10 @@
   /* --------------------------------------------------------------- Qualität */
   // Re-evaluate each session. Never carry a throttled thermal state into tomorrow.
   const nativeScale=Math.min(3,Math.max(1,devicePixelRatio||1))
-  const STEPS=[nativeScale,2.5,2,1.65,1.35,1].filter((v,i,a)=>!i||v<nativeScale)
+  // Same drawing buffer for the intro, camera movement and resting view.
+  const renderScale=Math.max(2,nativeScale*1.18)
   let step=0,beat=16.7,slow=0,fast=0,stalls=0,continuous=false
-  let sampleMs=0,sampleFrames=0,reading=null,settled=false
+  let sampleMs=0,sampleFrames=0,reading=null
   function measure(dt){
     sampleMs+=dt;sampleFrames++
     if(sampleMs>=750){
@@ -131,26 +132,24 @@
       // A slow GPU can still paint one sharp view. Reserve the poster for actual errors.
       freeze=true;dirty=true;intro=1;flight=null;scroll=goal();return
     }
-    // The fallback stores trees in depth order. Truncating its draw count
-    // removes the far slope. Adapt pixel density only, even during stalls.
-    if(stalls===3){step=STEPS.length-1;return}
+    // Back off ambient animation only. Never resize or thin the forest under load.
+    if(stalls===3){step=1;return}
     if(dt>=240)return
     if(dt<beat&&dt>=7)beat=beat*.85+dt*.15
     if(dt>Math.max(beat*1.52,12)){slow++;fast=0}
     else{fast+=dt;slow=Math.max(0,slow-.42)}
     if(slow>=10){
       slow=fast=0
-      if(step<STEPS.length-1)step++
+      step=1
     }else if(fast>2400&&step>0){
       fast=slow=0;step--
     }
   }
   let cssWidth=0
-  function size(high=false){
+  function size(){
     if(!cssWidth)cssWidth=layer.clientWidth
     if(!cssWidth)return false
-    const scale=high?Math.max(2,nativeScale*1.18):STEPS[step]
-    const px=Math.min(1680,Math.round(cssWidth*scale))
+    const px=Math.min(1680,Math.round(cssWidth*renderScale))
     if(scene?.targetSize)return scene.targetSize(px)
     if(canvas.width!==px){
       canvas.width=px;canvas.height=Math.round(px*1.42)
@@ -175,7 +174,7 @@
     if(t-envAt>45e3||t<envAt){env=world();envAt=t;tint();dirty=true}
     if(detail||freeze){
       // A single fully resolved pass, using the same mesh, light and GPU context.
-      if(size(true))dirty=true
+      if(size())dirty=true
       if(dirty){
         try{scene.render({...env,time,camera:detail?goalCamera():camera(),route:detail?null:route})}
         catch(e){fail(e);return}
@@ -189,14 +188,13 @@
     if(intro<1){intro=still.matches?1:Math.min(1,intro+dt/INTRO);busy=true}
     if(g!==scroll){                                         // zeitbasierte Dämpfung, unabhängig von der Bildrate
       const s=still.matches?g:scroll+(g-scroll)*(1-Math.exp(-dt/120));scroll=Math.abs(g-s)<.0006?g:s;busy=true}
-    if(flight){const d=dt/flight.ms;if(flight.dir>0){flight.t=Math.min(1,flight.t+d);if(flight.t<1)busy=true}else{flight.t=Math.max(0,flight.t-d);busy=true;if(!flight.t)flight=null}}
+    if(flight&&(flight.dir<0||flight.t<1)){const d=dt/flight.ms;if(flight.dir>0){flight.t=Math.min(1,flight.t+d);busy=true}else{flight.t=Math.max(0,flight.t-d);busy=true;if(!flight.t)flight=null}}
     // Umgebung läuft weiter, bis der Berg verdeckt ist oder niemand mehr zusieht
     const idle=t-touched,rate=still.matches||scroll>.92?0:1-ease(clamp((idle-REST)/FADE,0,1))
-    // Full browser cadence in motion, supersample the last frame once at rest.
-    const moving=busy||(rate>0&&(step===0||idle<1800))
-    const sharp=!busy&&scroll<=.92&&(!moving||idle>1800)
-    if(settled!==sharp){settled=sharp;dirty=true}
-    if(size(sharp))dirty=true
+    // User-driven motion always runs at browser cadence. On slower devices
+    // skip ambient drift when idle, without reallocating the WebGL buffers.
+    const moving=busy||(rate>0&&step===0)
+    if(size())dirty=true
     if(moving||dirty){
       time+=(drawn?Math.min(t-drawn,120):16)/1000*rate
       const c=camera(),w=1-intro,open=1-ease(intro)
@@ -340,7 +338,7 @@
   function enterStage(){
     stageId++
     last=drawn=slow=fast=stalls=sampleMs=sampleFrames=cssWidth=0
-    reading=null;continuous=false;step=0;settled=false;freeze=false
+    reading=null;continuous=false;step=0;freeze=false
     if(!detail){scroll=goal();if(scene)intro=1}
     dirty=true;envAt=-1e9
     touched=performance.now()-2000
