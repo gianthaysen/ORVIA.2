@@ -43,25 +43,37 @@ function ridge(x,z){
  let dz=v-Z,dx=u-X-dz*s
  if(abs(dx)>.68||abs(dz)>1.05)continue
  let t=abs(dx),r=max(t/w,abs(dz)/l,abs(dx*.83+dz*.46)/w)
- let crown=H-.078*r-.302*smoothMax(0,r-.61,.16)
+ let crown=H-.161*r-.094*smoothMax(0,r-.45,.22)
  let talus=H*.72-.48*abs(z-Z)-.65*abs(x-X-(z-Z)*s*.36+flow)
  let rib=H*.83-.97*abs(dz)-1.49*t
  a=smoothMax(a,smoothMax(crown,smoothMax(rib,talus,.036),.029),.014)
  }
- let t=z+.1,dx=x-.047+.135*t+.018*fractal(8*x,8*z),dz=t+.032*fractal(x*7,z*6)
- let cone=1.45-max(abs(dx)*1.78,abs(dz)*1.57,abs(dx*.94+dz*.94)*1.39,abs(dx*1.52-dz*.54))-.048*fractal(x*11,z*11)
- let spur=1.41-1.11*abs(dz)-2.68*abs(dx+.25*dz+.027*sin(dz*13))
- a=smoothMax(a*.91,max(cone,spur,1.31-1.08*abs(dz)-2.36*abs(dx-.49*dz-.033*sin(15*dz)),1.24-1.35*abs(dz)-2.63*abs(dx+.76*dz)),.033)
+ // One high point, with a broken lateral divide and branching downhill arêtes.
+ let t=z+.1,dx=x-.047+.048*fractal(7*x,4*z,4)+.036*sin(t*9),dz=t+.061*fractal(x*7,z*6,4)
+ let h=dx+.2*dz,r=abs(h),front=abs(dz-.23*h+.052*sin(11*h))
+ let crest=1.44-(h<0?1.32:1.04)*r-.058*abs(sin(h*17))+.048*fractal(19*h,2*z,3)
+ let wall=crest-.78*front-1.28*max(0,front-.085)
+ let toe=max(0,dz),fan=dx/(1+.98*toe)
+ let prow=1.414-1.13*abs(dz)-2.34*abs(dx+.38*dz+.021*sin(dz*12))
+ let east=1.313-.91*abs(dz)-2.18*abs(dx-.52*dz-.058-.024*sin(15*dz))
+ let west=1.19-.86*abs(dz)-1.78*abs(dx+.71*dz+.196)
+ let apron=1.16-1.04*abs(dz)-1.04*abs(dx+.09*dz)
+ let gullies=abs(fractal(fan*19+dz*2.7,dz*6,4))+.32*abs(fractal(fan*62,dz*6,3))
+ let ledges=1.09-.76*abs(dz)-1.51*abs(dx-.34+.29*dz+.046*sin(14*dz))
+ let bench=1.04-.67*abs(dz)-1.76*abs(dx+.39-.16*dz+.037*sin(16*dz))
+ let mass=max(wall,prow,east,west,apron,ledges,bench)-min(.074,.022+.16*abs(dz))*gullies
+ a=smoothMax(a*.99,mass,.034)
  a=max(a,.62-.44*abs(z-.11)-.49*abs(x+.16-.27*z)+.045*fractal(x*5,z*5),.67-.49*abs(z-.02)-.78*abs(x-.33-.57*z)+.042*fractal(x*7,z*6));let f=fractal(u*18,v*11)
- return max(base,a+(.043*f+.009*fractal(x*65,z*48)+.002*noise(124*x,118*z))*max((.21),min(1,(a-.46)*4)))-.12*z
+ return max(base,a+(.032*f+.008*fractal(x*65,z*48)+.002*noise(124*x,118*z))*max((.21),min(1,(a-.46)*4)))-.12*z
 }
 const towers=[[-2.08,.04,.68,.27,.25,.32],[-1.85,.18,.79,.19,.22,.21],[1.84,.13,.8,.23,.25,-.2],[2.12,.06,.65,.31,.16,-.42],
  [-1.52,-.08,.72,.26,.23,.1],[-1.2,-.33,.79,.18,.16,.3],[-1.02,-.18,.74,.15,.13,.5],[-.89,-.32,.82,.133,.125,.4],[-.738,-.13,1.005,.074,.115,.39],[-.657,-.16,.94,.068,.14,.42],[-.56,-.11,.82,.078,.115,.29],[-.418,-.37,.77,.15,.12,.17],[-.32,-.24,.84,.069,.083,.4],[-.24,.08,1.008,.076,.114,-.34],[-.162,.012,.936,.078,.077,-.46],[-.12,.25,.77,.067,.068,-.56],[.017,-.25,1.031,.076,.117,-.31],[.096,-.22,1.068,.103,.154,-.4],[.208,-.23,1.01,.087,.104,-.26],[.321,-.265,.935,.123,.14,-.33],[.409,-.1,.966,.054,.106,-.15],[.526,-.17,.834,.135,.107,-.39],[.638,-.11,.795,.12,.09,-.36],[.74,-.08,.88,.093,.132,-.46],[.86,.02,.867,.159,.18,-.34],[1.13,-.11,.91,.185,.16,-.44],[1.335,.11,.986,.15,.18,-.27],[1.51,.03,.91,.11,.13,-.3]]
 sheet(1070,590,(i,j)=>{
  let x=4.4*i-2.2,z=j*2.35-1.08,y=ridge(x,z),g=max(0,min(1,(y-.46)*4))
- return [x+.013*g*sin(y*8+z*3),y,z+g*(.024*fractal(x*8+y*2,y*12,4)+.007*fractal(x*28,y*58,3))]})
+ return [x+.013*g*sin(y*8+z*3),y,z+g*(.012*fractal(x*10+y*2,y*9,4)+.004*fractal(x*28,y*58,3))]})
 sheet(370,56,(i,j)=>{let x=i*5-2.5,z=j*1.4-2.38;return [x,.38+.18*fractal(4*x,z*2)+.052*fractal(24*x,z*19)-abs(j-.4)*.85,z]})
-sheet(555,206,(i,j)=>{let x=i*3.4-1.7,z=.29+j*.99,u=x+.041*fractal(5*x,6*z),v=z+.034*fractal(x*7,z*9);let y=max(.71-.88*abs(v-.58+.45*u)-.48*abs(u+.21),.55-.95*abs(v-.82+.41*u)-.38*abs(u-.48),.43-.75*abs(v-.6-.6*u)-.44*abs(u-.92),.54-.91*abs(v-.7-.35*u)-.43*abs(u+.92));return [x,y+.025*fractal(11*x,z*10)+.007*fractal(49*x,z*42)-.07,z]})
+sheet(555,206,(i,j)=>{let x=i*3.4-1.7,z=.29+j*.99,u=x+.041*fractal(5*x,6*z),v=z+.034*fractal(x*7,z*9);let y=max(.47-.72*abs(v-.59+.37*u)-.57*abs(u+.68),.52-.82*abs(v-.67-.3*u)-.53*abs(u-.72))
+ return [x,y+.048*fractal(9*x,z*8)+.009*fractal(49*x,z*42)-.07,z]})
 const groundIndex=ni
 const mountainEnd=np
 function valley(x,z){
@@ -271,8 +283,8 @@ if(kind==5){
  vec3 fracture=vec3(vertical-.5,band-.5,chisel-.5);
  N=normalize(N+.085*bump+.17*fracture+.14*(chips-.5)*vec3(.6,1.,-.7));
  d=max(0.,dot(N,L));
- float ledge=smoothstep(.2,.94,N.y);
- float frost=smoothstep(.765,1.03,snow*(.57+.06*smoothstep(.22,.75,W.z))+W.y*.31+ledge*.45+.19*smoothstep(.86,1.42,W.y)+.20*(g-.5)+.065*(vertical-.5));
+ float ledge=smoothstep(.12,.86,N.y);
+ float frost=smoothstep(.71,.91,snow*.558+W.y*.225+ledge*.48+.078*smoothstep(.86,1.42,W.y)+.26*(g-.5)+.09*(vertical-.5)+.07*(band-.5));
  float blueIce=smoothstep(.17,.57,snow)*smoothstep(.1,.45,W.y)*(1.-frost)*smoothstep(.68,.95,vertical)*.52;
  vec3 stone=rock*mix(vec3(.86,.85,.85),vec3(1.,.89,.74),smoothstep(.25,.68,g));
  stone=mix(stone,vec3(.46,.69,.79),blueIce);
@@ -299,7 +311,7 @@ if(kind==1){
 }
  }
  // Lift cool indirect light on snow and in the valley without flattening the rock.
- vec3 night=c*vec3(.46,.51,.585)+vec3(.018,.026,.042);
+ vec3 night=c*vec3(.46,.52,.62)+vec3(.018,.026,.042);
  if(kind==0||kind==3){
    float fill=.48+.52*max(N.y,0.);
    night=mix(night,vec3(.32,.415,.56)*fill,.15);
@@ -613,7 +625,7 @@ self.onmessage=({data})=>{
  if(cv.width!==width||cv.height!==height){cv.width=width;cv.height=height}
  const {yaw,pitch,level,zoom:z,shift}=camera,a=width/height,phase=time
  const snow=season.winter,autumn=season.autumn
- const day=min(1,max(0,(elevation+7)/14)),az=day<.1?1.12:(azimuth-180)*.018
+ const day=min(1,max(0,(elevation+7)/14)),az=day<.1?-.93:(azimuth-180)*.018
  const el=max(.19,elevation*.0174533),tile=[1,1,shift,0]
  const light=[month,hour,az,el,snow,autumn].join()
  if(light!==priorLight){dirty=true;priorLight=light}

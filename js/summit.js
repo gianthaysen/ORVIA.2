@@ -49,7 +49,7 @@
   let stageId=0, saved='', placeholder=null
   const previewKey=e=>Math.floor(e.month)+'-'+e.period
   try{
-    const cache=JSON.parse(localStorage.getItem('orvia.landscape.520'))
+    const cache=JSON.parse(localStorage.getItem('orvia.landscape.521'))
     if(cache&&/^data:image\/(webp|jpeg);base64,[A-Za-z0-9+/=]+$/.test(cache.url))placeholder=cache
   }catch{}
   function remember(key){
@@ -65,7 +65,7 @@
         reader.onload=()=>{
           if(saved!==key)return
           placeholder={key,url:reader.result}
-          try{localStorage.setItem('orvia.landscape.520',JSON.stringify(placeholder))}catch{}
+          try{localStorage.setItem('orvia.landscape.521',JSON.stringify(placeholder))}catch{}
         }
         reader.readAsDataURL(blob)
       },'image/jpeg',.84)
@@ -95,12 +95,18 @@
     const eye=[0,.47,0],aim=scene.summit
     return {eye,lens:3.75/WIDE,horizon:0,yaw:Math.atan2(aim[0],aim[2])+.015}
   }
+  let pane,wideMode,offset,panCount=0
   function pan(){
     const wide=!detail&&!flight
     const x=wide ? .005+.03*ease(intro)+.26*scroll : 0
     const w=wide?WIDE:1
-    canvas.style.width=wide?'130%':'100%'
-    canvas.style.aspectRatio=wide?'1.3 / 1.42':'1 / 1.42'
+    if(canvas!==pane||wide!==wideMode){
+      pane=canvas;wideMode=wide;offset=null
+      canvas.style.width=wide?'130%':'100%'
+      canvas.style.aspectRatio=wide?'1.3 / 1.42':'1 / 1.42'
+    }
+    if(x===offset)return
+    offset=x;panCount++
     canvas.style.transform='translate3d('+(-100*x/w)+'%,0,0)'
   }
   // Keep the summit above and to the right of the fixed target time.
@@ -184,13 +190,14 @@
   }
   function frame(t){
     queued=false;if(!active()){last=drawn=0;continuous=false;stalls=0;return}
+    const targetScroll=detail||failed||!scene?0:goal()
     const reading=detail?0:clamp((scrollY-55)/120,0,1);if(reading!==veil){css('--reading-veil',String(.46*reading));veil=reading}
     if(failed){if(t-envAt>45e3){env=world();envAt=t;tint()}clearTimeout(timer);timer=setTimeout(schedule,60000);return}
     if(!scene){boot();return}
     const gap=last?t-last:16,dt=Math.min(gap,60);last=t
     if(t-envAt>45e3||t<envAt){env=world();envAt=t;tint();dirty=true}
     if(detail||freeze){
-      if(!detail)scroll=goal()
+      if(!detail)scroll=targetScroll
       pan()
       // A single fully resolved pass, using the same mesh, light and GPU context.
       if(size())dirty=true
@@ -203,7 +210,7 @@
       clearTimeout(timer);timer=setTimeout(schedule,60000)
       return
     }
-    scroll=goal()
+    scroll=targetScroll
     if(intro<1)intro=still.matches||scroll>0?1:Math.min(1,intro+dt/INTRO)
     const busy=!!flight&&(flight.dir<0||flight.t<1)
     if(busy){
@@ -387,8 +394,56 @@
     }
     look()
   }
+  // Opt-in browser timing. Never infer GPU completions from requestAnimationFrame.
+  let probe=null,report=''
+  function testPan(dlg){
+    if(probe)return
+    dlg.close()
+    const badge=document.createElement('output')
+    badge.style.cssText='position:fixed;top:max(12px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:99999;background:#111e;color:white;border-radius:20px;padding:10px 16px;font:13px system-ui;white-space:nowrap;pointer-events:none'
+    badge.textContent='5 Sekunden gleichmäßig scrollen'
+    document.body.append(badge)
+    const samples=[]
+    let start,last,count=panCount,previous=0
+    function stop(){
+      cancelAnimationFrame(probe);probe=null;badge.remove()
+      document.removeEventListener('visibilitychange',stop)
+    }
+    function tick(t){
+      if(!active()||detail){stop();return}
+      if(start===undefined)start=t
+      else samples.push(t-last)
+      last=t
+      if(t-start>=5000){
+        samples.sort((a,b)=>a-b)
+        const fps=Math.round(samples.length*1000/(t-start)),p95=samples[Math.ceil(samples.length*.95)-1]
+        report='Browser '+fps+' FPS · p95 '+p95.toFixed(1)+' ms · '+(panCount-count)+' Kameraschritte in 5 s'
+        badge.textContent=fps+' FPS · p95 '+p95.toFixed(1)+' ms'
+        setTimeout(stop,3500)
+        return
+      }
+      if(t-start-previous>=1000){
+        previous=t-start
+        badge.textContent='Scrollen · '+Math.ceil((5000-previous)/1000)+' s · '+Math.round(samples.length*1000/previous)+' FPS'
+      }
+      probe=requestAnimationFrame(tick)
+    }
+    document.addEventListener('visibilitychange',stop)
+    probe=requestAnimationFrame(tick)
+  }
+  function addProbe(dlg){
+    if(!dlg.matches?.('dialog.orb-dialog')||!dlg.querySelector('.orb-scenes')||!active()||detail)return
+    const btn=document.createElement('button')
+    btn.type='button';btn.className='btn sec';btn.textContent='Scroll-FPS messen · 5 s'
+    btn.onclick=()=>testPan(dlg)
+    const note=document.createElement('p')
+    note.style.cssText='font-size:13px;line-height:1.45;margin:8px 0 16px'
+    note.textContent=report||'Misst den Browser-Takt beim Scrollen. Ziel 120 FPS (8,33 ms).'
+    dlg.querySelector('.orb-scenes').before(btn,note)
+  }
   // Sheets are appended and removed directly on body by openSheet/_closeM.
   new MutationObserver(changes=>{
+    for(const change of changes)for(const el of change.addedNodes)addProbe(el)
     if(changes.some(c=>[...c.addedNodes,...c.removedNodes].some(n=>n.classList?.contains('orvia-sheet-backdrop'))))syncStage()
   }).observe(document.body,{childList:true})
   new MutationObserver(syncStage).observe(root,{attributes:true,attributeFilter:['data-theme','data-orbit']})
