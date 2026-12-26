@@ -41,7 +41,7 @@
     const d=now(),s=sky(d),y=season(s.n),phase=((d-Date.UTC(2000,0,6,18,14))/DAY/29.530588)%1
     const morning=Math.exp(-(((s.t+.95)/.45)**2)),evening=Math.exp(-(((s.t-1)/.35)**2))
     const roll=(Math.sin(Math.floor(d/DAY)*12.9898)*43758.5453)%1,flakes=Math.abs(roll)<.5?.35+.5*Math.abs(roll):0
-    return {elevation:s.elevation,azimuth:s.azimuth,season:y,mist:.025+(.15+.12*y.autumn)*morning+(.045+.05*y.autumn)*evening,haze:.013,
+    return {month:d.getMonth()+(d.getDate()-1)/31,hour:d.getHours()+d.getMinutes()/60,elevation:s.elevation,azimuth:s.azimuth,season:y,mist:.025+(.15+.12*y.autumn)*morning+(.045+.05*y.autumn)*evening,haze:.013,
       moon:[-.150,.196,.969,phase],moonLight:.5-.5*Math.cos(phase*2*Math.PI),snowfall:flakes*clamp((y.winter-.6)*2.5,0,1),
       period:s.elevation<-6?'nacht':s.elevation<9?(s.t<0?'morgen':'abend'):'tag'}
   }
@@ -79,6 +79,7 @@
     if(detail)return goalCamera()
     const c=home(1-Math.pow(1-intro,3),scroll);if(!flight)return c
     const k=ease(flight.t)*flight.weight,f=flight.to
+    if(scene?.asyncPaint)return {...c,focus:flight.focus,amount:k}
     return {eye:lerp3(c.eye,f.eye,k),lens:mix(c.lens,f.lens,k),horizon:mix(c.horizon,f.horizon,k),yaw:mix(c.yaw,f.yaw,k)}
   }
 
@@ -123,6 +124,7 @@
     if(!cssWidth)return false
     const scale=high?Math.max(2,nativeScale*1.18):STEPS[step]
     const px=Math.min(1680,Math.round(cssWidth*scale))
+    if(scene?.targetSize)return scene.targetSize(px)
     if(canvas.width!==px){
       canvas.width=px;canvas.height=Math.round(px*1.42)
       sampleMs=sampleFrames=0
@@ -151,7 +153,7 @@
         scene.treeShare(1)
         try{scene.render({...env,time,camera:detail?goalCamera():camera(),route:detail?null:route})}
         catch(e){fail(e);return}
-        layer.classList.add('rendered')
+        if(!scene.asyncPaint)layer.classList.add('rendered')
         dirty=false
       }
       clearTimeout(timer);timer=setTimeout(schedule,60000)
@@ -173,11 +175,11 @@
       time+=(drawn?Math.min(t-drawn,120):16)/1000*rate
       const c=camera(),w=1-intro,open=1-ease(intro)
       try{scene.render(Object.assign({},env,{time,camera:c,haze:env.haze+.05*open,mist:env.mist+.22*open,route}))}catch(e){fail(e);return}
-      if(!layer.classList.contains('rendered'))layer.classList.add('rendered')
-      if(moving&&continuous&&drawn){
+      if(!scene.asyncPaint&&!layer.classList.contains('rendered'))layer.classList.add('rendered')
+      if(moving&&continuous&&drawn&&!scene.asyncPaint){
         measure(t-drawn)
         judge(t-drawn)
-      }else{stalls=0;sampleMs=sampleFrames=0}
+      }else if(!scene.asyncPaint||!moving){stalls=0;sampleMs=sampleFrames=0}
       continuous=moving
       if(freeze){schedule();return}
       if(failed)return
@@ -189,10 +191,89 @@
   }
   function schedule(){if(!queued){queued=true;requestAnimationFrame(frame)}}
   function wake(){touched=performance.now();if(scene||failed)schedule()}
-  function fail(e){failed=true;scene=null;clearTimeout(timer);timer=setTimeout(schedule,60000);loading=false;layer.classList.remove('rendered');layer.classList.add('poster');if(e)console.warn('[ORVIA Summit] Standbild:',e.message||e)}
+  function fail(e){scene?.dispose?.();failed=true;scene=null;clearTimeout(timer);timer=setTimeout(schedule,60000);loading=false;layer.classList.remove('rendered');layer.classList.add('poster');if(e)console.warn('[ORVIA Summit] Standbild:',e.message||e)}
   let landscape='./assets/summit/'
+  // Keep the UI responsive while the GPU generates terrain and trees.
+  // At most one outstanding render plus the newest requested camera.
+  function gipfelpfad(target){
+    return new Promise((resolve,reject)=>{
+      const worker=new Worker(new URL('js/gipfelpfad.js',document.baseURI))
+      let ctx,api,path,busy=false,pending,closed=false,px=target.width,started=0
+      let timeout=setTimeout(()=>abort('Zeitüberschreitung'),45000)
+      const dispose=()=>{closed=true;clearTimeout(timeout);worker.terminate();pending=null}
+      function abort(reason){
+        if(closed)return
+        dispose()
+        const error=new Error(reason)
+        if(!api)reject(error)
+        else if(target===canvas)fail(error)
+      }
+      worker.onerror=e=>abort(e.message||'WebGL nicht verfügbar')
+      function map(c){
+        const close=c.lens>4.5
+        const rise=clamp(c.eye[0]/.74,0,1)
+        if(c.amount){
+          const p=along(c.focus),k=c.amount
+          return {level:mix(.335,p[1]-.12,k),pitch:mix(.43,.18,k),yaw:mix(0,-.12,k),zoom:mix(.455,1.08,k),shift:mix(.12,-p[0]*1.48,k)}
+        }
+        return close?{level:.91,pitch:.16,yaw:-.15,zoom:1.28,shift:.46}:
+          {level:.335+.1*rise,pitch:.43,yaw:c.eye[0]*.15,zoom:.455+.13*rise+.1*(c.lens-3.75),shift:.12-.07*rise}
+      }
+      function project([x,y,z],c){
+        const m=map(c),u=x*Math.sin(m.yaw)+z*Math.cos(m.yaw)
+        y-=m.level
+        const depth=3.7-u*Math.cos(m.pitch)-y*Math.sin(m.pitch),scale=1.85*m.zoom/depth
+        return {x:.5+m.shift/2+scale*1.42*(x*Math.cos(m.yaw)-z*Math.sin(m.yaw)),y:.5-scale*(y*Math.cos(m.pitch)-u*Math.sin(m.pitch)),depth}
+      }
+      function along(t){
+        const k=clamp(t,0,1)*(path.length-1),i=Math.floor(k)
+        return lerp3(path[i],path[Math.min(i+1,path.length-1)],k-i)
+      }
+      function send(s){
+        if(closed)return
+        if(busy){pending=s;return}
+        busy=true;started=performance.now()
+        const width=px,height=Math.round(px*1.42),panel=detail
+        worker.postMessage({...s,camera:map(s.camera),width,height})
+        timeout=setTimeout(()=>abort('Bild nicht verfügbar'),45000)
+        worker.onmessage=({data:{frame}})=>{
+          clearTimeout(timeout)
+          if(target===canvas&&active()&&panel===detail){
+            if(target.width!==width){target.width=width;target.height=height}
+            ctx.drawImage(frame,0,0)
+            if(s.route){
+              ctx.save();ctx.globalAlpha=s.route.alpha;ctx.lineWidth=width*.006;ctx.lineCap='round'
+              for(let i=1;i<=80;i++){
+                const a=project(along((i-1)/80),s.camera),b=project(along(i/80),s.camera)
+                ctx.strokeStyle=i/80<=s.route.progress?'#ff773a':'#fff'
+                ctx.beginPath();ctx.moveTo(a.x*width,a.y*height);ctx.lineTo(b.x*width,b.y*height);ctx.stroke()
+              }
+              ctx.restore()
+            }
+            layer.classList.remove("poster");layer.classList.add("rendered")
+            if(continuous&&!detail&&!freeze){const dt=performance.now()-started;measure(dt);judge(dt);if(freeze)schedule()}
+          }
+          frame.close();busy=false
+          const next=pending;pending=null
+          if(next&&active())send(next)
+        }
+      }
+      worker.onmessage=({data})=>{
+        clearTimeout(timeout)
+        path=data.path
+        ctx=target.getContext('2d',{alpha:false})
+        if(!ctx)return abort('Canvas nicht verfügbar')
+        api={asyncPaint:true,stats:data.stats,summit:path[path.length-1],project,along,ground:()=>0,
+          treeShare(){/* Keep the same 3D geometry in motion. */},
+          targetSize(w){const changed=w!==px;px=w;return changed},
+          render:send,dispose}
+        resolve(api)
+      }
+    })
+  }
+
   async function boot(){
-    if(loading||failed)return;loading=true;tint()
+    if(loading||failed)return;loading=true;tint();layer.classList.add('poster')
     const current=canvas
     try{
       await new Promise(r=>document.readyState==='complete'?r():addEventListener('load',r,{once:true}))
@@ -200,17 +281,24 @@
       await new Promise(r=>window.requestIdleCallback?requestIdleCallback(r,{timeout:1800}):setTimeout(r,350))
       if(current!==canvas||failed)return
       if(!active()){loading=false;return}
+      size()
+      let built
+      if(landscape==='./assets/summit/'&&window.Worker&&window.OffscreenCanvas){
+        try{built=await gipfelpfad(current)}catch(e){console.warn('[ORVIA Summit] Standardansicht',e.message)}
+      }
+      if(!built){
       if(!window.ORVIA?.summitScene)await new Promise((ok,no)=>{const s=document.createElement('script');s.src='js/summit-scene.js';s.onload=ok;s.onerror=()=>no(new Error('summit-scene.js'));document.head.append(s)})
       if(current!==canvas||failed)return
       size()
-      const built=await ORVIA.summitScene.create(canvas,{base:landscape,detail:1,trees:1})
+      built=await ORVIA.summitScene.create(canvas,{base:landscape,detail:1,trees:1})
+      }
       if(!still.matches)await pulse()
-      if(current!==canvas||failed)return
-      scene=built;loading=false;last=drawn=0;dirty=true;touched=performance.now();env=world();envAt=touched;scroll=goal();schedule()
+      if(current!==canvas||failed){built.dispose?.();return}
+      scene=built;if(!built.asyncPaint)layer.classList.remove('poster');loading=false;last=drawn=0;dirty=true;touched=performance.now();env=world();envAt=touched;scroll=goal();schedule()
     }catch(e){if(current===canvas)fail(e)}
   }
   function reset(){                                        // neuer Kontext nach Verlust oder Landschaftswechsel
-    const c=document.createElement('canvas');canvas.replaceWith(c);canvas=c;watchCanvas();scene=null;reading=null;freeze=false;stalls=0;continuous=false;loading=failed=false;layer.classList.remove('rendered','poster');schedule()
+    scene?.dispose?.();const c=document.createElement('canvas');canvas.replaceWith(c);canvas=c;watchCanvas();scene=null;reading=null;freeze=false;stalls=0;continuous=false;loading=failed=false;layer.classList.remove('rendered','poster');schedule()
   }
   function watchCanvas(){const c=canvas;c.addEventListener('webglcontextlost',e=>{if(c!==canvas)return;e.preventDefault();scene=null;fail('Kontext verloren')})
     c.addEventListener('webglcontextrestored',()=>{if(c===canvas)reset()})}
@@ -270,7 +358,7 @@
     locate(t){if(!scene)return null;const p=scene.project(scene.along(t),camera()),b=canvas.getBoundingClientRect();return {x:b.left+p.x*b.width,y:b.top+p.y*b.height,depth:p.depth}},
     /** Kameraflug zu einer Etappe: flyTo(.6) · zurück: flyHome() */
     flyTo(t,ms=3200){if(!scene||still.matches)return;const p=scene.along(t),back=mix(2.6,3.6,t),eye=[p[0]-.55,0,p[2]-back];eye[1]=Math.max(p[1]*.72+.25,scene.ground(eye[0],eye[2])+.25)
-      const lens=3.4;flight={to:{eye,lens,yaw:Math.atan2(p[0]-eye[0],p[2]-eye[2]),horizon:.42-(p[1]-eye[1])/(p[2]-eye[2])*lens/1.42},t:0,ms,dir:1,weight:1};wake()},
+      const lens=3.4;flight={focus:t,to:{eye,lens,yaw:Math.atan2(p[0]-eye[0],p[2]-eye[2]),horizon:.42-(p[1]-eye[1])/(p[2]-eye[2])*lens/1.42},t:0,ms,dir:1,weight:1};wake()},
     flyHome(ms=2600){if(flight){flight.dir=-1;flight.ms=ms;wake()}},
     /** Zielerreichung: Flug zum Gipfel mit vollendeter Route */
     celebrate(){api.setRoute({progress:1});api.flyTo(1,4200);setTimeout(()=>{api.flyHome(3600);setTimeout(()=>api.setRoute(null),3600)},7200)},
