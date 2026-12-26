@@ -104,7 +104,8 @@
       // A slow GPU can still paint one sharp view. Reserve the poster for actual errors.
       freeze=true;dirty=true;intro=1;flight=null;scroll=goal();return
     }
-    if(stalls===3){step=STEPS.length-1;scene.treeShare(.45);return}
+    // Keep every depth band visible. Reduce pixel density only.
+    if(stalls===3){step=STEPS.length-1;return}
     if(dt>=240)return
     if(dt<beat&&dt>=7)beat=beat*.85+dt*.15
     if(dt>Math.max(beat*1.52,12)){slow++;fast=0}
@@ -112,7 +113,6 @@
     if(slow>=10){
       slow=fast=0
       if(step<STEPS.length-1)step++
-      else scene.treeShare(.55)
     }else if(fast>2400&&step>0){
       fast=slow=0;step--;scene.treeShare(1)
     }
