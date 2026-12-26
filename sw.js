@@ -1,4 +1,4 @@
-const C = 'orvia-v8-519';   /* CACHE-INTEGRITAET (2026-10-16) · eingefuehrt mit v8-450:
+const C = 'orvia-v8-520';   /* CACHE-INTEGRITAET (2026-10-16) · eingefuehrt mit v8-450:
 
    BEFUND (nachgewiesen an origin/main): zwei verschiedene Auslieferungen trugen dieselbe Kennung
    v8-449 — „Deploy v8-449" 5933b20 (v8-448C, performance-ledger.js mit ledger@1) und
@@ -4329,7 +4329,7 @@ const C = 'orvia-v8-519';   /* CACHE-INTEGRITAET (2026-10-16) · eingefuehrt mit
    Stelle. Neu: supabase/tests/run-all.mjs wertet den Exit-Code aus statt Text zu durchsuchen.
    Zuvor v8-251: Wochenplan-Projektion (Phase 8.1/8.2). */
 /* v8-450 · Inhaltskennung der ausgelieferten Dateien — NICHT von Hand aendern: node app/tools/gen-sw-rev.mjs */
-const REV = 'd6d801588b81';
+const REV = '050953d716fd';
 const CACHE = C + '-' + REV;
 try { console.log('[ORVIA SW]', CACHE); } catch (e) {}
 const ASSETS = ['./','./index.html','./styles.css','./assets/vista/vista.css','./js/vista.js','./js/summit.js','./js/summit-scene.js','./js/gipfelpfad.js','./assets/summit/terrain.bin','./assets/summit/trees.webp','./assets/summit/route.json','./assets/summit/sommer-abend.webp','./assets/summit/sommer-morgen.webp','./assets/summit/sommer-nacht.webp','./assets/summit/sommer-tag.webp','./assets/summit/winter-abend.webp','./assets/summit/winter-morgen.webp','./assets/summit/winter-nacht.webp','./assets/summit/winter-tag.webp','./assets/vista/summit.webp','./assets/vista/0.webp','./assets/vista/1.webp','./assets/vista/2.webp','./assets/vista/3.webp','./assets/vista/4.png','./assets/vista/5.webp','./assets/vista/6.png','./assets/vista/7.png','./assets/vista/8.png','./assets/vista/9.png','./assets/vista/10.png','./assets/vista/11.png','./assets/vista/12.png','./assets/vista/13.png','./assets/vista/14.png','./manifest.webmanifest',
