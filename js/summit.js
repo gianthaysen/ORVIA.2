@@ -52,7 +52,7 @@
   let stageId=0, saved='', placeholder=null
   const previewKey=e=>Math.floor(e.month)+'-'+e.period
   try{
-    const cache=JSON.parse(localStorage.getItem('orvia.landscape.524'))
+    const cache=JSON.parse(localStorage.getItem('orvia.landscape.525'))
     if(cache&&/^data:image\/(webp|jpeg);base64,[A-Za-z0-9+/=]+$/.test(cache.url))placeholder=cache
   }catch{}
   function remember(key){
@@ -60,15 +60,15 @@
     saved=key
     try{
       const thumb=document.createElement('canvas')
-      thumb.width=540;thumb.height=767
-      thumb.getContext('2d').drawImage(canvas,canvas.width*.035/WIDE,0,canvas.width/WIDE,canvas.height,0,0,540,767)
+      thumb.width=900;thumb.height=1278
+      thumb.getContext('2d').drawImage(canvas,canvas.width*.035/WIDE,0,canvas.width/WIDE,canvas.height,0,0,900,1278)
       thumb.toBlob(blob=>{
-        if(!blob||blob.size>140000||saved!==key)return
+        if(!blob||blob.size>275000||saved!==key)return
         const reader=new FileReader()
         reader.onload=()=>{
           if(saved!==key)return
           placeholder={key,url:reader.result}
-          try{localStorage.setItem('orvia.landscape.524',JSON.stringify(placeholder))}catch{}
+          try{localStorage.setItem('orvia.landscape.525',JSON.stringify(placeholder))}catch{}
         }
         reader.readAsDataURL(blob)
       },'image/jpeg',.84)
@@ -478,7 +478,7 @@
         const enough=events>=12&&moving.reduce((a,b)=>a+b,0)>=1800
         const result=enough?stats(moving):'Zu wenig gescrollt'
         const base=idleMoved?'Bewegung erkannt':stats(idle)
-        report='Ruhe '+base+'\nScrollen '+result+'\n'+moving.length+' Intervalle · '+(still.matches?'Bewegung reduziert':drift?'Scroll-Timeline':'JS')+' · v8-524'
+        report='Ruhe '+base+'\nScrollen '+result+'\n'+moving.length+' Intervalle · '+(still.matches?'Bewegung reduziert':drift?'Scroll-Timeline':'JS')+' · v8-525'
         badge.style.whiteSpace='pre-line'
         badge.style.textAlign='center'
         badge.style.width='min(82vw,330px)'

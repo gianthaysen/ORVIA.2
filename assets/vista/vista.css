@@ -1174,7 +1174,7 @@ html[data-orbit="0"]:not([data-theme=light]) .summit-object:has(+ #tab-heute:not
 /* The canvas fades in over a sky of the same hour, so loading never shows a hard edge. */
 .summit-object canvas{
   position:absolute;inset:0 0 auto;display:block;width:100%;aspect-ratio:1/1.42;opacity:0;
-  -webkit-mask-image:linear-gradient(#000 64%,#000a 78%,#0003 90%,transparent);mask-image:linear-gradient(#000 64%,#000a 78%,#0003 90%,transparent)
+  -webkit-mask-image:linear-gradient(#000 71%,#000d 78%,#0003 90%,transparent);mask-image:linear-gradient(#000 71%,#000d 78%,#0003 90%,transparent)
 }
 .summit-object.rendered canvas{opacity:1;transition:opacity 1.1s ease-out}
 .summit-object::before{
@@ -1188,7 +1188,7 @@ html[data-orbit="0"]:not([data-theme=light]) .summit-object:has(+ #tab-heute:not
   background:
     linear-gradient(rgb(3 12 29 / var(--reading-veil,0)) 0 100%),
     linear-gradient(rgb(5 14 30 / calc(.46*var(--scrim,1))),rgb(5 14 30 / calc(.20*var(--scrim,1))) 12%,transparent 23%),
-    linear-gradient(transparent min(70vw,336px),#070b1238 min(86vw,413px),#070a1099 min(101vw,485px),#080a0ed9 min(122vw,586px),#090a0d min(142vw,682px))
+    linear-gradient(transparent min(70vw,336px),#070b1230 min(86vw,413px),#070a1059 min(103vw,494px),#080a0ee6 min(121vw,581px),#090a0d min(142vw,682px))
 }
 html[data-orbit="0"]:not([data-theme=light]) #tab-heute #syncLine{text-shadow:0 1px 2px #000b,0 0 12px #000a}
 .orb-scenes [data-orbit="0"]{--view:url(./summit.webp)}
