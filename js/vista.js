@@ -571,7 +571,9 @@ let token;new MutationObserver(()=>{if(!token)token=setTimeout(()=>{token=null;v
     const y = Math.max(0, window.scrollY)
     // Move the existing photo on its own layer. Stop updating below the hero.
     const lift = still?.matches ? 0 : Math.min(1, y / Math.max(1, window.innerHeight * .72))
-    if (scene && lift !== lastLift) {
+    const root=document.documentElement
+    const mountain=root.dataset.orbit==='0'&&root.dataset.theme!=='light'
+    if (!mountain && scene && lift !== lastLift) {
       const depth = 1 - (1-lift)**2
       scene.style.setProperty('--ridge-shift', (-32*depth).toFixed(2)+'px')
       scene.style.setProperty('--ridge-scale', (1+.036*depth).toFixed(4))
@@ -581,7 +583,8 @@ let token;new MutationObserver(()=>{if(!token)token=setTimeout(()=>{token=null;v
     const t = Math.max(0, Math.min(1, window.scrollY / (distance || 1)))
     const shade = (1 - t*t*(3 - 2*t)).toFixed(3)
     if (shade === previous) return
-    host.style.setProperty('--summit-shade', shade)
+    const hero=host.querySelector('.hero-top')
+    if(hero)hero.style.setProperty('--summit-shade', shade)
     previous = shade
   }
   function schedule() {
@@ -590,6 +593,7 @@ let token;new MutationObserver(()=>{if(!token)token=setTimeout(()=>{token=null;v
       window.requestAnimationFrame(paint)
     }
   }
+  new MutationObserver(()=>{ previous=undefined; schedule() }).observe(host,{childList:true})
   window.addEventListener('scroll', schedule, {passive:true})
   window.addEventListener('resize', schedule)
   window.addEventListener('pageshow', schedule)

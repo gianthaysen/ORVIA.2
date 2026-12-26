@@ -7,7 +7,10 @@
   const css=(k,v)=>layer.style.setProperty(k,v)
   const layer=document.createElement('div');let canvas=document.createElement('canvas')
   layer.className='summit-object';layer.setAttribute('aria-hidden','true')
-  layer.append(canvas);today.before(layer)
+  const shade=document.createElement('div')
+  shade.style.cssText='position:absolute;inset:0;background:#030c1d;opacity:0;will-change:opacity'
+  canvas.style.willChange='transform'
+  layer.append(canvas,shade);today.before(layer)
   const still=matchMedia('(prefers-reduced-motion: reduce)')
 
   /* ------------------------------------------------ Sonne, Mond, Jahreszeit */
@@ -49,7 +52,7 @@
   let stageId=0, saved='', placeholder=null
   const previewKey=e=>Math.floor(e.month)+'-'+e.period
   try{
-    const cache=JSON.parse(localStorage.getItem('orvia.landscape.521'))
+    const cache=JSON.parse(localStorage.getItem('orvia.landscape.522'))
     if(cache&&/^data:image\/(webp|jpeg);base64,[A-Za-z0-9+/=]+$/.test(cache.url))placeholder=cache
   }catch{}
   function remember(key){
@@ -65,7 +68,7 @@
         reader.onload=()=>{
           if(saved!==key)return
           placeholder={key,url:reader.result}
-          try{localStorage.setItem('orvia.landscape.521',JSON.stringify(placeholder))}catch{}
+          try{localStorage.setItem('orvia.landscape.522',JSON.stringify(placeholder))}catch{}
         }
         reader.readAsDataURL(blob)
       },'image/jpeg',.84)
@@ -95,18 +98,39 @@
     const eye=[0,.47,0],aim=scene.summit
     return {eye,lens:3.75/WIDE,horizon:0,yaw:Math.atan2(aim[0],aim[2])+.015}
   }
-  let pane,wideMode,offset,panCount=0
+  let pane,wideMode,offset,drift,nativeFailed=false
+  // Only the horizontal translation follows scroll. One panorama for the whole timeline.
+  function followScroll(wide){
+    if(!wide||still.matches||intro<1||pane!==canvas){
+      drift?.cancel();drift=null
+      return false
+    }
+    if(!drift&&!nativeFailed&&window.ScrollTimeline){
+      try{
+        const timeline=new ScrollTimeline({source:document.scrollingElement,axis:'y'})
+        const keys=Array.from({length:17},(_,i)=>{
+          const t=i/16,x=.035+.26*t*(1.55-.55*t)
+          return {transform:'translate3d('+(-100*x/WIDE)+'%,0,0)'}
+        })
+        drift=canvas.animate(keys,{timeline,fill:'both',duration:'auto'})
+        if(drift.timeline!==timeline)throw Error('timeline')
+      }catch{drift?.cancel();drift=null;nativeFailed=true}
+    }
+    return !!drift
+  }
   function pan(){
     const wide=!detail&&!flight
     const x=wide ? .005+.03*ease(intro)+.26*scroll : 0
     const w=wide?WIDE:1
+    const linked=followScroll(wide)
     if(canvas!==pane||wide!==wideMode){
       pane=canvas;wideMode=wide;offset=null
       canvas.style.width=wide?'130%':'100%'
       canvas.style.aspectRatio=wide?'1.3 / 1.42':'1 / 1.42'
     }
+    if(linked){offset=null;return}
     if(x===offset)return
-    offset=x;panCount++
+    offset=x
     canvas.style.transform='translate3d('+(-100*x/w)+'%,0,0)'
   }
   // Keep the summit above and to the right of the fixed target time.
@@ -191,7 +215,7 @@
   function frame(t){
     queued=false;if(!active()){last=drawn=0;continuous=false;stalls=0;return}
     const targetScroll=detail||failed||!scene?0:goal()
-    const reading=detail?0:clamp((scrollY-55)/120,0,1);if(reading!==veil){css('--reading-veil',String(.46*reading));veil=reading}
+    const reading=detail?0:clamp((scrollY-55)/120,0,1);if(reading!==veil){shade.style.opacity=String(.46*reading);veil=reading}
     if(failed){if(t-envAt>45e3){env=world();envAt=t;tint()}clearTimeout(timer);timer=setTimeout(schedule,60000);return}
     if(!scene){boot();return}
     const gap=last?t-last:16,dt=Math.min(gap,60);last=t
@@ -348,12 +372,12 @@
     }catch(e){if(current===canvas)fail(e)}
   }
   function reset(){                                        // neuer Kontext nach Verlust oder Landschaftswechsel
-    scene?.dispose?.();const c=document.createElement('canvas');canvas.replaceWith(c);canvas=c;watchCanvas();scene=null;reading=null;freeze=false;stalls=0;continuous=false;loading=failed=false;layer.classList.remove('rendered','poster');schedule()
+    scene?.dispose?.();const c=document.createElement('canvas');canvas.replaceWith(c);canvas=c;canvas.style.willChange='transform';watchCanvas();scene=null;reading=null;freeze=false;stalls=0;continuous=false;loading=failed=false;layer.classList.remove('rendered','poster');schedule()
   }
   function watchCanvas(){const c=canvas;c.addEventListener('webglcontextlost',e=>{if(c!==canvas)return;e.preventDefault();scene=null;fail('Kontext verloren')})
     c.addEventListener('webglcontextrestored',()=>{if(c===canvas)reset()})}
   watchCanvas();tint()
-  addEventListener('scroll',()=>{touched=performance.now();schedule()},{passive:true})
+  addEventListener('scroll',()=>{if(drift&&!flight&&!detail&&scrollY>=175&&veil===1)return;touched=performance.now();schedule()},{passive:true})
   for(const k of ['pointerdown','keydown','pageshow'])addEventListener(k,wake,{passive:true})
   // Safari changes the viewport height as the address bar slides away.
   // Only a changed canvas width needs a fresh landscape.
@@ -401,30 +425,43 @@
     dlg.close()
     const badge=document.createElement('output')
     badge.style.cssText='position:fixed;top:max(12px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:99999;background:#111e;color:white;border-radius:20px;padding:10px 16px;font:13px system-ui;white-space:nowrap;pointer-events:none'
-    badge.textContent='5 Sekunden gleichmäßig scrollen'
+    badge.textContent='2 Sekunden stillhalten'
     document.body.append(badge)
-    const samples=[]
-    let start,last,count=panCount,previous=0
+    const idle=[],moving=[]
+    let start,last,previous=0,changed=false
+    const mark=()=>{changed=true}
+    addEventListener('scroll',mark,{passive:true})
+    function stats(a){
+      if(a.length<8)return 'zu wenige Daten'
+      const hz=Math.round(1000*a.length/a.reduce((x,y)=>x+y,0))
+      a.sort((x,y)=>x-y)
+      return hz+' FPS · p95 '+a[Math.ceil(.95*a.length)-1].toFixed(1)+' ms'
+    }
     function stop(){
+      removeEventListener('scroll',mark)
       cancelAnimationFrame(probe);probe=null;badge.remove()
       document.removeEventListener('visibilitychange',stop)
     }
     function tick(t){
       if(!active()||detail){stop();return}
       if(start===undefined)start=t
-      else samples.push(t-last)
-      last=t
-      if(t-start>=5000){
-        samples.sort((a,b)=>a-b)
-        const fps=Math.round(samples.length*1000/(t-start)),p95=samples[Math.ceil(samples.length*.95)-1]
-        report='Browser '+fps+' FPS · p95 '+p95.toFixed(1)+' ms · '+(panCount-count)+' Kameraschritte in 5 s'
-        badge.textContent=fps+' FPS · p95 '+p95.toFixed(1)+' ms'
+      const elapsed=t-start
+      if(last!==undefined){
+        if(elapsed<2000&&!changed)idle.push(t-last)
+        if(elapsed>=2000&&changed)moving.push(t-last)
+      }
+      last=t;changed=false
+      if(elapsed>=7000){
+        const result=stats(moving)
+        report='Ruhe '+stats(idle)+' · Scrollen '+result+' ('+moving.length+' Intervalle) · '+(drift?'Scroll-Timeline':'JS')
+        badge.textContent=moving.length<8?'Zu wenig gescrollt':result
         setTimeout(stop,3500)
         return
       }
-      if(t-start-previous>=1000){
-        previous=t-start
-        badge.textContent='Scrollen · '+Math.ceil((5000-previous)/1000)+' s · '+Math.round(samples.length*1000/previous)+' FPS'
+      const second=Math.floor(elapsed/1000)
+      if(second>=2&&second!==previous){
+        previous=second
+        badge.textContent='Jetzt scrollen · '+(7-second)+' s'
       }
       probe=requestAnimationFrame(tick)
     }
@@ -434,11 +471,11 @@
   function addProbe(dlg){
     if(!dlg.matches?.('dialog.orb-dialog')||!dlg.querySelector('.orb-scenes')||!active()||detail)return
     const btn=document.createElement('button')
-    btn.type='button';btn.className='btn sec';btn.textContent='Scroll-FPS messen · 5 s'
+    btn.type='button';btn.className='btn sec';btn.textContent='Scroll-FPS messen · 7 s'
     btn.onclick=()=>testPan(dlg)
     const note=document.createElement('p')
     note.style.cssText='font-size:13px;line-height:1.45;margin:8px 0 16px'
-    note.textContent=report||'Misst den Browser-Takt beim Scrollen. Ziel 120 FPS (8,33 ms).'
+    note.textContent=report||'2 s stillhalten, dann 5 s auf und ab scrollen. Browser-Takt, Ziel 120 FPS (8,33 ms).'
     dlg.querySelector('.orb-scenes').before(btn,note)
   }
   // Sheets are appended and removed directly on body by openSheet/_closeM.

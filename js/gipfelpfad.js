@@ -55,14 +55,14 @@ function ridge(x,z){
  let wall=crest-.78*front-1.28*max(0,front-.085)
  let toe=max(0,dz),fan=dx/(1+.98*toe)
  let prow=1.414-1.13*abs(dz)-2.34*abs(dx+.38*dz+.021*sin(dz*12))
- let east=1.313-.91*abs(dz)-2.18*abs(dx-.52*dz-.058-.024*sin(15*dz))
- let west=1.19-.86*abs(dz)-1.78*abs(dx+.71*dz+.196)
+ let east=1.262-.91*abs(dz)-2.18*abs(dx-.52*dz-.058-.024*sin(15*dz))
+ let west=1.23-.91*abs(dz)-1.78*abs(dx+.71*dz+.196)
  let apron=1.16-1.04*abs(dz)-1.04*abs(dx+.09*dz)
  let gullies=abs(fractal(fan*19+dz*2.7,dz*6,4))+.32*abs(fractal(fan*62,dz*6,3))
  let ledges=1.09-.76*abs(dz)-1.51*abs(dx-.34+.29*dz+.046*sin(14*dz))
- let bench=1.04-.67*abs(dz)-1.76*abs(dx+.39-.16*dz+.037*sin(16*dz))
+ let bench=1.08-.69*abs(dz)-1.76*abs(dx+.39-.16*dz+.037*sin(16*dz))
  let mass=max(wall,prow,east,west,apron,ledges,bench)-min(.074,.022+.16*abs(dz))*gullies
- a=smoothMax(a*.99,mass,.034)
+ a=smoothMax(a*(.88+.09*sin(8*x+1.5)+.055*noise(13*x,z)),mass,.034)
  a=max(a,.62-.44*abs(z-.11)-.49*abs(x+.16-.27*z)+.045*fractal(x*5,z*5),.67-.49*abs(z-.02)-.78*abs(x-.33-.57*z)+.042*fractal(x*7,z*6));let f=fractal(u*18,v*11)
  return max(base,a+(.032*f+.008*fractal(x*65,z*48)+.002*noise(124*x,118*z))*max((.21),min(1,(a-.46)*4)))-.12*z
 }
@@ -71,7 +71,7 @@ const towers=[[-2.08,.04,.68,.27,.25,.32],[-1.85,.18,.79,.19,.22,.21],[1.84,.13,
 sheet(1070,590,(i,j)=>{
  let x=4.4*i-2.2,z=j*2.35-1.08,y=ridge(x,z),g=max(0,min(1,(y-.46)*4))
  return [x+.013*g*sin(y*8+z*3),y,z+g*(.012*fractal(x*10+y*2,y*9,4)+.004*fractal(x*28,y*58,3))]})
-sheet(370,56,(i,j)=>{let x=i*5-2.5,z=j*1.4-2.38;return [x,.38+.18*fractal(4*x,z*2)+.052*fractal(24*x,z*19)-abs(j-.4)*.85,z]})
+sheet(370,56,(i,j)=>{let x=i*5-2.5,z=j*1.4-2.38;return [x,.695+.137*sin(4.85*x+.5)-.065*x+.24*fractal(4*x,z*2)+.085*fractal(24*x,z*19)-abs(j-.4)*1.13,z]})
 sheet(555,206,(i,j)=>{let x=i*3.4-1.7,z=.29+j*.99,u=x+.041*fractal(5*x,6*z),v=z+.034*fractal(x*7,z*9);let y=max(.47-.72*abs(v-.59+.37*u)-.57*abs(u+.68),.52-.82*abs(v-.67-.3*u)-.53*abs(u-.72))
  return [x,y+.048*fractal(9*x,z*8)+.009*fractal(49*x,z*42)-.07,z]})
 const groundIndex=ni
@@ -99,7 +99,7 @@ const stands=Array.from({length:8},()=>[]);const treeStart=np,treeIndex=ni
 for(let i=0;i<14700;i++){
  let x=rand()*3.5-1.75,z=rand()*2.02+.72,y=valley(x,z)
  if(y<.083||y>.346||fractal(x*4,z*4)+.24*noise(x*28,z*31)<-.065||z>1.82&&abs(x)<.39+.08*sin(z*18)||z>2.18)continue
- let h=.029+rand()**1.56*.075,w=h*(.215+.069*rand()),t=np,idx=Math.floor(rand()*4)+(fractal(x*2+16,z*4)+.42*rand()>.4?4:0)
+ let h=.029+rand()**1.56*.075,w=h*(.249+.087*rand()),t=np,idx=Math.floor(rand()*4)+(fractal(x*2+16,z*4)+.42*rand()>.4?4:0)
  let angle=rand()*6.283,scale=w/.245/h
  let tint=.82+.39*rand(),variety=rand();rand()
  if(z<1.28){
@@ -136,6 +136,21 @@ for(let i=0;i<mountainEnd*3;i+=3){
  for(let t=0;t<3;t++)pts[i+t]+=normals[i+t]*f*(1-.42*max(0,min(1,(z-.23)/.44)))
 }
 surface()
+// Bake multi-scale concavity into normal magnitude. Direction stays unit after shader normalization.
+for(const [start,n,m] of grids.slice(0,3)){
+ const row=3*(n+1)
+ for(let j=2;j<m-1;j++)for(let i=2;i<n-1;i++){
+   let k=3*(start+j*(n+1)+i),v=0
+   for(let r=2;r<=32;r*=4){
+     if(i<r||j<r||i+r>n||j+r>m)break
+     let d=pts[k+1]
+     let bend=pts[k+1+r*3]+pts[k+1-r*3]+pts[k+1+r*row]+pts[k+1-r*row]-4*d
+     v+=min(1,max(0,bend/(.012*r)))
+   }
+   let ao=1-.18*v
+   normals[k]*=ao;normals[k+1]*=ao;normals[k+2]*=ao
+ }
+}
 const size=Math.min(2048,gl.getParameter(gl.MAX_TEXTURE_SIZE))
 const P=gl.createProgram()
 function shader(type,src){let s=gl.createShader(type);gl.shaderSource(s,'#version 300 es\nprecision highp float;\n'+src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))fail(gl.getShaderInfoLog(s));gl.attachShader(P,s)}
@@ -226,9 +241,10 @@ if(kind==4){
  float twigLight=.74+.22*f(W.xz*290.)+.19*f(vec2(W.x+W.z,W.y)*510.);
  vec3 pine=dye;
  if(twig.x>1.5)pine=mix(pine,pine.g*vec3(1.46,.75,.115),autumn);
- float powder=smoothstep(.35,.91,snow*.78+up*.33+grain*.13)*(.13+.69*smoothstep(.0,.71,up));
+ float crown=f(W.xz*15.)-.5;
+ float powder=smoothstep(.41,.97,snow*.72+up*.33+grain*.085+.22*crown)*(.09+.50*smoothstep(.0,.78,up));
  if(twig.x>.5)pine=mix(pine,vec3(.85,.91,.98),powder);
- c=pine*(vec3(.34,.49,.66)*(.65+.35*up)+sunlight*vis*(.39+.61*sunlit))*twigLight;
+ c=pine*(vec3(.34,.49,.66)*(.68+.32*up+.23*crown)+sunlight*vis*(.39+.61*sunlit))*twigLight;
  c=mix(c,vec3(.32,.43,.58),.16*(1.-smoothstep(.8,2.,W.z)));
 }
 if(kind==6)c=mix(vec3(.085,.17,.055),vec3(.53,.57,.235),normal.y*.86+.15*g)*(vec3(.34,.48,.59)+vis*sunlight*.65);
@@ -242,10 +258,10 @@ if(kind==5){
 }
  }else if(kind==2){
  float g=f(W.xz*9.),seam=f(W.xz*vec2(16.,110.));
- vec3 frozen=vec3(.62,.78,.9)*(.78+.36*g+.18*seam);
+ vec3 frozen=mix(vec3(.29,.49,.59),vec3(.89,.94,.98),smoothstep(.24,.75,.55*g+.27*f(W.xz*26.)+.18*f(W.xz*105.)+.08*(seam-.5)))*(.91+.09*f(W.xz*228.));
  // The low sun projects needle-thin shadows across the ice. Reduce their
  // contrast on the diffuse surface rather than darkening whole stripes.
- float iceLight=.75+.25*vis;
+ float iceLight=.9+.10*vis;
  if(ice>=1.){c=frozen*iceLight;}else{
  float ripple=f(vec2(W.x*49.,W.z*358.+phase*.8))-.5;
  float wave=f(vec2(W.x*17.,W.z*82.+phase*.24))-.5;
@@ -267,7 +283,7 @@ if(kind==5){
  float seam=f(p*vec2(12.,112.))*.54+f(q*vec2(28.,363.))*.46;
  float vertical=f(vec2(p.x*125.+g*2.,p.y*23.));
  float crack=smoothstep(.57,.84,vertical)*smoothstep(.2,.6,g);
- float rock=.73+.24*(seam-.5)+.47*(g-.46)+grain*.085-.18*crack;
+ float rock=.64+.18*(seam-.5)+.54*(g-.46)+grain*.06-.15*crack;
  vec2 joint=vec2(1.71*T.x-.92*T.z+.17*T.y,T.y+.072*T.z);
  float twist=.006*f(joint*21.)+.002*f(p*81.)+.0006*f(q*320.);
  float lam=joint.y+.022*f(q*4.)+twist;
@@ -281,21 +297,22 @@ if(kind==5){
  rock*=.84+.16*strata+.115*chips-.29*cleft*smoothstep(.32,.68,g)-.18*lines;
  vec3 bump=vec3(f(p*333.),f(q*254.),f((p+q)*156.))-.5;
  vec3 fracture=vec3(vertical-.5,band-.5,chisel-.5);
- N=normalize(N+.085*bump+.17*fracture+.14*(chips-.5)*vec3(.6,1.,-.7));
+ N=normalize(N+.06*bump+.115*fracture+.14*(chips-.5)*vec3(.6,1.,-.7));
  d=max(0.,dot(N,L));
  float ledge=smoothstep(.12,.86,N.y);
- float frost=smoothstep(.71,.91,snow*.558+W.y*.225+ledge*.48+.078*smoothstep(.86,1.42,W.y)+.26*(g-.5)+.09*(vertical-.5)+.07*(band-.5));
+ float frost=smoothstep(.71,.91,snow*.558+W.y*.195+ledge*.48+.078*smoothstep(.86,1.42,W.y)+.19*(g-.5)+.05*(vertical-.5)+.07*(band-.5));
  float blueIce=smoothstep(.17,.57,snow)*smoothstep(.1,.45,W.y)*(1.-frost)*smoothstep(.68,.95,vertical)*.52;
  vec3 stone=rock*mix(vec3(.86,.85,.85),vec3(1.,.89,.74),smoothstep(.25,.68,g));
  stone=mix(stone,vec3(.46,.69,.79),blueIce);
  stone=mix(stone,vec3(.99,1.,1.)*(.98+grain*.045),frost);
- float ambient=.74+.27*N.y+.17*g;
+ float ao=kind==0?clamp(length(normal),.53,1.):1.;
+ float ambient=(.76+.27*N.y+.15*g)*ao;
  vec3 sky=vec3(.105,.205,.39)*ambient;
 
- c=stone*(sky+sunlight*vis*(.035+1.12*pow(d,.83)));
+ c=stone*(sky+sunlight*vis*(.035+1.04*pow(d,.9)*(.68+.32*ao)));
  c=min(c,vec3(.8))+.19*(1.-exp(-max(vec3(0.),c-.8)*5.));
  
- c=mix(c,vec3(.32,.54,.88),.025+.17*smoothstep(.22,1.,-W.z)+.4*smoothstep(1.,1.5,-W.z));
+ c=mix(c,vec3(.32,.54,.88),.018+.16*smoothstep(.13,1.18,-W.z)+.39*smoothstep(1.,1.8,-W.z)+.095*smoothstep(.36,1.2,abs(W.x)));
 float shade=.23+.77*d*vis;
 float water=1.-smoothstep(.065,.14,W.y);
 if(kind==1){
@@ -311,7 +328,7 @@ if(kind==1){
 }
  }
  // Lift cool indirect light on snow and in the valley without flattening the rock.
- vec3 night=c*vec3(.46,.52,.62)+vec3(.018,.026,.042);
+ vec3 night=c*vec3(.43,.50,.605)+vec3(.018,.026,.042);
  if(kind==0||kind==3){
    float fill=.48+.52*max(N.y,0.);
    night=mix(night,vec3(.32,.415,.56)*fill,.15);
