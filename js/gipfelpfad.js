@@ -90,11 +90,14 @@ const groundIndex=ni
 const mountainEnd=np
 function valley(x,z){
  let u=x+.09*sin(z*9),v=z-1.49+.06*sin(x*7)
- let lake=hypot(u*1.52,v*2.83)-.91+.17*fractal(x*7,z*8)+.045*fractal(26*x,19*z)
+ let lake=hypot(u*1.52,v*2.48)-.91+.17*fractal(x*7,z*8)+.045*fractal(26*x,19*z)
  let ground=.055+.14*Math.tanh(lake*1.3)+.068*fractal(x*3,z*3)+.009*fractal(x*19,z*17)+.002*fractal(x*58,z*52)+.08*max(0,1.18-z)+.06*abs(x)+-.08*max(0,z-2.04)
  // A shallow meadow leads to the shore. Keep the two banks above water.
  let corridor=max(0,min(1,(z-1.6)*6,(.54-abs(x+.06*sin(z*9)))*4))
- let floor=.062+.108*(z-2.36)+.011*fractal(5*x,4*z)+.004*fractal(x*28,z*23)
+ let floor=.062+.108*(z-2.43)+.011*fractal(5*x,4*z)+.004*fractal(x*28,z*23)
+ // Let the wooded spurs frame a lower, open snow chute at the far shore.
+ let spur=max(0,min(1,(abs(x-.03)-.09)*3))**2
+ ground+=max(0,min(1,(1.55-z)*3.2))*(.112*spur-.046+.023*sin(x*14+z*2))
  let bank=.042+ground+(min(ground,floor)-ground)*corridor*corridor*(3-2*corridor)
  // Always intersect the near ground across the entire horizontal pan.
  return z<=2.65?bank:bank+(min(.174,.12+.04*(z-2.65)+.012*fractal(x*6,z*4))-bank)*min(1,(z-2.65)*1.6)
@@ -119,6 +122,11 @@ for(let i=0;i<14700;i++){
  if(y<.117||y>.367||fractal(x*4,z*4)+.31*noise(x*17,z*23)<-.045||z>1.82&&abs(x)<.39+.08*sin(z*18)||z>2.18)continue
  let h=(.029+rand()**1.56*.075)*(.96+.32*noise(x*7,z*8)+.11*noise(28*x,z*27)),w=h*(.276+.113*rand()),t=np,idx=Math.floor(rand()*4)+(fractal(x*2+16,z*4)+.42*rand()>.4?4:0)
  let angle=rand()*6.283,scale=w/.245/h
+ // Smaller distant groves, taller side groups, and a winding clearing.
+ let gap=abs(x-.055-.095*sin(7*z))
+ if(z<1.53&&gap<.042+.045*noise(x*9,z*6))continue
+ h*=min(1.34,.57+.43*max(0,z-.87)+.47*min(1,gap*2.3)+.19*noise(13*x,z*11))
+ scale*=.84+.24*rand()
  let tint=.82+.39*rand(),variety=rand();rand()
  if(z<1.28){
  let [start,n,m]=grids[2],i=Math.round((x+1.7)*n/3.4),j=Math.round((z-.29)*m/.99)
@@ -295,10 +303,10 @@ if(kind==4){
  vec3 pine=dye;
  if(twig.x>1.5)pine=mix(pine,pine.g*vec3(1.46,.75,.115),autumn);
  float crown=f(W.xz*15.)-.5;
- float load=snow*(.78+.22*crown+.12*twig.y);
- float powder=smoothstep(.38,.94,load+up*.38+grain*.10)*(.07+.78*smoothstep(.04,.77,up));
+ float load=snow*(.70+.56*crown+.21*twig.y);
+ float powder=smoothstep(.38,.94,load+up*.38+grain*.10)*(.11+.87*smoothstep(.02,.64,up));
  if(twig.x>.5)pine=mix(pine,vec3(.83,.91,.995),powder);
- c=pine*(vec3(.34,.49,.66)*(.68+.32*up+.23*crown)+sunlight*vis*(.27+.73*sunlit))*twigLight;
+ c=pine*(vec3(.43,.58,.73)*(.72+.32*up+.23*crown)+sunlight*vis*(.27+.73*sunlit))*twigLight;
  c=mix(c,vec3(.32,.43,.58),.16*(1.-smoothstep(.8,2.,W.z)));
 }
 if(kind==6)c=mix(vec3(.085,.17,.055),vec3(.53,.57,.235),normal.y*.86+.15*g)*(vec3(.34,.48,.59)+vis*sunlight*.65);
@@ -313,24 +321,31 @@ if(kind==5){
  c*=shadeTree*mix(vec3(1.),vec3(.72,.79,.91),snow*.64);
 }
  }else if(kind==2){
- // Wind sweeps thin snow across blue ice. Exposed patches retain a diffuse reflection.
+ // A continuous ice shelf along the back shore opens into a reflective inlet.
  vec2 st=W.xz;
  float fleck=f(st*vec2(99.,154.))-.5;
  float wave=f(st*vec2(13.,72.)+phase*.18)-.5;
  float ripple=f(st*vec2(51.,319.)+phase*.62)-.5;
  vec2 uv=.5+.5*((gl_FragCoord.xy/viewport*2.-1.-crop.zw)/crop.xy);
- uv+=mix(vec2(.006*wave,.023*ripple+.014*wave),vec2(.001,.002)*fleck,ice);
+ uv+=mix(vec2(.006*wave,.023*ripple+.014*wave),vec2(.0015*wave,.002*ripple+.001*wave),ice);
  vec3 reflection=texture(reservoir,uv).rgb;
  float fresnel=1.-smoothstep(1.05,2.52,W.z);
  vec3 lake=mix(vec3(.015,.16,.22),vec3(.025,.48,.42),.34+.42*f(st*4.)+.19*wave);
- lake=mix(lake,reflection,.27+.36*fresnel+.13*wave)+.045*ripple;
- vec2 wind=vec2(st.x+.46*st.y,st.y+.055*f(st*7.));
- float drift=.57*f(wind*vec2(4.,11.))+.25*f(wind*vec2(9.,31.))+.18*f(wind*vec2(28.,64.))+.048*fleck;
- float packIce=smoothstep(.49,.69,drift+.08*smoothstep(2.14,2.44,st.y));
- vec3 frostColor=mix(vec3(.19,.42,.55),vec3(.61,.79,.87),drift);
- vec3 frozen=mix(frostColor,reflection,.26+.22*fresnel);
- frozen=mix(frozen,vec3(.87,.925,.98)*(.94+.09*fleck),packIce);
- c=mix(lake*(.58+.42*vis),frozen*(.79+.1*vis+.09*day),ice);
+ lake=lake*(1.-.52*fresnel)*(.58+.42*vis)+.045*ripple;
+ float edge=1.69-.39*st.x+.15*sin(st.x*11.+.8)+.39*abs(st.x)
+    +.14*(f(st*9.)-.5)+.065*(f(st*25.)-.5)+.021*fleck-st.y;
+ float fringe=smoothstep(-.043,-.021,edge)-smoothstep(-.021,-.004,edge);
+ float shelf=smoothstep(-.011,.012,edge);
+ float drift=.5*f(st*vec2(4.,14.))+.3*f(st*vec2(12.,38.))+.2*fleck;
+ vec3 iceLight=mix(vec3(.41,.59,.75),vec3(.95,.97,1.),smoothstep(.0,.63,drift+.25*edge));
+ vec3 pool=vec3(.035,.31,.405)*(.86+.14*vis+.12*wave)+.035*ripple;
+ vec3 frozen=mix(pool,iceLight,shelf)+fringe*vec3(.24,.27,.3);
+ c=mix(lake,frozen,ice);
+ // The reflected scene is already exposed for the current time of day.
+ float spec=mix(.28+.35*fresnel+.11*wave,(.69+.17*fresnel)*(1.-shelf),ice);
+ vec3 dark=c*vec3(.455,.535,.64)+vec3(.018,.026,.042);
+ col=vec4(mix(mix(dark,c,day),reflection,spec),1.);
+ return;
  }else{
  vec3 T=W+vec3(.057*W.y,.11*W.x-.04*W.z,.04*W.y);
  vec2 p=vec2(T.x+.39*T.z,T.y);
@@ -371,8 +386,8 @@ if(kind==5){
 
  float flow=W.x-.072-.11*sin(4.*(W.z+.06))+.055*(W.z+.06);
  float basin=(1.-smoothstep(.53,1.,abs(flow)/(.11+.22*max(0.,W.z+.06))))*smoothstep(.08,.27,W.z)*(1.-smoothstep(.77,.96,W.z));
- float deposit=snow*.565+W.y*.178+.39*ledge+.065*smoothstep(.75,1.4,W.y)
-    +.108*catchment+.12*(g-.5)+.05*(shelf-.5)+.044*grit+.042*split;
+ float deposit=snow*.602+W.y*.178+.39*ledge+.065*smoothstep(.75,1.4,W.y)
+    +.108*catchment+.085*(g-.5)+.034*(shelf-.5)+.044*grit+.042*split;
  float frost=smoothstep(.735,.844,deposit);
  float firn=basin*smoothstep(.22,.62,g)*smoothstep(.28,.65,N.y)*smoothstep(.17,.55,W.y);
  frost=max(frost,firn*smoothstep(.0,.45,snow+.14));
@@ -409,7 +424,7 @@ if(kind==5){
  float rough=mix(.76,.49,frost);
  float sheen=pow(max(0.,dot(N,normalize(L+vec3(0.,.24,1.)))),mix(68.,8.,rough));
  float bounce=.6+.4*ao;
- sky+=frost*vec3(.095,.132,.163)*(1.-d)*bounce;
+ sky+=frost*vec3(.13,.176,.217)*(1.-d)*bounce;
  sky+=frost*vec3(.035,.047,.061)*smoothstep(.45,1.28,W.y);
  sunlight*=1.+.13*sheen;
  sunlight*=mix(1.,.32+.81*rim,glow);
@@ -429,7 +444,7 @@ if(kind==1){
  grass=mix(grass,vec3(.43,.39,.33)*(.52+.92*tuft),smoothstep(.80,.99,water+.22*(tuft-.5)));
  grass*=.77+.39*tuft+.25*(f(G*28.)-.5);
  grass=mix(grass,stone,smoothstep(.245,.39,W.y+.07*g));float cover=smoothstep(.33,.64,snow+.35*(meadow-.5)+W.y*.4);
- c=mix(grass,vec3(.94,.97,.99),cover)*(vec3(.23,.36,.56)+vis*(.11+.95*d)*sunlight)*(.83+.29*meadow+.074*grain);
+ c=mix(grass,vec3(.94,.97,.99),cover)*(vec3(.23,.36,.56)+cover*vec3(.14,.125,.09)+vis*(.11+.95*d)*sunlight)*(.83+.29*meadow+.074*grain);
 }
  }
  // Lift cool indirect light on snow and in the valley without flattening the rock.
@@ -440,7 +455,7 @@ if(kind==1){
    night=mix(night,vec3(.32,.415,.56)*fill,.08);
    night=mix(night,vec3(.205,.31,.52),.26*air);
  }
- if(kind==2)night=mix(night,vec3(.37,.57,.72),.16*ice);
+
  if(kind==4||kind==5)night+=vec3(.016,.029,.045)*smoothstep(.4,1.7,2.4-W.z);
  c=mix(night,c,day);
 
@@ -645,7 +660,7 @@ const closeTrees=[]
 for(let [idx,arr] of stands.entries()){
  for(let j=arr.length-8;j>=0;j-=8){
  let [x,y,z,sc,ca,sa,tone]=arr.slice(j,j+8)
- if(z>1.92&&Math.abs(x)<.42&&sc>.00455){
+ if(z>1.92&&closeTrees.length<4&&Math.abs(x)<.42&&sc>.00455){
  closeTrees.push([x,y,z,sc,idx>=4?1:idx%2?0:2,ca,sa,tone])
  arr.splice(j,8)
  }
@@ -730,7 +745,7 @@ for(let [x,y,z,h,k,c,s,tint] of closeTrees){
  let {v,n}=models[k];gl.bindVertexArray(v);gl.uniform3f(loc('treeTurn'),c,s,tint);gl.uniform4f(loc('root'),x,y,z,h);gl.drawArrays(gl.TRIANGLES,0,n)
 }
 gl.uniform3f(loc('treeTurn'),1,0,1)
-for(let [x,z,h,k] of [[-.41,1.84,.164,0],[.46,1.82,.17,1],[-.35,2.52,.184,2],[.303,2.55,.208,0],[-.61,2.13,.205,1],[.63,2.12,.224,2],[-.39,2.47,.155,0],[.57,2.23,.159,0],[-.69,2.27,.18,2]]){
+for(let [x,z,h,k] of [[-.373,1.97,.236,0],[.389,1.95,.208,1],[-.35,2.52,.184,2],[.303,2.55,.208,0],[-.61,2.13,.205,1],[.63,2.12,.224,2],[-.39,2.47,.155,0],[.57,2.23,.159,0],[-.69,2.27,.18,2]]){
  if(valley(x,z)<.109||!visible(x,valley(x,z),z,h/22))continue
  let {v,n}=models[k];gl.bindVertexArray(v);gl.uniform4f(loc('root'),x,valley(x,z)-.003,z,h/22);gl.drawArrays(gl.TRIANGLES,0,n)
 }
