@@ -52,7 +52,7 @@
   let stageId=0, saved='', placeholder=null
   const previewKey=e=>Math.floor(e.month)+'-'+e.period
   try{
-    const cache=JSON.parse(localStorage.getItem('orvia.landscape.526'))
+    const cache=JSON.parse(localStorage.getItem('orvia.landscape.527'))
     if(cache&&/^data:image\/(webp|jpeg);base64,[A-Za-z0-9+/=]+$/.test(cache.url))placeholder=cache
   }catch{}
   function remember(key){
@@ -68,7 +68,7 @@
         reader.onload=()=>{
           if(saved!==key)return
           placeholder={key,url:reader.result}
-          try{localStorage.setItem('orvia.landscape.526',JSON.stringify(placeholder))}catch{}
+          try{localStorage.setItem('orvia.landscape.527',JSON.stringify(placeholder))}catch{}
         }
         reader.readAsDataURL(blob)
       },'image/jpeg',.84)
@@ -478,7 +478,7 @@
         const enough=events>=12&&moving.reduce((a,b)=>a+b,0)>=1800
         const result=enough?stats(moving):'Zu wenig gescrollt'
         const base=idleMoved?'Bewegung erkannt':stats(idle)
-        report='Ruhe '+base+'\nScrollen '+result+'\n'+moving.length+' Intervalle · '+(still.matches?'Bewegung reduziert':drift?'Scroll-Timeline':'JS')+' · v8-526'
+        report='Ruhe '+base+'\nScrollen '+result+'\n'+moving.length+' Intervalle · '+(still.matches?'Bewegung reduziert':drift?'Scroll-Timeline':'JS')+' · v8-527'
         badge.style.whiteSpace='pre-line'
         badge.style.textAlign='center'
         badge.style.width='min(82vw,330px)'

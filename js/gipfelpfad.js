@@ -90,22 +90,22 @@ const groundIndex=ni
 const mountainEnd=np
 function valley(x,z){
  let u=x+.09*sin(z*9),v=z-1.49+.06*sin(x*7)
- let lake=hypot(u*1.35,v*3.13)-.88+.12*fractal(x*7,z*8)
+ let lake=hypot(u*1.52,v*2.83)-.91+.17*fractal(x*7,z*8)+.045*fractal(26*x,19*z)
  let ground=.055+.14*Math.tanh(lake*1.3)+.068*fractal(x*3,z*3)+.009*fractal(x*19,z*17)+.002*fractal(x*58,z*52)+.08*max(0,1.18-z)+.06*abs(x)+-.08*max(0,z-2.04)
  // A shallow meadow leads to the shore. Keep the two banks above water.
  let corridor=max(0,min(1,(z-1.6)*6,(.54-abs(x+.06*sin(z*9)))*4))
- let floor=.062+.08*(z-2.37)+.011*fractal(5*x,4*z)+.004*fractal(x*28,z*23)
- let bank=ground+(min(ground,floor)-ground)*corridor*corridor*(3-2*corridor)
+ let floor=.062+.108*(z-2.36)+.011*fractal(5*x,4*z)+.004*fractal(x*28,z*23)
+ let bank=.042+ground+(min(ground,floor)-ground)*corridor*corridor*(3-2*corridor)
  // Always intersect the near ground across the entire horizontal pan.
  return z<=2.65?bank:bank+(min(.174,.12+.04*(z-2.65)+.012*fractal(x*6,z*4))-bank)*min(1,(z-2.65)*1.6)
 }
 sheet(552,318,(i,j)=>{let x=4.8*i-2.4,z=.45+j*3.13;return [x,valley(x,z),z]})
 const waterStart=np
-sheet(1,1,(i,j)=>[i*1.94-.97,.065,1.025+j*1.55],0)
+sheet(1,1,(i,j)=>[i*2.3-1.15,.107,.85+j*1.78],0)
 const stoneIndex=ni,stoneStart=np
 for(let k=0;k<2800;k++){
  let x=2.9*rand()-1.45,z=.9+rand()*1.97,y=valley(x,z),r=.002+.018*rand()**5
- if(y<.052||rand()>.42+fractal(x*6,z*6))continue
+ if(y<.098||rand()>.42+fractal(x*6,z*6))continue
  let t=np
  for(let j=0;j<7;j++){
  let a=j*6.283/7,s=r*(.77+.47*rand())
@@ -116,8 +116,8 @@ for(let k=0;k<2800;k++){
 const stands=Array.from({length:8},()=>[]);const treeStart=np,treeIndex=ni
 for(let i=0;i<14700;i++){
  let x=rand()*3.5-1.75,z=rand()*2.02+.72,y=valley(x,z)
- if(y<.083||y>.346||fractal(x*4,z*4)+.24*noise(x*28,z*31)<-.065||z>1.82&&abs(x)<.39+.08*sin(z*18)||z>2.18)continue
- let h=(.029+rand()**1.56*.075)*(.965+.17*noise(x*7,z*8)),w=h*(.252+.088*rand()),t=np,idx=Math.floor(rand()*4)+(fractal(x*2+16,z*4)+.42*rand()>.4?4:0)
+ if(y<.117||y>.367||fractal(x*4,z*4)+.31*noise(x*17,z*23)<-.045||z>1.82&&abs(x)<.39+.08*sin(z*18)||z>2.18)continue
+ let h=(.029+rand()**1.56*.075)*(.96+.32*noise(x*7,z*8)+.11*noise(28*x,z*27)),w=h*(.276+.113*rand()),t=np,idx=Math.floor(rand()*4)+(fractal(x*2+16,z*4)+.42*rand()>.4?4:0)
  let angle=rand()*6.283,scale=w/.245/h
  let tint=.82+.39*rand(),variety=rand();rand()
  if(z<1.28){
@@ -129,7 +129,7 @@ for(let i=0;i<14700;i++){
 const meadowStart=np
 for(let k=0;k<11000;k++){
  let x=rand()*2.2-1.1,z=1.61+rand()*.63,y=valley(x,z)
- if(y<.075||noise(x*15,z*12)<-.4)continue
+ if(y<.119||noise(x*15,z*12)<-.4)continue
  for(let b=0;b<4;b++){
  let X=x+.016*rand(),Z=z+.017*rand(),Y=valley(X,Z)-.003,h=.005+.011*rand(),w=.00065+.00092*rand(),a=np
  positions.set([X-w,Y,Z,X+w,Y,Z,X+.009*(rand()-.36),Y+h,Z+.003],np*3)
@@ -225,7 +225,7 @@ if(backdrop){
 vec3 q=vec3(dot(v,r),dot(v,u),-dot(v,L))*.36;
 S=.5*q+.5;W=pos;if(!woodland&&!realTree)normal=norm;
 vec3 d=vec3(sin(eye.x)*cos(eye.y),sin(eye.y),cos(eye.x)*cos(eye.y)),b=vec3(cos(eye.x),0,-sin(eye.x));
-if(mirror)pos.y=.13-pos.y;v=pos-vec3(0,level,0);
+if(mirror)pos.y=.214-pos.y;v=pos-vec3(0,level,0);
 float dist=3.7-dot(v,d);
 gl_Position=shadow?vec4(q,1):vec4(dot(v,b)*eye.z*3.7,dot(v,cross(d,b))*eye.w*3.7,dist-.12,dist);if(!shadow)gl_Position.xy=gl_Position.xy*crop.xy+crop.zw*dist;
 }`)
@@ -272,10 +272,10 @@ vec3 heavens(vec2 p){
 }
 void main(){
 if(backdrop){col=vec4(heavens(mirror?vec2(screen.x,1.-screen.y):screen),1.);return;}
-if(kind==6&&(shadow||mirror||snow>.44))discard;if(mirror&&(W.y<.066||kind==2))discard;
+if(kind==6&&(shadow||mirror||snow>.44))discard;if(mirror&&(W.y<.108||kind==2))discard;
  vec4 tip=vec4(1.);
  if(kind==5){tip=material==0?vec4(1.):texture(branches,twig,-.48);if(tip.a<.155)discard;tip.rgb/=max(.2,tip.a);}
- if(kind==4&&twig.x>1.5&&snow>.53&&twig.y<.85)discard;
+ if(kind==4&&twig.x>1.5&&snow>.53&&twig.y<.52)discard;
  if(shadow){col=vec4(1);return;}
 vec3 N=normalize(normal);if((!gl_FrontFacing)!=mirror&&kind!=5)N=-N;
 float vis=0.;
@@ -295,9 +295,10 @@ if(kind==4){
  vec3 pine=dye;
  if(twig.x>1.5)pine=mix(pine,pine.g*vec3(1.46,.75,.115),autumn);
  float crown=f(W.xz*15.)-.5;
- float powder=smoothstep(.41,.97,snow*.72+up*.33+grain*.085+.22*crown)*(.09+.50*smoothstep(.0,.78,up));
- if(twig.x>.5)pine=mix(pine,vec3(.85,.91,.98),powder);
- c=pine*(vec3(.34,.49,.66)*(.68+.32*up+.23*crown)+sunlight*vis*(.39+.61*sunlit))*twigLight;
+ float load=snow*(.78+.22*crown+.12*twig.y);
+ float powder=smoothstep(.38,.94,load+up*.38+grain*.10)*(.07+.78*smoothstep(.04,.77,up));
+ if(twig.x>.5)pine=mix(pine,vec3(.83,.91,.995),powder);
+ c=pine*(vec3(.34,.49,.66)*(.68+.32*up+.23*crown)+sunlight*vis*(.27+.73*sunlit))*twigLight;
  c=mix(c,vec3(.32,.43,.58),.16*(1.-smoothstep(.8,2.,W.z)));
 }
 if(kind==6)c=mix(vec3(.085,.17,.055),vec3(.53,.57,.235),normal.y*.86+.15*g)*(vec3(.34,.48,.59)+vis*sunlight*.65);
@@ -312,22 +313,24 @@ if(kind==5){
  c*=shadeTree*mix(vec3(1.),vec3(.72,.79,.91),snow*.64);
 }
  }else if(kind==2){
- float g=f(W.xz*9.),seam=f(W.xz*vec2(16.,110.));
- vec3 frozen=mix(vec3(.29,.49,.59),vec3(.89,.94,.98),smoothstep(.24,.75,.55*g+.27*f(W.xz*26.)+.18*f(W.xz*105.)+.08*(seam-.5)))*(.91+.09*f(W.xz*228.));
- // The low sun projects needle-thin shadows across the ice. Reduce their
- // contrast on the diffuse surface rather than darkening whole stripes.
- float iceLight=.805+.035*vis+.16*day;
- frozen*=mix(vec3(.64,.66,.85),vec3(1.),smoothstep(1.,13.,altitude));
- if(ice>=1.){c=frozen*iceLight;}else{
- float ripple=f(vec2(W.x*49.,W.z*358.+phase*.8))-.5;
- float wave=f(vec2(W.x*17.,W.z*82.+phase*.24))-.5;
- vec3 lake=mix(vec3(.02,.23,.29),vec3(.015,.59,.59),.35+.42*f(W.xz*6.)+.18*wave);
+ // Wind sweeps thin snow across blue ice. Exposed patches retain a diffuse reflection.
+ vec2 st=W.xz;
+ float fleck=f(st*vec2(99.,154.))-.5;
+ float wave=f(st*vec2(13.,72.)+phase*.18)-.5;
+ float ripple=f(st*vec2(51.,319.)+phase*.62)-.5;
  vec2 uv=.5+.5*((gl_FragCoord.xy/viewport*2.-1.-crop.zw)/crop.xy);
- uv+=vec2(.004*wave,.023*ripple+.014*wave);
- vec3 refl=texture(reservoir,uv).rgb;
- lake=mix(vec3(.012,.19,.228),vec3(.05,.46,.47),.42+.45*wave+.22*f(W.xz*4.));
- lake=mix(lake,refl,.43+.21*wave)+.045*ripple;
- c=mix(lake*(.54+vis*.46),frozen*iceLight,ice);}
+ uv+=mix(vec2(.006*wave,.023*ripple+.014*wave),vec2(.001,.002)*fleck,ice);
+ vec3 reflection=texture(reservoir,uv).rgb;
+ float fresnel=1.-smoothstep(1.05,2.52,W.z);
+ vec3 lake=mix(vec3(.015,.16,.22),vec3(.025,.48,.42),.34+.42*f(st*4.)+.19*wave);
+ lake=mix(lake,reflection,.27+.36*fresnel+.13*wave)+.045*ripple;
+ vec2 wind=vec2(st.x+.46*st.y,st.y+.055*f(st*7.));
+ float drift=.57*f(wind*vec2(4.,11.))+.25*f(wind*vec2(9.,31.))+.18*f(wind*vec2(28.,64.))+.048*fleck;
+ float packIce=smoothstep(.49,.69,drift+.08*smoothstep(2.14,2.44,st.y));
+ vec3 frostColor=mix(vec3(.19,.42,.55),vec3(.61,.79,.87),drift);
+ vec3 frozen=mix(frostColor,reflection,.26+.22*fresnel);
+ frozen=mix(frozen,vec3(.87,.925,.98)*(.94+.09*fleck),packIce);
+ c=mix(lake*(.58+.42*vis),frozen*(.79+.1*vis+.09*day),ice);
  }else{
  vec3 T=W+vec3(.057*W.y,.11*W.x-.04*W.z,.04*W.y);
  vec2 p=vec2(T.x+.39*T.z,T.y);
@@ -368,9 +371,9 @@ if(kind==5){
 
  float flow=W.x-.072-.11*sin(4.*(W.z+.06))+.055*(W.z+.06);
  float basin=(1.-smoothstep(.53,1.,abs(flow)/(.11+.22*max(0.,W.z+.06))))*smoothstep(.08,.27,W.z)*(1.-smoothstep(.77,.96,W.z));
- float deposit=snow*.545+W.y*.178+.39*ledge+.065*smoothstep(.75,1.4,W.y)
-    +.077*catchment+.13*(g-.5)+.058*(shelf-.5)+.066*grit+.062*split;
- float frost=smoothstep(.74,.866,deposit);
+ float deposit=snow*.565+W.y*.178+.39*ledge+.065*smoothstep(.75,1.4,W.y)
+    +.108*catchment+.12*(g-.5)+.05*(shelf-.5)+.044*grit+.042*split;
+ float frost=smoothstep(.735,.844,deposit);
  float firn=basin*smoothstep(.22,.62,g)*smoothstep(.28,.65,N.y)*smoothstep(.17,.55,W.y);
  frost=max(frost,firn*smoothstep(.0,.45,snow+.14));
  if(kind==0&&slope.y>.5){
@@ -380,7 +383,7 @@ if(kind==5){
    float field=smoothstep(.35,.91,snow+.22*W.y)*mass;
    float coverage=field*smoothstep(.16,.53,ledge+.23*hollow+.10*(shelf-.5));
    frost=max(frost,coverage);
-   N=normalize(mix(N,driftN,.81*coverage));
+   N=normalize(mix(N,driftN,.88*coverage));
    firn=max(firn,basin*mass*smoothstep(.44,.8,W.y));
  }
  float blueIce=basin*(1.-frost)*smoothstep(.33,.86,N.y)*.45;
@@ -405,7 +408,9 @@ if(kind==5){
  vec3 sky=mix(vec3(.143,.232,.389),vec3(.245,.198,.39),glow)*ambient;
  float rough=mix(.76,.49,frost);
  float sheen=pow(max(0.,dot(N,normalize(L+vec3(0.,.24,1.)))),mix(68.,8.,rough));
- sky+=frost*vec3(.042,.073,.098)*(1.-d)*ao;
+ float bounce=.6+.4*ao;
+ sky+=frost*vec3(.095,.132,.163)*(1.-d)*bounce;
+ sky+=frost*vec3(.035,.047,.061)*smoothstep(.45,1.28,W.y);
  sunlight*=1.+.13*sheen;
  sunlight*=mix(1.,.32+.81*rim,glow);
 
@@ -414,7 +419,7 @@ if(kind==5){
  
  c=mix(c,vec3(.32,.54,.88),.018+.16*smoothstep(.13,1.18,-W.z)+.39*smoothstep(1.,1.8,-W.z)+.095*smoothstep(.36,1.2,abs(W.x)));
 float shade=.23+.77*d*vis;
-float water=1.-smoothstep(.065,.14,W.y);
+float water=1.-smoothstep(.107,.182,W.y);
 if(kind==1){
  vec2 G=W.xz+vec2(f(W.xz*12.),f(W.zx*16.))*.008;
  float tuft=f(G*vec2(440.,203.))*.43+f(G*vec2(970.,510.))*.31+f(G*2150.)*.26;
@@ -424,7 +429,7 @@ if(kind==1){
  grass=mix(grass,vec3(.43,.39,.33)*(.52+.92*tuft),smoothstep(.80,.99,water+.22*(tuft-.5)));
  grass*=.77+.39*tuft+.25*(f(G*28.)-.5);
  grass=mix(grass,stone,smoothstep(.245,.39,W.y+.07*g));float cover=smoothstep(.33,.64,snow+.35*(meadow-.5)+W.y*.4);
- c=mix(grass,vec3(.94,.97,.99),cover)*(vec3(.23,.36,.56)+vis*(.11+.95*d)*sunlight)*(.81+.35*meadow+.14*grain);
+ c=mix(grass,vec3(.94,.97,.99),cover)*(vec3(.23,.36,.56)+vis*(.11+.95*d)*sunlight)*(.83+.29*meadow+.074*grain);
 }
  }
  // Lift cool indirect light on snow and in the valley without flattening the rock.
@@ -435,8 +440,8 @@ if(kind==1){
    night=mix(night,vec3(.32,.415,.56)*fill,.08);
    night=mix(night,vec3(.205,.31,.52),.26*air);
  }
- if(kind==2)night=mix(night,vec3(.38,.51,.67),.39*ice);
- if(kind==4||kind==5)night+=vec3(.028,.047,.072)*smoothstep(.4,1.7,2.4-W.z);
+ if(kind==2)night=mix(night,vec3(.37,.57,.72),.16*ice);
+ if(kind==4||kind==5)night+=vec3(.016,.029,.045)*smoothstep(.4,1.7,2.4-W.z);
  c=mix(night,c,day);
 
 }
@@ -666,11 +671,11 @@ const groups=stands.map((instances,index)=>{
   face(A,C,B,[.32,.22,.15],0);face(C,D,B,[.3,.21,.15],0)
  }
  for(let [o,a,L,u] of axes){
-  if(r()<.53&&u<.89)continue
-  let length=L*(.95+.13*r()),rise=length*((lar?-.32:-.26)+.5*u+.21*(r()-.5)),width=(.22+.22*r())*length+.075
-  let mid=off(o,a,length*(.34+.23*r()),rise*.55-length*(.08+.18*r()))
+  if(r()<.485&&u<.89)continue
+  let length=L*(.95+.13*r()),rise=length*((lar?-.32:-.26)+.5*u+.21*(r()-.5)),width=(.26+.245*r())*length+.075
+  let mid=off(o,a,length*(.34+.23*r()),rise*.54-length*(.115+.21*r()))
   let end=off(o,a+.18*(r()-.5),length,rise)
-  let ridge=plus(mid,[0,.15+length*.16,0]),low=plus(mid,[0,-.17-length*.19,0])
+  let ridge=plus(mid,[0,.16+length*.215,0]),low=plus(mid,[0,-.17-length*.19,0])
   let left=off(mid,a+1.57,width,-r()*.23),right=off(mid,a-1.57,width*.86,-r()*.25)
   let leaf=mul(lar?[.25,.36,.15]:[.128,.237,.151],(.78+r()*.44)*(.72+.47*u)),kind=lar?2:1,keep=r()
   let ring=[[0,o[1],0],left,end,right]
@@ -680,14 +685,22 @@ const groups=stands.map((instances,index)=>{
    face(y,x,low,mul(leaf,.71),kind,keep)
   }
  }
+ const mainCount=vertices.length/11
+ for(let layer=0;layer<4;layer++){
+   let base=H*(.13+.195*layer),rad=3.35-.66*layer
+   for(let j=0;j<7;j++){
+     let a=j*6.283185/7+layer*.73,b=a+6.283185/7
+     face([0,min(H,base+H*.36),0],off([0,base,0],b,rad,0),off([0,base,0],a,rad,0),lar?[.21,.29,.12]:[.11,.22,.15],1,1)
+   }
+ }
  let vao=gl.createVertexArray(),ib;gl.bindVertexArray(vao)
  for(let [array,first,last,stride] of [[vertices,0,4,11],[instances,4,6,8]]){
   ib=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,ib);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(array),first?gl.DYNAMIC_DRAW:gl.STATIC_DRAW)
   for(let i=first;i<last;i++){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,i>=4?4:i===3?2:3,gl.FLOAT,false,stride*4,(i-first)*(i>=4?16:12));if(i>=4)gl.vertexAttribDivisor(i,1)}
  }
- gl.bindVertexArray(null);return [vao,vertices.length/11,instances,ib,new Float32Array(instances.length)]
+ gl.bindVertexArray(null);return [vao,mainCount,instances,ib,new Float32Array(instances.length)]
 })
-function renderTrees(snow,autumn,visible){
+function renderTrees(snow,autumn,visible,reflect){
 gl.uniform1i(loc('woodland'),1)
 for(let [vao,n,arr,ib,buffer] of groups){
  let used=0
@@ -695,7 +708,7 @@ for(let [vao,n,arr,ib,buffer] of groups){
  for(let j=0;j<8;j++)buffer[used++]=arr[k+j]
  }
  if(!used)continue
- gl.bindVertexArray(vao);gl.bindBuffer(gl.ARRAY_BUFFER,ib);gl.bufferSubData(gl.ARRAY_BUFFER,0,buffer,0,used);gl.drawArraysInstanced(gl.TRIANGLES,0,n,used/8)
+ gl.bindVertexArray(vao);gl.bindBuffer(gl.ARRAY_BUFFER,ib);gl.bufferSubData(gl.ARRAY_BUFFER,0,buffer,0,used);gl.drawArraysInstanced(gl.TRIANGLES,reflect?n:0,reflect?28:n,used/8)
 }
 gl.uniform1i(loc('woodland'),0)
 
@@ -718,7 +731,7 @@ for(let [x,y,z,h,k,c,s,tint] of closeTrees){
 }
 gl.uniform3f(loc('treeTurn'),1,0,1)
 for(let [x,z,h,k] of [[-.41,1.84,.164,0],[.46,1.82,.17,1],[-.35,2.52,.184,2],[.303,2.55,.208,0],[-.61,2.13,.205,1],[.63,2.12,.224,2],[-.39,2.47,.155,0],[.57,2.23,.159,0],[-.69,2.27,.18,2]]){
- if(valley(x,z)<.067||!visible(x,valley(x,z),z,h/22))continue
+ if(valley(x,z)<.109||!visible(x,valley(x,z),z,h/22))continue
  let {v,n}=models[k];gl.bindVertexArray(v);gl.uniform4f(loc('root'),x,valley(x,z)-.003,z,h/22);gl.drawArrays(gl.TRIANGLES,0,n)
 }
 gl.bindVertexArray(null);gl.uniform1i(loc('realTree'),0)
@@ -777,17 +790,17 @@ self.onmessage=({data})=>{
  const padX=hypot(sx,1+abs(offset)),padY=hypot(syScale,1+abs(tile[3]))
  forestPass(snow,autumn,(x,y,Z,h)=>{
  if(sh)return true
- const radius=h*25,Y=(mir?.13-y-radius*.5:y+radius*.5)-level
+ const radius=h*25,Y=(mir?.214-y-radius*.5:y+radius*.5)-level
  const axis=x*sy+Z*cy,depth=3.7-axis*cp-Y*sp
  const u=(x*cy-Z*sy)*sx+offset*depth,v=(Y*cp-axis*sp)*syScale+(mir?0:tile[3])*depth
  return abs(u)<=depth+radius*padX&&abs(v)<=depth+radius*padY
- });
+ },mir)
  }
  if(dirty){gl.bindTexture(gl.TEXTURE_2D,null);gl.bindFramebuffer(gl.FRAMEBUFFER,fb);pass(1,size,size);dirty=false}
  gl.bindTexture(gl.TEXTURE_2D,D)
- // Ice is opaque. Reuse subpixel changes in the rippled reflection.
+ // Reuse subpixel changes in the rippled reflection.
  let key=[a,Math.round(yaw*600),Math.round(pitch*600),Math.round(z*600),Math.round(level*600),light].join()
- if(key!==lastMirror&&level<.55&&snow<.94){
+ if(key!==lastMirror&&level<.55&&tile[3]>-1){
  gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,null);gl.activeTexture(gl.TEXTURE0)
  gl.bindFramebuffer(gl.FRAMEBUFFER,rf);gl.uniform4f(loc("crop"),1,1,0,0);pass(0,1024,640,true)
  gl.activeTexture(gl.TEXTURE3);gl.bindTexture(gl.TEXTURE_2D,rt);gl.activeTexture(gl.TEXTURE0);lastMirror=key}
