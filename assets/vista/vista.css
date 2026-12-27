@@ -1135,14 +1135,12 @@ html[data-orbit] body .screen #tab-heute #modules>.card[data-orb]{margin-bottom:
 [data-orbit="5"]{--view:url(./0.webp)}
 .summit-object{display:none}
 html[data-orbit="0"]:not([data-theme=light]) body .screen:has(:is(#tab-heute,#tab-plan):not(.hide))::before{content:none!important}
-/* Heute und Kamerafahrt: fest am Bildschirm. Plan in Ruhe (.grounded): Teil der Seite, gleicher Ursprung wie
-   #gipfelweg. Beide Zustände schließen sich aus. Bis v8-532 gewann die Regel mit position:fixed über ihre
-   höhere Spezifität immer, der Berg blieb beim Scrollen stehen und die Route löste sich ab. */
+/* v8-534: Der Berg steht auf Heute, im Plan und während der Fahrt fest am Bildschirm. Der Gipfelweg liegt genauso
+   fest auf ihm (gleicher Ursprung, gleiche Breite) und löst sich beim Scrollen an seiner Stelle auf. */
 body>.summit-object{position:fixed;height:100dvh}
-body>.summit-object.grounded{position:absolute;height:max(100dvh,calc(var(--lw)*2.1))}
 html[data-orbit="0"]:not([data-theme=light]):not(.orvia-gated) body>.summit-object.on{
   display:block;inset:0 0 auto;margin:auto;max-width:480px;
-  background:#090a0d;z-index:-1;pointer-events:none;overflow:hidden
+  background:#090a0d;z-index:-2;pointer-events:none;overflow:hidden
 }
 /* The canvas fades in over a sky of the same hour, so loading never shows a hard edge. */
 .summit-object canvas{
@@ -1206,9 +1204,17 @@ html body .gd2 .gd-hero:has(>.summit-object) .gd-cd>div{
 
 /* Planseite: Weg an der Wand */
 #gipfelweg{display:none}
-html[data-orbit="0"]:not([data-theme=light]):not(.orvia-gated) body>#gipfelweg{display:block;position:absolute;inset:0 0 auto;margin:auto;max-width:480px;height:calc(var(--lw)*1.69);transform-origin:0 0;visibility:hidden;pointer-events:none;z-index:1;color:#fff}
+html[data-orbit="0"]:not([data-theme=light]):not(.orvia-gated) body>#gipfelweg{display:block;position:fixed;inset:0 0 auto;margin:auto;max-width:480px;height:calc(var(--lw)*1.69);transform-origin:0 0;visibility:hidden;pointer-events:none;z-index:-1;color:#fff}
 html[data-orbit="0"]:not([data-theme=light]):not(.orvia-gated) body>#gipfelweg.on{visibility:visible}
 #gipfelweg.on .weg-goal{pointer-events:auto}
+/* Karten ziehen vor dem Weg vorbei. Damit die Fahne dahinter antippbar bleibt, reicht die leere Kopffläche Tipps durch. */
+html[data-orbit="0"]:not([data-theme=light]) .wrap.screen:has(>#tab-plan:not(.hide)){pointer-events:none}
+html[data-orbit="0"]:not([data-theme=light]) .wrap.screen:has(>#tab-plan:not(.hide)) :is(#gmPlan>:not(.hdr),#gmPlan>.hdr :is(button,a,select,[onclick]),#tab-plan>:not(#gmPlan)){pointer-events:auto}
+/* Fenster und Inhalt bewegen sich gegengleich: Die Linie steht still und zieht sich von unten her zurück */
+.weg-keep{position:absolute;inset:0 0 auto;height:calc(var(--lw)*1.69);will-change:transform}
+.weg-line{position:absolute;inset:0 0 -110px;overflow:hidden;will-change:transform,opacity;-webkit-mask-image:linear-gradient(#000 calc(100% - 110px),#0000);mask-image:linear-gradient(#000 calc(100% - 110px),#0000)}
+/* Freie Schrift zwischen den Plankarten steht jetzt wieder über dem Berg */
+html[data-orbit="0"]:not([data-theme=light]) #gmPlan>:is(.sectlabel,.v-day){text-shadow:0 1px 2px #000,0 0 8px #000c,0 0 18px #0009}
 #gipfelweg svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
 #gipfelweg path{fill:none;stroke-linecap:round;stroke-linejoin:round}
 .weg-shadow{stroke:#040a16;stroke-opacity:.42;stroke-width:17;transform:translate(5px,8px)}
@@ -1320,6 +1326,42 @@ html[data-orbit]:not([data-theme=light]) #tab-heute :is(.next-ic,.next-tag,.sc-i
 #tab-heute .sleepbig small{-webkit-text-fill-color:var(--orvia-text-soft)}
 html[data-orbit]:not([data-theme=light]) #tab-heute :is(#checkinCard,#eveCard)>h2{color:#f8f6f1;-webkit-text-fill-color:currentColor;background:none}
 #tab-heute .field>label{color:var(--orvia-text-soft)}
+
+/* 6 · Plan: dasselbe Glas wie auf Heute, gleiche Variablen (Hintergrund „Gipfel“) */
+html[data-orbit="0"]:not([data-theme=light]) #tab-plan #gmPlan{--muted:var(--orvia-text-soft)!important;--fade:var(--orvia-text-soft);--faint:#bcc3cf}
+html[data-orbit="0"]:not([data-theme=light]) #tab-plan #gmPlan :is(.card,.v-tabs,#sun-change,.peak-week,.session-card,.pl-panel,.orb-fold.card,.iconbtn,.plan-list:not(.v-single)){
+  --muted:var(--orvia-text-soft)!important;--fade:var(--orvia-text-soft);
+  background:var(--orvia-glass-background)!important;border:1px solid var(--orvia-glass-border)!important;box-shadow:none!important;
+  -webkit-backdrop-filter:blur(var(--orvia-glass-card-blur))!important;backdrop-filter:blur(var(--orvia-glass-card-blur))!important;
+  text-shadow:0 1px 2px #000c,0 0 10px #0009
+}
+html[data-orbit="0"]:not([data-theme=light]) #tab-plan #gmPlan :is(.card,#sun-change,.peak-week,.v-single .session-card,.plan-list:not(.v-single),.pl-panel){border-radius:var(--orvia-glass-radius)!important}
+html[data-orbit="0"]:not([data-theme=light]) #tab-plan #gmPlan :is(.ci-w,.pl-route,.ph-list,.pano-tools,.plan-list.v-single,.plan-list:not(.v-single) .session-card,.kpi,.mtile,.ci-grid,.card .card){
+  background:var(--orvia-glass-inner)!important;border-color:#0000!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important
+}
+html[data-orbit="0"]:not([data-theme=light]) #tab-plan #gmPlan .ph-list{border-radius:0!important;border:0!important;border-top:1px solid var(--orvia-glass-line)!important;padding-inline:0}
+html[data-orbit="0"]:not([data-theme=light]) #tab-plan #gmPlan :is(.btn.sec,.focus5 .pano-tools button,details .pano-tools button,.pano-tools button:not(:last-child)){background:var(--orvia-glass-control)!important;border:1px solid var(--orvia-glass-control-border)!important;color:#fff}
+html[data-orbit="0"]:not([data-theme=light]) #tab-plan #gmPlan :is(.pq-track,.ph-seg.todo){background:var(--orvia-glass-track)!important}
+html[data-orbit="0"]:not([data-theme=light]) #tab-plan #gmPlan :is(.v-tabs [aria-pressed=true],.peak-week .selected,.pano-tools button:last-child){text-shadow:none}
+html[data-orbit="0"]:not([data-theme=light]) #tab-plan #gmPlan .v-single .session-card[data-shot]:not([data-shot=""])::before{
+  content:'';position:absolute;z-index:-1;inset:0 0 0 auto!important;width:min(82%,330px)!important;height:100%!important;
+  background:var(--sports) var(--shot-x,84%) var(--pos)/auto 404% no-repeat!important;opacity:var(--orvia-sport-image-opacity)!important;
+  -webkit-mask:linear-gradient(90deg,#0000 2%,#0006 26%,#000 54%)!important;mask:linear-gradient(90deg,#0000 2%,#0006 26%,#000 54%)!important
+}
+html[data-orbit="0"]:not([data-theme=light]) #tab-plan #gmPlan .v-single .session-card{position:relative;isolation:isolate;overflow:hidden}
+html[data-orbit="0"]:not([data-theme=light]) #tab-plan #gmPlan .v-single .session-card[data-shot=ride]{--shot-x:63%}
+html[data-orbit="0"]:not([data-theme=light]) #tab-plan #gmPlan .v-single .session-card[data-shot=water]{--shot-x:96%}
+html[data-orbit="0"]:not([data-theme=light]) #tab-plan #gmPlan .v-single .session-card[data-shot=lift]{--shot-x:58%}
+
+/* Ganze Woche: eine Glaskarte, die Tage sind Zeilen mit Trennlinie */
+html[data-orbit="0"]:not([data-theme=light]) #tab-plan #gmPlan .plan-list:not(.v-single){padding:0!important;overflow:hidden}
+html[data-orbit="0"]:not([data-theme=light]) #tab-plan #gmPlan .plan-list:not(.v-single) .session-card.session-card{margin:0!important;border:0!important;border-radius:0!important;padding:14px 16px!important;min-height:78px;background:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;position:relative;isolation:isolate}
+html[data-orbit="0"]:not([data-theme=light]) #tab-plan #gmPlan .plan-list:not(.v-single) .session-card+.session-card{border-top:1px solid var(--orvia-glass-line)!important}
+html[data-orbit="0"]:not([data-theme=light]) #tab-plan #gmPlan .plan-list:not(.v-single) .session-card.key[data-shot]:not([data-shot=""])::before{
+  content:'';position:absolute;z-index:-1;inset:0 0 0 auto!important;width:min(78%,300px)!important;height:100%!important;aspect-ratio:auto!important;
+  background:var(--sports) 84% var(--pos)/auto 404% no-repeat!important;opacity:var(--orvia-sport-image-opacity)!important;
+  -webkit-mask:linear-gradient(90deg,#0000 2%,#0006 26%,#000 54%)!important;mask:linear-gradient(90deg,#0000 2%,#0006 26%,#000 54%)!important
+}
 
 /* Ladebildschirm: derselbe Berg wie auf der Startseite, die Route ist der Fortschritt */
 .splash,html.orvia-gated .splash{display:flex!important;justify-content:flex-end;background:#090a0d;overflow:hidden;z-index:500}

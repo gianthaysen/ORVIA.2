@@ -8,7 +8,7 @@
   const layer=document.createElement('div');let canvas=document.createElement('canvas')
   layer.className='summit-object';layer.setAttribute('aria-hidden','true')
   const shade=document.createElement('div')
-  shade.style.cssText='position:absolute;inset:0;background:#030c1d;opacity:0;will-change:opacity'
+  shade.style.cssText='position:absolute;inset:0;background:#030c1d;opacity:0;will-change:opacity;transition:opacity .16s linear'
   canvas.style.willChange='transform'
   // cam trägt Standbild und Panorama. Die Kamerafahrt bewegt nur dieses eine Element:
   // Berg, Wald, See und Schnee sind ein Bild und können sich nicht voneinander lösen.
@@ -209,7 +209,7 @@
      die Laufrichtung zu wechseln, aus jeder Lage heraus. Bewegt werden transform und opacity.
      Ablauf: Inhalt ausblenden → Seite tauschen (unsichtbar) → Inhalt einblenden → Ankunft.
      Teure Arbeit (Seite neu rechnen, neues 4K-Bild übernehmen) wartet bis zur Ankunft. */
-  let inPlan=false,rig=null,trip=null,wegRig=null,slide=null
+  let inPlan=false,rig=null,trip=null,wegRig=null
   const UI=['tab-heute','tab-plan','gipfelweg']
   const el=id=>document.getElementById(id)
   function camPose(v){const h=VIEW.home,z=v.zoom/h.zoom;return `translate3d(${(-(v.x-h.x)*z*100).toFixed(3)}%,${(-(v.y-h.y)*z/VIEW.ratio*100).toFixed(3)}%,0) scale(${z})`}
@@ -239,10 +239,7 @@
     const a=node.animate([{opacity:from},{opacity:to}],{duration:Math.max(1,ms*Math.abs(to-from)),delay,fill:'both',easing:'ease-out'})
     node._fade=a;return a
   }
-  function unslide(){if(slide){slide.forEach(a=>a.cancel());slide=null}}
   function clearFades(){for(const id of UI){const n=el(id);if(n?._fade){n._fade.cancel();n._fade=null}}}
-  // Plan in Ruhe scrollt mit der Seite, sonst steht die Landschaft fest. Beide Lagen sind bei Scrollposition 0 gleich.
-  const ground=on=>layer.classList.toggle('grounded',on)
   function hold(on){flurry.classList.toggle('off',on||inPlan);scene?.hold?.(on)}
 
   function travel(name,hooks={}){
@@ -251,15 +248,8 @@
     const incoming=el('tab-'+name),outgoing=el(to?'tab-heute':'tab-plan'),weg=el('gipfelweg'),t={to}
     let done;t.done=new Promise(ok=>done=ok)
     // ---- Erstes Bild: nur Lage lesen, dann ausschließlich Compositor-Animationen starten
-    const y=layer.classList.contains('grounded')?scrollY:0,from=y?0:canvasX()
+    const from=canvasX()
     trip=t;inPlan=to
-    if(slide&&old){if(slide[1])for(const a of slide){a.playbackRate=to?-1:1;a.play()}}   // Umkehr vor dem Seitentausch: zurück an dieselbe Stelle, danach steht die Seite oben
-    else if(y){                                              // gescrollter Plan: Berg und Weg fahren gemeinsam nach oben
-      const o={duration:VIEW.ms,easing:'cubic-bezier(.3,0,.2,1)',fill:'both'}
-      ground(false)
-      slide=[layer.animate([{transform:`translate3d(0,${-y}px,0)`},{transform:'translate3d(0,0,0)'}],o)]
-      if(weg)slide.push(weg.animate([{translate:'0 0'},{translate:`0 ${y}px`}],o))
-    }else ground(false)
     if(to&&!old&&Math.abs(from-VIEW.home.x)>.0005){      // gescrollte Startseite: seitlichen Schwenk mitnehmen
       drift?.cancel();drift=null;offset=null;scroll=0;pan()
       canvas.animate([{transform:`translate3d(${-100*from/WIDE}%,0,0)`},{transform:`translate3d(${-100*VIEW.home.x/WIDE}%,0,0)`}],{duration:VIEW.ms,easing:'cubic-bezier(.42,0,.38,1)'})
@@ -279,7 +269,6 @@
         if(trip!==t)return
         incoming.style.opacity='0'
         hooks.swap?.()
-        if(slide&&slide[1]){slide[1].cancel();slide.length=1}   // Seite steht jetzt oben, der Weg ist ausgeblendet
         outgoing._fade?.cancel();outgoing._fade=null
         incoming._fade?.cancel();const f=incoming.animate([{opacity:0},{opacity:1}],{duration:lead,delay:Math.max(0,left()-lead),fill:'both',easing:'ease-out'})
         incoming._fade=f;incoming.style.opacity=''
@@ -289,7 +278,7 @@
     // ---- Ankunft: wenn Kamera und Oberfläche wirklich fertig sind
     Promise.all([ended(rig[0]),ui]).then(()=>{
       if(trip!==t){done();return}
-      trip=null;clearFades();layer.classList.remove('flying');ground(to);unslide();hold(false);offset=null;pan()
+      trip=null;clearFades();layer.classList.remove('flying');hold(false);offset=null;pan()
       done()
       hooks.land?.()
       ORVIA.gipfelweg?.enter?.(to);schedule()
@@ -302,14 +291,14 @@
   }
   // Lage ohne Fahrt herstellen: anderer Bereich, reduzierte Bewegung, Zieldetail
   function place(to){
-    trip=null;clearFades();unslide();inPlan=to
+    trip=null;clearFades();inPlan=to
     for(const a of rigging()){a.pause();a.currentTime=to&&!detail?VIEW.ms:0}
-    layer.classList.remove('flying');ground(to&&!detail);hold(false);offset=null;pan()
+    layer.classList.remove('flying');hold(false);offset=null;pan()
     if(to){veil=0;shade.style.opacity='0'}
     ORVIA.gipfelweg?.enter?.(to&&!detail)
   }
   // Harter Bereichswechsel während der Fahrt: nichts Altes darf später noch zugreifen
-  function halt(){if(trip){trip=null;clearFades();unslide();layer.classList.remove('flying');hold(false);inPlan=null}}
+  function halt(){if(trip){trip=null;clearFades();layer.classList.remove('flying');hold(false);inPlan=null}}
 
   /* --------------------------------------------------------------- Qualität */
   // Re-evaluate each session. Never carry a throttled thermal state into tomorrow.
@@ -380,7 +369,7 @@
   function frame(t){
     queued=false;if(!active()){last=drawn=0;continuous=false;stalls=0;return}
     const targetScroll=detail||failed||!scene?0:goal()
-    const reading=detail||inPlan||trip?0:clamp((scrollY-55)/120,0,1);if(reading!==veil){shade.style.opacity=String(VEIL*reading);veil=reading}
+    const reading=detail||trip?0:clamp((scrollY-55)/120,0,1);if(reading!==veil){shade.style.opacity=String(VEIL*reading);veil=reading}
     if(failed){if(t-envAt>45e3){env=world();envAt=t;tint()}clearTimeout(timer);timer=setTimeout(schedule,60000);return}
     if(!scene){boot();return}
     const gap=last?t-last:16,dt=Math.min(gap,60);last=t
@@ -562,8 +551,8 @@
   watchCanvas();tint()
   // Linked motion doesn't need JS camera updates or a document layout read.
   addEventListener('scroll',()=>{
-    if(!onStage||detail||inPlan||trip)return
-    if(drift&&!flight&&!still.matches){
+    if(!onStage||detail||trip)return
+    if((drift||inPlan)&&!flight&&(inPlan||!still.matches)){
       const amount=clamp((scrollY-55)/120,0,1)
       if(amount!==veil){shade.style.opacity=String(VEIL*amount);veil=amount}
       return
@@ -662,7 +651,7 @@
         const enough=events>=12&&moving.reduce((a,b)=>a+b,0)>=1800
         const result=enough?stats(moving):'Zu wenig gescrollt'
         const base=idleMoved?'Bewegung erkannt':stats(idle)
-        report='Ruhe '+base+'\nScrollen '+result+'\n'+moving.length+' Intervalle · '+(still.matches?'Bewegung reduziert':drift?'Scroll-Timeline':'JS')+' · v8-533'
+        report='Ruhe '+base+'\nScrollen '+result+'\n'+moving.length+' Intervalle · '+(still.matches?'Bewegung reduziert':drift?'Scroll-Timeline':'JS')+' · v8-535'
         badge.style.whiteSpace='pre-line'
         badge.style.textAlign='center'
         badge.style.width='min(82vw,330px)'

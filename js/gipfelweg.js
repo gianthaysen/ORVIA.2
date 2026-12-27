@@ -57,10 +57,10 @@
     last=key;now=m.now??0
     anims.forEach(a=>a.cancel());anims=[]
     const {d,at:along}=route()
-    box.innerHTML=`<svg viewBox="0 0 1000 ${HEIGHT}" aria-hidden="true"><defs>
+    box.innerHTML=`<div class="weg-line"><div class="weg-keep"><svg viewBox="0 0 1000 ${HEIGHT}" aria-hidden="true"><defs>
       <linearGradient id="wegGold" gradientUnits="userSpaceOnUse" x1="0" y1="1620" x2="0" y2="590"><stop offset="0" stop-color="#ffb765"/><stop offset=".55" stop-color="#ffd694"/><stop offset="1" stop-color="#fff3d8"/></linearGradient></defs>
       <g class="weg-rest"><path d="${d}" class="weg-shadow"/><path d="${d}" class="weg-ahead"/></g>
-      <path d="${d}" class="weg-halo" pathLength="1"/><path d="${d}" class="weg-done" pathLength="1"/></svg>`
+      <path d="${d}" class="weg-halo" pathLength="1"/><path d="${d}" class="weg-done" pathLength="1"/></svg></div></div>`
     path=box.querySelector('.weg-ahead')
     const at=t=>along(t).map(v=>v*W/1000)
     const place=(n,t)=>{const [x,y]=at(t);n.style.left=x+'px';n.style.top=y+'px';n.dataset.at=t;n._p=[x,y];box.append(n);return n}
@@ -82,6 +82,10 @@
     place(top,1)
     for(const c of ['.weg-done','.weg-halo']){const e=box.querySelector(c);e.style.strokeDasharray=now+' 1';e.style.visibility=now>0?'':'hidden'}
     arrange(at,W,signs,top)
+    // Unterkanten und Kartenbeginn einmal lesen, nicht beim Scrollen
+    for(const n of box.children)if(n._p){const t=n.querySelector('span');n._b=n._p[1]+Math.max(9,t&&!n.matches('.mute,.weg-goal')?t.offsetTop+t.offsetHeight:0)}
+    measure()
+    gone=-1;dissolve()
   }
   /* Schilder suchen eine freie Seite: nicht über den Weg, nicht über andere Schilder oder Marken, nicht aus dem
      Bild, nicht über die Navigation. Größen werden EINMAL gelesen, danach wird nur gerechnet (kein Layout je Versuch). */
@@ -106,12 +110,38 @@
       if(best.c>=10&&!me)n.classList.add('mute');else taken.push(best.b)
     })
   }
+  /* Beim Scrollen löst sich der Plan an Ort und Stelle auf, von unten nach oben und immer kurz bevor die Karten
+     ankommen: Die Linie zieht sich zum Gipfel zurück, jedes Schild verblasst, sobald ihr Ende es erreicht.
+     Nur transform und opacity, keine Layoutabfrage. Beim Zurückscrollen läuft alles rückwärts. */
+  let gone=0,asked=false,card=0
+  const soft=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)}
+  function measure(){
+    const e=tab.querySelector('#gmPlan .focus5,#gmPlan .v-tabs'),r=e&&e.getBoundingClientRect()
+    card=r&&r.height?r.top+scrollY:box.clientWidth*1.69;gone=-1
+  }
+  function dissolve(){
+    asked=false
+    const y=Math.max(0,scrollY),W=box.clientWidth,line=box.firstElementChild
+    if(!line||!W)return
+    const u=W/393,s=Math.min(y,480*u);if(s===gone)return
+    if(s>3&&anims.length){anims.forEach(a=>a.finish());anims=[]}
+    gone=s
+    // Oberkante der ersten Karte: Die Karten sind durchsichtig, darunter darf nichts mehr zu sehen sein
+    const lift=s+(W*HEIGHT/1000+110-card)*soft(s/(70*u))
+    line.style.transform=`translate3d(0,${-lift}px,0)`;line.firstElementChild.style.transform=`translate3d(0,${lift}px,0)`
+    line.style.opacity=1-.7*soft((s/u-20)/250)
+    for(const n of box.children)if(n!==line){
+      // Ungescrollt immer voll sichtbar, auch wenn ein Schild dicht über der ersten Karte steht (Woche 1)
+      const end=Math.max(36*u,card-n._b-6),from=Math.max(0,end-130*u),o=1-soft((s-from)/(end-from));n.style.opacity=o;if(n.matches('.weg-goal'))n.style.pointerEvents=o<.5?'none':''
+    }
+  }
+  addEventListener('scroll',()=>{if(!asked&&box.classList.contains('on')){asked=true;requestAnimationFrame(dissolve)}},{passive:true})
   /* Auftritt nach der Ankunft. Ausführlich nur beim ersten Mal und nach Fortschritt, sonst kurze Blende. */
   function enter(on){
     anims.forEach(a=>a.cancel());anims=[]
     if(!on||!shown()){box.classList.remove('on');return}
     build();if(!path)return
-    box.classList.add('on')
+    box.classList.add('on');measure();dissolve()
     if(still.matches)return
     const run=(e,k,o)=>{if(e)anims.push(e.animate(k,{fill:'backwards',easing:'ease-out',...o}))},mark=last
     if(seen===mark)return run(box,[{opacity:0},{opacity:1}],{duration:220})
