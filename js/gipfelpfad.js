@@ -70,10 +70,13 @@ function ridge(x,z){
  // Glacial trough between the central arête and the eastern buttress.
  const along=z+.06, axis=x-.072-.11*sin(4*along)+.055*along
  const span=.11+.22*max(0,along)
- const bed=1.14-.993*along-.113*along*along-.12*(axis/span)**2+.009*f+.03*flow
- const mask=max(0,min(1,(along-.13)*9,(1.02-along)*6,(1-abs(axis)/span)*3))
- const rockBed=max(base,a+(.032*f+.008*fractal(x*65,z*48)+.002*noise(124*x,118*z))*max((.21),min(1,(a-.46)*4)))-.12*z
- return rockBed+mask*mask*(3-2*mask)*min(.093,smoothMax(rockBed,bed,.044)-rockBed)
+ // A continuous firn basin descends between two broken buttresses.
+ const trough=(axis+.045*sin(along*10+.45)+.023*f)/span
+ const bed=1.056-.79*along-.282*along*along-.216*trough*trough+.008*f+.016*sin(14*along+3*trough)*min(1,abs(trough))
+ const rockBed=max(base,a+(.032*f+.008*fractal(x*65,z*48)+.002*noise(124*x,118*z))*max(.21,min(1,(a-.46)*4)))-.12*z
+ const snowbed=max(bed, .86-.74*along-1.6*abs(x+.23+.14*along+.04*sin(z*9))+.016*f)
+ const uBed=max(0,min(1,(along-.13)*5,(1.08-along)*6))
+ return rockBed+uBed*uBed*(3-2*uBed)*(smoothMax(rockBed,snowbed,.09)-rockBed)
 }
 const towers=[[-2.08,.04,.68,.27,.25,.32],[-1.85,.18,.79,.19,.22,.21],[1.84,.13,.8,.23,.25,-.2],[2.12,.06,.65,.31,.16,-.42],
  [-1.52,-.08,.72,.26,.23,.1],[-1.2,-.33,.79,.18,.16,.3],[-1.02,-.18,.74,.15,.13,.5],[-.89,-.32,.82,.133,.125,.4],[-.738,-.13,1.005,.074,.115,.39],[-.657,-.16,.94,.068,.14,.42],[-.56,-.11,.82,.078,.115,.29],[-.418,-.37,.77,.15,.12,.17],[-.32,-.24,.84,.069,.083,.4],[-.24,.08,1.008,.076,.114,-.34],[-.162,.012,.936,.078,.077,-.46],[-.12,.25,.77,.067,.068,-.56],[.017,-.25,1.031,.076,.117,-.31],[.096,-.22,1.068,.103,.154,-.4],[.208,-.23,1.01,.087,.104,-.26],[.321,-.265,.935,.123,.14,-.33],[.409,-.1,.966,.054,.106,-.15],[.526,-.17,.834,.135,.107,-.39],[.638,-.11,.795,.12,.09,-.36],[.74,-.08,.88,.093,.132,-.46],[.86,.02,.867,.159,.18,-.34],[1.13,-.11,.91,.185,.16,-.44],[1.335,.11,.986,.15,.18,-.27],[1.51,.03,.91,.11,.13,-.3]]
@@ -144,14 +147,39 @@ function surface(){
  }
  for(let i=0;i<treeStart*3;i+=3){let r=1/(hypot(normals[i],normals[i+1],normals[i+2])||1);normals[i]*=r;normals[i+1]*=r;normals[i+2]*=r}
 }
+// Store a smoothed terrain normal and local shelter independently of the
+// fine fractured rock. The snow cover can bridge small cracks in winter.
+const pack=new Uint8Array(np*4)
+{
+ const [,nx,nz]=grids[0],stride=nx+1
+ const heights=new Float32Array(stride*(nz+1)),temp=new Float32Array(heights.length)
+ for(let i=0;i<heights.length;i++)heights[i]=pts[3*i+1]
+ for(const r of [3,6,9]){
+   for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++){
+     let k=j*stride+i
+     temp[k]=(heights[k]*2+heights[k-min(i,r)]+heights[k+min(nx-i,r)])*.25
+   }
+   for(let j=0;j<=nz;j++)for(let i=0;i<=nx;i++){
+     let k=j*stride+i
+     heights[k]=(temp[k]*2+temp[k-min(j,r)*stride]+temp[k+min(nz-j,r)*stride])*.25
+   }
+ }
+ for(let j=1;j<nz;j++)for(let i=1;i<nx;i++){
+   let k=j*stride+i,o=k*4
+   let x=(heights[k-1]-heights[k+1])*nx/8.8,z=(heights[k-stride]-heights[k+stride])*nz/4.7
+   let h=1/Math.sqrt(1+x*x+z*z)
+   pack[o]=127.5*(1+x*h);pack[o+1]=127.5*(1+h);pack[o+2]=127.5*(1+z*h)
+   pack[o+3]=255*max(0,min(1,.49+(heights[k]-pts[3*k+1])*12))
+ }
+}
 surface()
 for(let i=0;i<mountainEnd*3;i+=3){
  let x=pts[i],y=pts[i+1],z=pts[i+2],u=x+.63*z
  let bed=y+.28*x-.04*z+.004*fractal(x*23,y*15,3);let f=.0017*Math.tanh(5*noise(u*6,bed*35))+.0018*Math.tanh(4*noise((x-z*.49)*31,y*5))+.007*fractal(u*17,y*26,3)+fractal((x-z)*54,y*76,3)*.002
  // Coherent inclined joints and fluted rock ribs on steep exposures.
- let rake=x+.27*y-.34*z+.014*noise(13*x,8*y)
+ let rake=x+.27*y-.34*z+.027*noise(10*x,6*y)+.034*sin(8*y+5*x)
  let hard=1-min(1,abs(normals[i+1])*1.44)
- f+=hard*(.012*(.37-abs(noise(34*rake,8*bed)))+.004*noise(69*rake,18*bed)+.002*noise(123*rake,58*bed))
+ f+=hard*(.017*(.37-abs(noise(34*rake,8*bed)))+.006*noise(69*rake,18*bed)+.002*noise(123*rake,58*bed))
  for(let t=0;t<3;t++)pts[i+t]+=normals[i+t]*f*(1-.42*max(0,min(1,(z-.23)/.44)))
 }
 surface()
@@ -174,11 +202,12 @@ const size=Math.min(2048,gl.getParameter(gl.MAX_TEXTURE_SIZE))
 const P=gl.createProgram()
 function shader(type,src){let s=gl.createShader(type);gl.shaderSource(s,'#version 300 es\nprecision highp float;\n'+src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))fail(gl.getShaderInfoLog(s));gl.attachShader(P,s)}
 shader(gl.VERTEX_SHADER,`
-layout(location=0)in vec3 p;
+layout(location=0)in vec3 p;layout(location=6)in vec4 drift;out vec4 slope;
 layout(location=4)in vec4 base;layout(location=5)in vec4 spin;uniform bool woodland;uniform int grassStart;uniform bool mirror,realTree;uniform vec4 root;uniform vec3 treeTurn;uniform vec3 L;uniform vec4 eye;
 layout(location=2)in vec3 tint;layout(location=3)in vec2 uv;centroid out vec2 twig;centroid out vec3 dye;flat out int material;uniform vec4 crop;uniform float level;uniform bool shadow;
 layout(location=1)in vec3 norm;out vec3 normal;uniform bool backdrop;out vec2 screen;flat out int kind;uniform ivec4 limits;out vec3 S,W;
 void main(){
+slope=drift;
 if(backdrop){
  vec2 a=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.);
  screen=((a-crop.zw)/crop.xy)*vec2(.5,-.5)+.5;gl_Position=vec4(a,.9999,1.);return;}
@@ -201,7 +230,7 @@ float dist=3.7-dot(v,d);
 gl_Position=shadow?vec4(q,1):vec4(dot(v,b)*eye.z*3.7,dot(v,cross(d,b))*eye.w*3.7,dist-.12,dist);if(!shadow)gl_Position.xy=gl_Position.xy*crop.xy+crop.zw*dist;
 }`)
 shader(gl.FRAGMENT_SHADER,`
-uniform bool mirror;uniform sampler2D reservoir,branches;uniform vec2 viewport;uniform vec4 crop;
+in vec4 slope;uniform bool mirror;uniform sampler2D reservoir,branches;uniform vec2 viewport;uniform vec4 crop;
 centroid in vec2 twig;centroid in vec3 dye;flat in int material;uniform highp sampler2DShadow depth;uniform sampler2D tex;uniform vec3 L;
 uniform bool shadow;uniform int mode;uniform float snow;
 in vec3 normal;in vec3 S,W;out vec4 col;
@@ -223,7 +252,9 @@ vec3 heavens(vec2 p){
  float h=hash(id);
  float stars=(1.-smoothstep(.0,.047+.076*pow(h,12.),length(fract(cell)-.15-.7*vec2(hash(id+1.),hash(id+2.)))))*step(.72,h)*(.19+.81*pow(h,9.));
 
- vec2 m=s-vec2(aspect*(.23+.46*fract((hour+6.)/24.)),.107);
+ // Keep the nocturnal arc left of the summit and clear of the header.
+ float arc=clamp(mod(hour+6.,24.)/16.,0.,1.);
+ vec2 m=s-vec2(aspect*(.257+.107*arc),.11-.014*sin(3.141593*arc));
  float r=length(m);
  float maria=.48*f(m*148.)+.32*f(m*345.)+.2*f(m*961.);
  float disc=1.-smoothstep(.016,.017,r);
@@ -252,7 +283,7 @@ float bias=kind==1||kind==2?clamp(.00088/max(.12,abs(dot(N,L))),.001,.004):.0001
 if(kind>=4||mirror)vis=texture(depth,S-vec3(0.,0.,bias));else for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++)vis+=texture(depth,S+vec3(vec2(i,j)*.00056,-bias))*(2.-abs(float(i)))*(2.-abs(float(j)))/16.;
 float d=max(0.,dot(N,L));vec3 c=vec3(.29+.13*N.y+.53*vis*d);
 if(mode!=3){
- vec3 sunlight=mode==2?vec3(.85,.89,1.):vec3(1.08,.88,.68);
+ vec3 sunlight=mix(vec3(.85,.89,1.),vec3(1.08,.88,.68),smoothstep(.42,.98,day));
  sunlight=mix(sunlight,vec3(1.08,.68,.39),smoothstep(.05,.46,day)*(1.-smoothstep(.64,.88,day)));
  if(kind==4||kind==5||kind==6){
  float grain=f(W.xz*430.)-.5,g=f(W.xz*80.);
@@ -308,7 +339,7 @@ if(kind==5){
  float seam=f(p*vec2(12.,112.))*.54+f(q*vec2(28.,363.))*.46;
  float vertical=f(vec2(p.x*125.+g*2.,p.y*23.));
  float crack=smoothstep(.57,.84,vertical)*smoothstep(.2,.6,g);
- float rock=.64+.12*(seam-.5)+.54*(g-.46)+grain*.06-.15*crack;
+ float rock=.604+.12*(seam-.5)+.54*(g-.46)+grain*.06-.15*crack;
  vec2 joint=vec2(W.x-.34*W.z+.27*W.y+.013*(g-.5),W.y+.29*W.x-.08*W.z);
  float twist=.006*f(joint*21.)+.002*f(p*81.)+.0006*f(q*320.);
  float lam=joint.y+.052*f(q*5.)+.017*f(p*23.)+twist;
@@ -342,20 +373,36 @@ if(kind==5){
  float frost=smoothstep(.74,.866,deposit);
  float firn=basin*smoothstep(.22,.62,g)*smoothstep(.28,.65,N.y)*smoothstep(.17,.55,W.y);
  frost=max(frost,firn*smoothstep(.0,.45,snow+.14));
+ if(kind==0&&slope.y>.5){
+   vec3 driftN=normalize(slope.xyz*2.-1.);
+   float hollow=smoothstep(.36,.83,slope.w);
+   float mass=smoothstep(.28,.71,driftN.y+.18*hollow+.09*basin-.13*(1.-ledge));
+   float field=smoothstep(.35,.91,snow+.22*W.y)*mass;
+   float coverage=field*smoothstep(.16,.53,ledge+.23*hollow+.10*(shelf-.5));
+   frost=max(frost,coverage);
+   N=normalize(mix(N,driftN,.81*coverage));
+   firn=max(firn,basin*mass*smoothstep(.44,.8,W.y));
+ }
  float blueIce=basin*(1.-frost)*smoothstep(.33,.86,N.y)*.45;
  vec3 chiselled=N+vec3(.63*grit,.42*(shelf-.5),.44*(rib-.25))*(1.-frost);
  N=normalize(chiselled);
  d=max(0.,dot(N,L));
  vec3 stone=rock*mix(vec3(.86,.85,.85),vec3(1.,.89,.74),smoothstep(.25,.68,g));
- float crease=1.-smoothstep(.008,.045,abs(f(vec2(flow*8.,W.z*52.+flow*flow*65.+g*.22))-.51));
+ // Cross-flow fractures only where tension opens the surface.
+ float bend=W.z+.87*flow*flow+.019*f(W.xz*17.)+.004*grit;
+ float tension=smoothstep(.43,.7,f(vec2(flow*13.,bend*9.)));
+ float crease=(1.-smoothstep(.015,.102,abs(f(vec2(flow*7.,bend*43.))-.51)))*tension;
+ float lip=smoothstep(.11,.35,abs(f(vec2(flow*7.,bend*43.))-.51));
+
  stone=mix(stone,vec3(.51,.72,.81)*(.85+.25*g-.19*crease),max(blueIce,firn));
  stone=mix(stone,vec3(.99,1.,1.)*(.978+grain*.036+.04*grit),frost);
+ stone*=1.+firn*(.036*lip-crease*mix(.47,.205,snow));
  float ao=kind==0?clamp(length(normal),.53,1.):1.;
  float ambient=(.76+.27*N.y+.15*g)*ao;
  float glow=smoothstep(-5.,.4,altitude)*(1.-smoothstep(2.,11.,altitude));
  float rim=smoothstep(.44,1.31,W.y);
  sunlight=mix(sunlight,vec3(1.38,.715,.315),glow);
- vec3 sky=mix(vec3(.17,.267,.436),vec3(.245,.198,.39),glow)*ambient;
+ vec3 sky=mix(vec3(.143,.232,.389),vec3(.245,.198,.39),glow)*ambient;
  float rough=mix(.76,.49,frost);
  float sheen=pow(max(0.,dot(N,normalize(L+vec3(0.,.24,1.)))),mix(68.,8.,rough));
  sky+=frost*vec3(.042,.073,.098)*(1.-d)*ao;
@@ -399,6 +446,9 @@ gl.linkProgram(P);if(!gl.getProgramParameter(P,gl.LINK_STATUS))fail(gl.getProgra
 gl.useProgram(P);let loc=k=>gl.getUniformLocation(P,k)
 let V=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,V);gl.bufferData(gl.ARRAY_BUFFER,pts,gl.STATIC_DRAW);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,0,0)
 let NB=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,NB);gl.bufferData(gl.ARRAY_BUFFER,normals.subarray(0,pts.length),gl.STATIC_DRAW);gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,3,gl.FLOAT,false,0,0)
+let driftBuffer=gl.createBuffer()
+gl.bindBuffer(gl.ARRAY_BUFFER,driftBuffer);gl.bufferData(gl.ARRAY_BUFFER,pack,gl.STATIC_DRAW)
+gl.enableVertexAttribArray(6);gl.vertexAttribPointer(6,4,gl.UNSIGNED_BYTE,true,0,0)
 let I=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,I);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,tris,gl.STATIC_DRAW)
 let count=tris.length;const simpler=[]
 for(let [start,w,h] of grids){
@@ -698,8 +748,10 @@ self.onmessage=({data})=>{
  if(cv.width!==width||cv.height!==height){cv.width=width;cv.height=height}
  const {yaw,pitch,level,zoom:z,shift}=camera,a=width/height,phase=time
  const snow=season.winter,autumn=season.autumn
- const day=min(1,max(0,(elevation+7)/14)),az=day<.1?-.72:(azimuth-180)*.018
- const el=day<.1?.44:max(.19,elevation*.0174533),tile=[1,1,shift,camera.rise||0]
+ const day=min(1,max(0,(elevation+7)/14))
+ const blend=day*day*(3-2*day)
+ const az=-.72+blend*((azimuth-180)*.018+.72)
+ const el=.44+blend*(max(.19,elevation*.0174533)-.44),tile=[1,1,shift,camera.rise||0]
  const light=[month,hour,az,el,snow,autumn].join()
  if(light!==priorLight){dirty=true;priorLight=light}
  gl.uniform4f(loc('crop'),...(tile||[1,1,0,0]));gl.uniform3f(loc('L'),sin(az)*cos(el),sin(el),cos(az)*cos(el))
