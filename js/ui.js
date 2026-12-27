@@ -6079,7 +6079,8 @@ function showTab(name){
   // einen inkonsistenten Zustand hinterlassen (Button aktiv, Panel leer/falsch).
   function _safe(fn){var _t=_P.now();try{fn();}catch(e){try{console.error('[ORVIA showTab] Renderer-Fehler:',name,e&&e.message);}catch(_){}}_P.mark('showTab('+name+'): renderer (sync part)',_t);}
   if(name==='heute')_safe(renderDay);           // P1: Heute bei jedem Öffnen frisch
-  if(name==='plan')_safe(renderPlan);if(name==='dash')_safe(renderDash);
+  if(name==='plan'){if(window.ORVIA&&ORVIA.summit&&ORVIA.summit.flies&&document.getElementById('gmPlan')&&document.getElementById('gmPlan').childElementCount)setTimeout(function(){var tp=document.getElementById('tab-plan');if(tp&&!tp.classList.contains('hide'))_safe(renderPlan);},90);else _safe(renderPlan);}   /* v8-530: Kamerafahrt beginnt sofort, der Plan rechnet zwei Bilder spaeter */
+  if(name==='dash')_safe(renderDash);
   if(name==='hist')_safe(renderHist);if(name==='akt')_safe(renderAkt);
   if(name==='training'&&window.ORVIA&&window.ORVIA.workoutUI&&window.ORVIA.workoutUI.renderHub)_safe(window.ORVIA.workoutUI.renderHub);
   window.scrollTo(0,0);

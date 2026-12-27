@@ -319,7 +319,7 @@ function initOffline(){
   function upd(){var b=document.getElementById('offline');if(!b)return;b.style.display=navigator.onLine?'none':'block';}
   window.addEventListener('online',upd);window.addEventListener('offline',upd);upd();
 }
-window.addEventListener('load',function(){setTimeout(hideSplash,850);initOffline();});
+window.addEventListener('load',function(){if(!window.orviaLaunch)setTimeout(hideSplash,850);initOffline();});   /* v8-530: Ende des Ladebildschirms steuert index.html */
 
 /* Sammelaufrufe */
 function renderProExtras(){if(typeof renderPatterns==='function')renderPatterns();if(typeof renderWeekly==='function')renderWeekly();}

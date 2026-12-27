@@ -1166,8 +1166,8 @@ html[data-orbit] body .screen #tab-heute #modules>.card[data-orb]{margin-bottom:
 /* A separate sky, depth-tested terrain and foreground contrast gradient. */
 [data-orbit="5"]{--view:url(./0.webp)}
 .summit-object{display:none}
-html[data-orbit="0"]:not([data-theme=light]) body .screen:has(#tab-heute:not(.hide))::before{content:none!important}
-html[data-orbit="0"]:not([data-theme=light]) .summit-object:has(+ #tab-heute:not(.hide)){
+html[data-orbit="0"]:not([data-theme=light]) body .screen:has(:is(#tab-heute,#tab-plan):not(.hide))::before{content:none!important}
+html[data-orbit="0"]:not([data-theme=light]) .screen:has(:is(#tab-heute,#tab-plan):not(.hide))>.summit-object{
   display:block;position:fixed;inset:0 0 auto;margin:auto;max-width:480px;height:100dvh;
   background:#090a0d;z-index:-1;pointer-events:none;overflow:hidden
 }
@@ -1181,11 +1181,11 @@ html[data-orbit="0"]:not([data-theme=light]) .summit-object:has(+ #tab-heute:not
 /* Schneeflug: nur transform, läuft auf dem Compositor. */
 .summit-flurry{position:absolute;inset:0 0 auto;aspect-ratio:1/1.12;overflow:hidden;-webkit-mask-image:linear-gradient(#0000,#000 22%,#000 70%,#0000);mask-image:linear-gradient(#0000,#000 22%,#000 70%,#0000)}
 .summit-flurry i{position:absolute;will-change:transform}
-.summit-object::before{
+.summit-cam::before{
   content:'';position:absolute;inset:0 0 auto;aspect-ratio:1/1.42;
   background:linear-gradient(var(--sky-top,#26528a),var(--sky-low,#8fb0d2) 58%,#090a0d 96%)
 }
-.summit-object.poster::before{background:var(--poster) top center/100% 100% no-repeat;-webkit-mask-image:linear-gradient(#000 58%,transparent);mask-image:linear-gradient(#000 58%,transparent)}
+.summit-object.poster .summit-cam::before{background:var(--poster) top center/100% 100% no-repeat;-webkit-mask-image:linear-gradient(#000 58%,transparent);mask-image:linear-gradient(#000 58%,transparent)}
 /* Contrast follows the brightness of the hour (--scrim) and the scroll position (--reading-veil). */
 .summit-object::after{
   content:'';position:absolute;inset:0;
@@ -1210,9 +1210,121 @@ html[data-orbit="0"]:not([data-theme=light]) body .gd2 .gd-hero:has(>.summit-obj
 .gd2 .gd-hero>.summit-object::after{
   background:linear-gradient(90deg,#050b17bc,transparent 83%),linear-gradient(transparent 27%,#060b15a8 66%,#080d15f7)
 }
-.gd2 .gd-hero>.summit-object.poster::before{background-size:140% auto;background-position:38% 14%}
+.gd2 .gd-hero>.summit-object.poster .summit-cam::before{background-size:140% auto;background-position:38% 14%}
 .gd2 .gd-hero:has(>.summit-object) .gd-target{flex-direction:column;align-items:flex-start;gap:4px;margin-top:5px}
 .gd2 .gd-hero:has(>.summit-object) .gd-target .tl{color:#f3f5fa;text-shadow:0 1px 5px #030914}
 html body .gd2 .gd-hero:has(>.summit-object) .gd-cd>div{
   background:#10192696!important;border:1px solid #ffffff20!important
 }
+
+/* ==================================================================== v8-530
+   Kamerafahrt, Gipfelweg, Glaskarten, Ladebildschirm */
+.summit-cam{position:absolute;inset:0 0 auto;aspect-ratio:1/1.42;transform-origin:0 0}
+.summit-object.flying .summit-cam{will-change:transform}
+.gd2 .gd-hero>.summit-object>.summit-cam{position:static;aspect-ratio:auto;transform:none!important}
+.gd2 .gd-hero>.summit-object :is(.summit-back,.summit-front,.summit-dusk,.summit-cloud){display:none!important}
+.summit-object canvas:is(.summit-back,.summit-front){inset:29.58% 0 auto;aspect-ratio:1/.7;transform-origin:62% 8%;visibility:hidden;transition:none;
+  -webkit-mask-image:linear-gradient(#0000,#000 4%,#000 88%,#0000);mask-image:linear-gradient(#0000,#000 4%,#000 88%,#0000)}
+.summit-object canvas.summit-front{-webkit-mask-image:linear-gradient(#000 88%,#0000);mask-image:linear-gradient(#000 88%,#0000)}
+.summit-object.deep.flying canvas:is(.summit-back,.summit-front){visibility:visible}
+.summit-object.plan{position:absolute!important;height:auto!important;aspect-ratio:1/2.1;min-height:100dvh}
+.summit-object::after{transition:opacity .9s ease}
+.summit-object.plan::after{opacity:0}
+.summit-dusk{position:absolute;inset:0;opacity:0;
+  background:linear-gradient(#050e1eb0,#050e1e52 9%,transparent 24%),linear-gradient(transparent 58%,#080b1138 68%,#080a0ec4 81%,#090a0d 91%)}
+.summit-cloud{position:absolute;inset:0;overflow:hidden}
+.summit-cloud i{position:absolute;width:90%;aspect-ratio:1.5;left:-12%;top:34%;opacity:0;
+  background:radial-gradient(closest-side at 42% 55%,#f4f7fccc,#dfe8f580 45%,#dfe8f500),radial-gradient(closest-side at 68% 44%,#ffffff99,#e8eef800);border-radius:50%}
+.summit-cloud i:nth-child(2){left:28%;top:40%}
+.summit-cloud i:nth-child(3){left:4%;top:52%}
+.summit-object:not(.flying) .summit-cloud{display:none}
+
+/* Planseite: Weg an der Wand */
+#gipfelweg{display:none}
+html[data-orbit="0"]:not([data-theme=light]) body #tab-plan{position:relative}
+html[data-orbit="0"]:not([data-theme=light]) body #tab-plan>#gipfelweg{display:block!important;position:absolute;inset:0 0 auto;margin:0;container-type:inline-size;aspect-ratio:1/1.72;pointer-events:none;z-index:1;color:#fff}
+#gipfelweg svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+#gipfelweg path{fill:none;stroke-linecap:round;stroke-linejoin:round}
+.weg-shadow{stroke:#040a16;stroke-opacity:.42;stroke-width:17;transform:translate(5px,8px)}
+.weg-ahead{stroke:#fff;stroke-opacity:.92;stroke-width:7;stroke-dasharray:1 17}
+#gipfelweg .weg-halo{stroke:#ffb052;stroke-opacity:.34;stroke-width:27}
+#gipfelweg .weg-done{stroke:url(#wegGold);stroke-width:10}
+.weg-spark{fill:#fff7e2;opacity:0;filter:drop-shadow(0 0 12px #ffc874)}
+:is(.weg-stop,.weg-me,.weg-goal){position:absolute;width:0;height:0;padding:0;margin:0;border:0;background:none;color:#fff;font:inherit}
+:is(.weg-stop,.weg-me) i{position:absolute;left:-6px;top:-6px;width:12px;height:12px;border-radius:50%;background:#0b1424;border:2.5px solid #fff;box-shadow:0 1px 6px #0009}
+.weg-stop.done i,.weg-stop.on i{background:#ffd694;border-color:#fff3d8}
+:is(.weg-stop,.weg-me) span{position:absolute;top:0;white-space:nowrap;font-size:12px;line-height:1.3;color:#fff;transform:translateY(-50%);text-shadow:0 1px 2px #000d,0 0 7px #000b,0 0 16px #000a}
+.weg-stop b{display:block;font-size:14px;font-weight:620;color:#fff;letter-spacing:-.01em}
+.right>span{left:17px}.left>span{right:17px;text-align:right}.low>span{left:14px;transform:translateY(13px)}.high>span{left:14px;transform:translateY(calc(-100% - 11px))}.highl>span{right:12px;text-align:right;transform:translateY(calc(-100% - 11px))}
+.weg-me{z-index:2}
+.weg-me i{left:-9px;top:-9px;width:18px;height:18px;border:3px solid #fff;background:#ff9d3d;box-shadow:0 0 0 5px #ffae5247,0 0 22px #ffad52}
+.weg-me span{padding:8px 13px 9px;border-radius:15px;background:#0a1220b8;border:1px solid #ffffff2e;-webkit-backdrop-filter:blur(9px);backdrop-filter:blur(9px);text-shadow:none;color:#d9dee8}
+.weg-me small{display:block;font-size:12px;color:#ffd694}
+.weg-me b{display:block;font-size:16px;font-weight:640;color:#fff;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.weg-me.right span{left:21px}.weg-me.left span{right:21px}.mute>span{display:none}
+.weg-goal{pointer-events:auto;cursor:pointer}
+.weg-goal i{position:absolute;left:-1.5px;top:-31px;width:3px;height:33px;border-radius:2px;background:#fff;box-shadow:0 0 12px #ffce86;transform-origin:50% 100%}
+.weg-goal i::before{content:'';position:absolute;left:3px;top:0;width:20px;height:14px;background:linear-gradient(100deg,#ffe2ac,#ff9d3d);clip-path:polygon(0 0,100% 24%,78% 50%,100% 82%,0 100%)}
+.weg-goal span{position:absolute;right:17px;bottom:-7px;width:max-content;max-width:62cqw;text-align:right;text-shadow:0 1px 4px #000b,0 0 18px #0009;padding:9px 0 9px 14px}
+.weg-goal b{display:block;font-size:19px;line-height:1.14;font-weight:660;letter-spacing:-.03em;text-wrap:balance}
+.weg-goal small{display:block;font-size:14px;margin-top:3px;color:#eef1f7;font-variant-numeric:tabular-nums}
+.weg-goal em{display:block;font-style:normal;font-size:14px;font-weight:620;color:#ffd694;margin-top:1px}
+.weg-goal:focus-visible span{outline:2px solid #ffd694;border-radius:10px}
+html[data-orbit="0"]:not([data-theme=light]) body .screen #tab-plan #gmPlan>.hdr{height:calc(min(100vw,430px)*1.69 - env(safe-area-inset-top))!important}
+/* Überschrift bleibt für Screenreader, sichtbar übernehmen Gipfel und Wochenschild */
+html[data-orbit="0"]:not([data-theme=light]) body .screen #tab-plan #gmPlan>.hdr>div:not(.word5,.hdr-actions){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+html[data-orbit="0"]:not([data-theme=light]) body #tab-plan #gmPlan .race4{display:none!important}
+html[data-orbit="0"]:not([data-theme=light]) body #tab-plan #gmPlan .focus5{min-height:0!important;background:none!important;padding:0!important;border:0!important;box-shadow:none!important;margin-bottom:10px}
+html[data-orbit="0"]:not([data-theme=light]) body #tab-plan #gmPlan .focus5::before,html[data-orbit="0"]:not([data-theme=light]) body #tab-plan #gmPlan .focus5::after{content:none!important}
+@keyframes weg-arrive{from{opacity:0;translate:0 26px}to{opacity:1;translate:0 0}}
+@media(prefers-reduced-motion:no-preference){
+  #tab-plan.arrive #gmPlan>*{animation:weg-arrive .7s cubic-bezier(.2,.7,.2,1) var(--arrive,800ms) backwards}
+}
+
+/* Startseite: Karten mit 10 % Deckkraft und 1,5 px Weichzeichnung */
+html[data-orbit]:not([data-theme=light]) body .screen #tab-heute#tab-heute#tab-heute#tab-heute#tab-heute :is(.card,.kcard,.pl-panel,.pl-route,.sun-days,.decision-hero,.goalbar,.simplecard,.next-row,.addmod,.batt,.banner,.trend-day,.mod-wide,.routine-card,.sc-card,.checkin-card,.ci-card,.orb-training):not(.x){
+  background:rgb(18 23 33 / .10)!important;-webkit-backdrop-filter:blur(1.5px)!important;backdrop-filter:blur(1.5px)!important;
+  border:1px solid #ffffff2b!important;box-shadow:none!important
+}
+html[data-orbit]:not([data-theme=light]) body .screen #tab-heute#tab-heute#tab-heute#tab-heute#tab-heute :is(.card,.kcard,.pl-panel,.sun-days,.addmod,.batt,.orb-training) :is(.card,.kcard,.simplecard,.next-row,.pl-route,.kpi,.mtile,.ls,.sun-hero){-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+html[data-orbit]:not([data-theme=light]) body .screen #tab-heute#tab-heute#tab-heute#tab-heute#tab-heute :is(.card,.kcard,.pl-panel,.sun-days,.addmod,.batt,.banner,.orb-training,.sectlabel){text-shadow:0 1px 3px #000b,0 0 12px #0007}
+html[data-orbit]:not([data-theme=light]) body .screen #tab-heute#tab-heute#tab-heute#tab-heute#tab-heute .cta.prim{text-shadow:none}
+
+html[data-orbit]:not([data-theme=light]) body .screen #tab-heute#tab-heute#tab-heute#tab-heute#tab-heute :is(.card,.kcard,.pl-panel) button:not(.pri,.prim,.on,.selected,.btn,.orb-toggle,.link4,.pl-btn,[aria-pressed=true],[aria-current]){background:rgb(18 23 33 / .10)!important;border:1px solid #ffffff3d!important}
+html[data-orbit]:not([data-theme=light]) body .screen #tab-heute#tab-heute#tab-heute#tab-heute#tab-heute #command .orb-training::before{opacity:.10!important}
+
+html[data-orbit]:not([data-theme=light]) body .screen #tab-heute#tab-heute#tab-heute#tab-heute#tab-heute #runReaction button{background:rgb(18 23 33 / .10)!important;border:1px solid #ffffff3d!important}
+
+/* Ladebildschirm: derselbe Berg wie auf der Startseite, die Route ist der Fortschritt */
+.splash,html.orvia-gated .splash{display:flex!important;justify-content:flex-end;background:#090a0d;overflow:hidden;transition:opacity .7s ease;z-index:500}
+.splash.gone{display:none!important}
+.sp-view{position:absolute;inset:0 0 auto;margin:auto;max-width:480px;aspect-ratio:1/1.42}
+.sp-view>i{position:absolute;inset:0;background:center/100% 100% no-repeat;-webkit-mask-image:linear-gradient(#000 58%,transparent);mask-image:linear-gradient(#000 58%,transparent)}
+.sp-night{background-image:url(../summit/winter-nacht.webp)!important}
+.sp-day{opacity:0;transition:opacity 1.5s ease}
+.sp-day.lit{opacity:1}
+.sp-view::after{content:'';position:absolute;inset:0;background:linear-gradient(#050e1e75,#050e1e33 12%,transparent 23%),linear-gradient(transparent 49%,#070a1050 73%,#080a0ee6 85%,#090a0d)}
+.sp-view svg{position:absolute;inset:0;width:100%;height:100%;z-index:1}
+.sp-view path{fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:0 1;transition:stroke-dasharray .9s cubic-bezier(.3,.1,.2,1)}
+.sp-halo{stroke:#ffb052;stroke-opacity:.35;stroke-width:16}.sp-line{stroke:#ffe0a6;stroke-width:5.5}
+.sp-top{fill:#fff6df;transform-box:fill-box;transform-origin:center;scale:0;transition:scale .45s cubic-bezier(.2,1.7,.4,1)}
+.sp-glow{fill:url(#spGlow);opacity:0;transform-box:fill-box;transform-origin:center;scale:.3;transition:scale .8s ease-out,opacity .5s}
+.splash.full .sp-top{scale:1}.splash.full .sp-glow{opacity:1;scale:1}
+.sp-ui{position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;padding:0 24px calc(env(safe-area-inset-bottom) + 13dvh);text-align:center;transition:opacity .35s,translate .5s}
+.sp-ui svg{width:62px;height:62px;overflow:visible}
+.sp-ui svg path{fill:none;stroke:#f3d399;stroke-linecap:round;stroke-linejoin:round;stroke-width:26;stroke-dasharray:1;stroke-dashoffset:0}
+.sp-name{font:660 27px/1 Inter,system-ui,sans-serif;letter-spacing:.27em;text-indent:.27em;color:#fff;margin-top:20px}
+.sp-claim{font:450 14px/1.4 Inter,system-ui,sans-serif;color:#c6cad3;margin-top:12px}
+.splash.leave .sp-ui,.splash.login .sp-ui{opacity:0;translate:0 12px}
+.splash.leave .sp-view svg,.splash.login .sp-view svg{opacity:0;transition:opacity .5s}
+.splash.leave{opacity:0;pointer-events:none;transition-delay:.12s}
+.orvia-gate{background:linear-gradient(#060b1599,#060a12d9 60%,#090a0d)!important}
+.orvia-gate .og-card{background:#0b1220c4;-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px)}
+@keyframes sp-draw{from{stroke-dashoffset:1}}
+@keyframes sp-in{from{opacity:0;translate:0 10px}}
+@media(prefers-reduced-motion:no-preference){
+  .sp-ui svg path{animation:sp-draw .9s cubic-bezier(.5,0,.2,1) .15s backwards}
+  .sp-ui svg path+path{animation-delay:.6s;animation-duration:.55s}
+  .sp-name{animation:sp-in .8s ease-out .35s backwards}.sp-claim{animation:sp-in .8s ease-out .55s backwards}
+}
+@media(prefers-reduced-motion:reduce){.sp-view path,.sp-day,.sp-top,.sp-glow{transition:none}}

@@ -865,7 +865,7 @@ input[type=range]::-webkit-slider-thumb{width:20px;height:20px;margin-top:-7px;b
    ORVIA · Phase 1 — Auth-Gate, Cloud-Sync, Konto  (Anbau)
    ============================================================ */
 /* App hinter dem Gate verstecken, bis Auth entschieden ist */
-html.orvia-gated .wrap, html.orvia-gated .tabbar, html.orvia-gated .splash{display:none!important}
+html.orvia-gated .wrap, html.orvia-gated .tabbar{display:none!important}
 
 /* ---- Invite/Login Gate ---- */
 .orvia-gate{position:fixed;inset:0;z-index:600;display:flex;align-items:center;justify-content:center;

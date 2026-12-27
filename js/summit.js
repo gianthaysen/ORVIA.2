@@ -1,7 +1,7 @@
 // ORVIA Summit · Steuerung: Tageszeit, Jahreszeit, Kamera, Qualitätsstufen, Energie.
 // Der Renderer läuft als Worker in js/gipfelpfad.js. Eine zweite Landschaft gibt es nicht mehr.
 ;(() => {
-  const root=document.documentElement, today=document.getElementById('tab-heute')
+  const root=document.documentElement, today=document.getElementById('tab-heute'), plan=document.getElementById('tab-plan')
   if(!today)return
   const clamp=(x,a,b)=>x<a?a:x>b?b:x, mix=(a,b,t)=>a+(b-a)*t, ease=t=>t*t*(3-2*t)
   const css=(k,v)=>layer.style.setProperty(k,v)
@@ -10,7 +10,12 @@
   const shade=document.createElement('div')
   shade.style.cssText='position:absolute;inset:0;background:#030c1d;opacity:0;will-change:opacity'
   canvas.style.willChange='transform'
-  layer.append(canvas,shade);today.before(layer)
+  // cam trägt Standbild, Panorama und Ebenen: Die Kamerafahrt bewegt nur dieses eine Element.
+  const cam=document.createElement('div');cam.className='summit-cam'
+  const back=document.createElement('canvas'),front=document.createElement('canvas'),cloud=document.createElement('div'),dusk=document.createElement('div')
+  back.className='summit-back';front.className='summit-front';cloud.className='summit-cloud';dusk.className='summit-dusk'
+  cloud.innerHTML='<i></i><i></i><i></i>'
+  cam.append(canvas,back,front);layer.append(cam,dusk,cloud,shade);today.before(layer)
   const still=matchMedia('(prefers-reduced-motion: reduce)')
   const flurry=document.createElement('div');flurry.className='summit-flurry';layer.append(flurry)
   let flurryOn=0
@@ -71,7 +76,7 @@
       period:s.elevation<-6?'nacht':s.elevation<9?(s.t<0?'morgen':'abend'):'tag'}
   }
   // Himmel als Platzhalter und Kontraststeuerung der weißen Schrift: ohne WebGL-Zugriff berechnet
-  /* v8-529 · Neuladen zeigt immer die aktuelle Landschaft.
+  /* v8-530 · Neuladen zeigt immer die aktuelle Landschaft.
      Bis v8-528 war der Platzhalter ein Bild des Vorgänger-Bergs. Er erschien bei jedem Start,
      sobald sich Tageszeit, Monat oder Version geändert hatten, und blieb nach Fehlern stehen.
      Jetzt stammen alle Bilder aus js/gipfelpfad.js, und das letzte fertige Bild liegt in voller
@@ -96,12 +101,12 @@
     canvas.toBlob(blob=>{if(blob)shelf('readwrite',s=>s.put({key,blob},'last')).catch(()=>{saved=''})},'image/jpeg',.92)
   }
   // Sofortbild vor dem ersten Rendern. Nur aus derselben Tageszeit, sonst greift das Standbild.
-  async function recall(target){
+  async function recall(target,force=false){
     try{
       const v=await shelf('readonly',s=>s.get('last'))
-      if(!v||v.key!==previewKey(env)||target!==canvas||detail||layer.classList.contains('rendered'))return false
+      if(!v||v.key!==previewKey(env)||target!==canvas||detail||!force&&layer.classList.contains('rendered'))return false
       const image=await createImageBitmap(v.blob)
-      if(target!==canvas||detail||layer.classList.contains('rendered')){image.close();return false}
+      if(target!==canvas||detail||!force&&layer.classList.contains('rendered')||force&&shown===lightKey(env)){image.close();return false}
       target.width=image.width;target.height=image.height
       target.getContext('2d',{alpha:false}).drawImage(image,0,0);image.close()
       pan();layer.classList.add('rendered','instant');layer.classList.remove('poster');return true
@@ -124,7 +129,7 @@
 
   /* ----------------------------------------------------------------- Kamera */
   const INTRO=4600
-  let intro=still.matches?1:0,scroll=0,time=(Date.now()/1000)%5400
+  let intro=1,scroll=0,time=(Date.now()/1000)%5400
   let flight=null                                           // {from,to,t,ms}
   const lerp3=(a,b,t)=>a.map((x,i)=>mix(x,b[i],t))
   // Render the full horizontal field once. The viewport pans over it at
@@ -137,7 +142,7 @@
   let pane,wideMode,offset,drift,nativeFailed=false
   // Only the horizontal translation follows scroll. One panorama for the whole timeline.
   function followScroll(wide){
-    if(!wide||still.matches||intro<1||pane!==canvas){
+    if(!wide||still.matches||intro<1||pane!==canvas||inPlan){
       drift?.cancel();drift=null
       return false
     }
@@ -187,6 +192,45 @@
     return {eye:lerp3(c.eye,f.eye,k),lens:mix(c.lens,f.lens,k),horizon:mix(c.horizon,f.horizon,k),yaw:mix(c.yaw,f.yaw,k)}
   }
 
+  /* ------------------------------------------------- Kamerafahrt Heute → Plan
+     Zoom um FLY.zoom auf die Wand. Das 4K-Panorama hat dafür genug Reserve: Der Zielausschnitt
+     braucht keine Hochrechnung. Nahe Bäume liegen auf einer eigenen Ebene und ziehen schneller
+     vorbei als der Berg. Alle Bewegungen sind reine transform- und opacity-Animationen. */
+  const FLY={x:.267,y:0,zoom:1.9,ms:1650}
+  let inPlan=false,runs=null,landed=0
+  function moves(){
+    const z=FLY.zoom,o={duration:FLY.ms,fill:'both',easing:'cubic-bezier(.58,.02,.14,1)'}
+    const a=[
+      cam.animate([{transform:'translate3d(0,0,0) scale(1)'},{transform:`translate3d(${(-(FLY.x-.035)*z*100).toFixed(2)}%,${(-FLY.y*z/1.42*100).toFixed(2)}%,0) scale(${z})`}],o),
+      front.animate([{transform:'translate3d(0,0,0) scale(1)',opacity:1},{opacity:1,offset:.40},{opacity:0,offset:.74},{transform:'translate3d(0,30%,0) scale(2.7)',opacity:0}],o),
+      back.animate([{opacity:1},{opacity:1,offset:.80},{opacity:0}],{...o,easing:'linear'}),
+      dusk.animate([{opacity:0},{opacity:1}],o)
+    ]
+    ;[...cloud.children].forEach((c,i)=>a.push(c.animate([{transform:'translate3d(0,0,0) scale(.7)',opacity:0},{opacity:[.55,.42,.5][i],offset:.42},{transform:`translate3d(${[-46,40,-8][i]}%,${[26,18,48][i]}%,0) scale(${[2.6,2.9,3.2][i]})`,opacity:0,offset:.9},{transform:'scale(3.2)',opacity:0}],{...o,easing:'cubic-bezier(.45,0,.4,1)'})))
+    a.forEach(x=>x.pause());return a
+  }
+  // to: Plan ja/nein · from: Startpunkt 0–1, wenn man aus einem anderen Bereich kommt
+  function fly(to,from){
+    if(!runs)runs=moves()
+    inPlan=to;layer.classList.toggle('plan',to);offset=null;pan()
+    if(veil>0||to){shade.style.opacity='0';veil=0}
+    const slow=still.matches,end=to?FLY.ms:0
+    for(const a of runs){
+      if(from!=null)a.currentTime=from*FLY.ms
+      if(slow){a.pause();a.currentTime=end;continue}
+      a.playbackRate=to?1:-1.3
+      if(a.currentTime===end||a.currentTime===null&&!to){a.pause();a.currentTime=end}else a.play()
+    }
+    layer.classList.add('flying');clearTimeout(landed);landed=setTimeout(()=>layer.classList.remove('flying'),slow?0:FLY.ms+60)
+    dispatchEvent(new CustomEvent('orvia:summit-flight',{detail:{plan:to,ms:slow?0:Math.round(FLY.ms*(1-(from||0)))}}))
+  }
+  function settle(){                                        // Lage ohne Bewegung herstellen
+    if(!runs&&!inPlan)return
+    if(!runs)runs=moves()
+    for(const a of runs){a.pause();a.currentTime=inPlan&&!detail?FLY.ms:0}
+    layer.classList.toggle('plan',inPlan&&!detail);layer.classList.remove('flying')
+  }
+
   /* --------------------------------------------------------------- Qualität */
   // Re-evaluate each session. Never carry a throttled thermal state into tomorrow.
   const nativeScale=Math.min(3,Math.max(1,devicePixelRatio||1))
@@ -225,6 +269,7 @@
       fast=slow=0;step--
     }
   }
+  const VEIL=.60                                            // trägt die Schrift auf den fast klaren Glaskarten
   let cssWidth=0
   function size(){
     if(!cssWidth)cssWidth=layer.clientWidth
@@ -244,9 +289,10 @@
   /* ----------------------------------------------------------------- Ablauf */
   let scene=null,loading=false,failed=false,queued=false,last=0,drawn=0,touched=performance.now(),veil=-1,dirty=true,timer=0,route=null
   let detail=null,onStage=false,freeze=false
-  const active=()=>!document.hidden&&root.dataset.orbit==='0'&&root.dataset.theme!=='light'&&(!!detail||!today.classList.contains('hide'))&&!root.classList.contains('orvia-gated')
+  const inPlanTab=()=>!!plan&&!plan.classList.contains('hide')
+  const active=()=>!document.hidden&&root.dataset.orbit==='0'&&root.dataset.theme!=='light'&&(!!detail||!today.classList.contains('hide')||inPlanTab())&&!root.classList.contains('orvia-gated')
   function goal(){
-    if(still.matches)return 0
+    if(still.matches||inPlan)return 0
     const limit=Math.max(1,document.scrollingElement.scrollHeight-innerHeight)
     const t=clamp(scrollY/limit,0,1)
     return t*(1.55-.55*t)
@@ -254,7 +300,7 @@
   function frame(t){
     queued=false;if(!active()){last=drawn=0;continuous=false;stalls=0;return}
     const targetScroll=detail||failed||!scene?0:goal()
-    const reading=detail?0:clamp((scrollY-55)/120,0,1);if(reading!==veil){shade.style.opacity=String(.46*reading);veil=reading}
+    const reading=detail||inPlan?0:clamp((scrollY-55)/120,0,1);if(reading!==veil){shade.style.opacity=String(VEIL*reading);veil=reading}
     if(failed){if(t-envAt>45e3){env=world();envAt=t;tint()}clearTimeout(timer);timer=setTimeout(schedule,60000);return}
     if(!scene){boot();return}
     const gap=last?t-last:16,dt=Math.min(gap,60);last=t
@@ -348,6 +394,29 @@
         const k=clamp(t,0,1)*(path.length-1),i=Math.floor(k)
         return lerp3(path[i],path[Math.min(i+1,path.length-1)],k-i)
       }
+      // Vorder- und Hintergrund für die Kamerafahrt, erst wenn das Hauptbild steht
+      let layers=[]
+      function patch(){
+        if(closed||busy||!layers.length||still.matches)return
+        if(!active()||detail){setTimeout(patch,3000);return}
+        const s=layers.shift(),w=tier>1?1180:1532,h=Math.round(w*.7/2)*2
+        busy=true
+        timeout=setTimeout(()=>abort('Bild nicht verfügbar'),120000)
+        worker.onmessage=({data:{parts}})=>{
+          clearTimeout(timeout);busy=false
+          const c=s.part===1?back:front
+          if(c.width!==w||c.height!==h){c.width=w;c.height=h}
+          const g=c.getContext('2d');g.clearRect(0,0,w,h)
+          for(const p of parts){g.drawImage(p.image,p.x,p.y);p.image.close()}
+          c.dataset.ready='1'
+          if(back.dataset.ready&&front.dataset.ready)layer.classList.add('deep')
+          const next=pending;pending=null
+          if(next&&next.id===stageId&&active())send(next.s)
+          else if(layers.length)setTimeout(patch,120)
+        }
+        worker.postMessage({...s,camera:map({...s.camera}),width:w,height:h,aspect:WIDE/1.42,samples:8,snowfall:0,
+          view:[.035/WIDE,1-1.12/1.42,1/WIDE,.70/1.42]})
+      }
       function send(s){
         if(closed)return
         if(busy){pending={s,id:stageId};return}
@@ -363,7 +432,7 @@
             if(target.width!==width||target.height!==height){target.width=width;target.height=height}
             for(const p of parts)ctx.drawImage(p.image,p.x,p.y)
             shown=mark;reading={ms:Math.round(ms),width,height}
-            if(saveHome)setTimeout(()=>remember(previewKey(s)),400)
+            if(saveHome){setTimeout(()=>remember(previewKey(s)),400);if(!fixed)layers=[{...s,part:1},{...s,part:2}]}
             if(s.route){
               ctx.save();ctx.globalAlpha=s.route.alpha;ctx.lineWidth=width*.006;ctx.lineCap='round'
               for(let i=1;i<=80;i++){
@@ -379,6 +448,7 @@
           busy=false
           const next=pending;pending=null
           if(next&&next.id===stageId&&active())send(next.s)
+          else if(layers.length)setTimeout(patch,250)
         }
       }
       worker.onmessage=({data})=>{
@@ -424,10 +494,10 @@
   watchCanvas();tint()
   // Linked motion doesn't need JS camera updates or a document layout read.
   addEventListener('scroll',()=>{
-    if(!onStage||detail)return
+    if(!onStage||detail||inPlan)return
     if(drift&&!flight&&!still.matches){
       const amount=clamp((scrollY-55)/120,0,1)
-      if(amount!==veil){shade.style.opacity=String(.46*amount);veil=amount}
+      if(amount!==veil){shade.style.opacity=String(VEIL*amount);veil=amount}
       return
     }
     touched=performance.now();schedule()
@@ -457,6 +527,7 @@
   }
   function look(){
     const visible=active()
+    if(visible&&!detail&&inPlanTab()!==inPlan)fly(!inPlan,onStage?undefined:inPlan?0:.45)
     if(visible&&!onStage)enterStage()
     if(visible)schedule()
     else{clearTimeout(timer);continuous=false;last=drawn=0}
@@ -469,6 +540,8 @@
       detail=panel
       if(detail)detail.prepend(layer)
       else today.before(layer)
+      settle()
+      if(!detail)recall(canvas,true)                        // Panorama sofort zurück, statt des Detailbilds
       onStage=false
     }
     look()
@@ -519,7 +592,7 @@
         const enough=events>=12&&moving.reduce((a,b)=>a+b,0)>=1800
         const result=enough?stats(moving):'Zu wenig gescrollt'
         const base=idleMoved?'Bewegung erkannt':stats(idle)
-        report='Ruhe '+base+'\nScrollen '+result+'\n'+moving.length+' Intervalle · '+(still.matches?'Bewegung reduziert':drift?'Scroll-Timeline':'JS')+' · v8-529'
+        report='Ruhe '+base+'\nScrollen '+result+'\n'+moving.length+' Intervalle · '+(still.matches?'Bewegung reduziert':drift?'Scroll-Timeline':'JS')+' · v8-530'
         badge.style.whiteSpace='pre-line'
         badge.style.textAlign='center'
         badge.style.width='min(82vw,330px)'
@@ -557,6 +630,7 @@
   const watch=new MutationObserver(look)
   watch.observe(root,{attributes:true,attributeFilter:['class']})
   watch.observe(today,{attributes:true,attributeFilter:['class']})
+  if(plan)watch.observe(plan,{attributes:true,attributeFilter:['class']})
   if(window.ResizeObserver)new ResizeObserver(resized).observe(layer)
   syncStage()
 
@@ -577,7 +651,9 @@
     /** Tages- und Jahreszeit prüfen: preview('2026-10-20T07:10') · zurück: preview().
         fx: Bitmaske der zwölf Techniken, 4095 = alle */
     preview(d,fx=null){fixed=d?new Date(d):null;fxTest=fx;env=world();envAt=performance.now();tint();dirty=true;wake();return env},
-    get state(){return {reading,renderWidth:canvas.width,renderHeight:canvas.height,ready:!!scene,failed,freeze,step,intro,scroll,env,stats:scene&&scene.stats}}
+    /** Läuft beim Wechsel auf den Plan eine Kamerafahrt? */
+    get flies(){return active()&&!still.matches},
+    get state(){return {deep:layer.classList.contains('deep'),inPlan,reading,renderWidth:canvas.width,renderHeight:canvas.height,ready:!!scene,failed,freeze,step,intro,scroll,env,stats:scene&&scene.stats}}
   }
   window.ORVIA=window.ORVIA||{};window.ORVIA.summit=api
 })()
