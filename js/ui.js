@@ -6063,7 +6063,61 @@ function renderTopAvatar(){const el=document.getElementById('tbAvatarInner');if(
   var src=(window.ORVIA&&ORVIA.avatarStore&&ORVIA.avatarStore.currentSrc)?ORVIA.avatarStore.currentSrc():(p.avatar||null);
   if(src)el.innerHTML='<img src="'+(typeof escH==='function'?escH(src):src)+'" alt="">';
   else el.textContent=((p.name||'O').trim()[0]||'O').toUpperCase();}
-function showTab(name){
+/* v8-531 · Frische der Seiten Heute und Plan.
+   renderDay()/renderPlan() liefen bei JEDEM Tabwechsel synchron, auch ohne neue Daten, und erzeugten dann
+   exakt dasselbe HTML. Jetzt zaehlt ein Stand hoch, sobald sich Daten aendern (save, Profil, Aktivitaeten,
+   Hydration, Wochenplan, Rueckkehr in die App). Neu gerechnet wird nur bei abweichendem Stand, neuem Tag
+   oder nach fuenf Minuten. Das bestehende Verhalten aller anderen Aufrufer bleibt unveraendert. */
+var _pageFresh=(function(){
+  var rev=1,done={},timer=0;
+  function key(){return rev+'|'+(typeof cur!=='undefined'?cur:'')+'|'+todayStr();}
+  function wrap(name,page){var f=window[name];if(typeof f!=='function')return;
+    window[name]=function(){var r=f.apply(this,arguments);if(page)done[page]={k:key(),t:Date.now()};else bump();return r;};}
+  function stale(page){var d=done[page];return !d||d.k!==key()||Date.now()-d.t>3e5;}
+  function idle(fn){window.requestIdleCallback?requestIdleCallback(fn,{timeout:4000}):setTimeout(fn,60);}
+  /* Plan im Leerlauf vorbereiten, solange Heute offen ist */
+  function prepare(){clearTimeout(timer);timer=setTimeout(function(){idle(function(){
+    var S=window.ORVIA&&ORVIA.summit,h=document.getElementById('tab-heute');
+    /* Noch gesperrt oder unterwegs: spaeter erneut. Andere Hintergruende brauchen keine Vorbereitung. */
+    if(!S||!S.flies||S.travelling){if(S&&(S.travelling||document.documentElement.classList.contains('orvia-gated')))prepare();return;}
+    if(h&&!h.classList.contains('hide')&&stale('plan'))try{renderPlan();}catch(e){}
+    if(ORVIA.gipfelweg)try{ORVIA.gipfelweg.prepare();}catch(e){}
+  });},900);}
+  function bump(){rev++;prepare();}
+  return {stale:stale,idle:idle,prepare:prepare,bump:bump,init:function(){
+    wrap('renderDay','heute');wrap('renderPlan','plan');wrap('save');
+    ['orvia:profile-updated','orvia:activity-updated','orvia:activities-pulled','orvia:week-plan-loaded','orvia:hydration-end','orvia:auth-ready','orvia:onboarding-completed'].forEach(function(k){window.addEventListener(k,bump);});
+    document.addEventListener('visibilitychange',function(){if(!document.hidden)bump();});
+    prepare();}};
+})();
+window.addEventListener('load',function(){_pageFresh.init();});
+/* Kamerafahrt Heute ↔ Plan: Im Tippmoment starten nur Animationen. Seitentausch bei unsichtbarem Inhalt,
+   Neuberechnung (falls noetig) erst nach der Ankunft. true = uebernommen. */
+function _summitTab(name){
+  var S=window.ORVIA&&ORVIA.summit;
+  if(!S||!S.travel||(name!=='heute'&&name!=='plan')||(typeof profileOpen==='function'&&profileOpen()))return false;
+  var now=document.querySelector('#tab-heute:not(.hide),#tab-plan:not(.hide)');
+  if(!now||!S.flies)return false;
+  if(!S.travelling&&now.id==='tab-'+name)return false;
+  var ok=S.travel(name,{
+    swap:function(){
+      flushAuto();
+      if(name==='plan'){var g=document.getElementById('gmPlan');if(g&&!g.childElementCount)try{renderPlan();}catch(e){}}
+      document.getElementById('tab-'+(name==='plan'?'heute':'plan')).classList.add('hide');
+      document.getElementById('tab-'+name).classList.remove('hide');
+      window.scrollTo(0,0);
+    },
+    land:function(){
+      if(!_pageFresh.stale(name))return;
+      if(name==='plan'){try{renderPlan();}catch(e){}return;}
+      _pageFresh.idle(function(){var h=document.getElementById('tab-heute');if(!S.travelling&&h&&!h.classList.contains('hide'))try{renderDay();}catch(e){}});
+    }});
+  if(ok)document.querySelectorAll('.tabbar button').forEach(function(x){x.classList.toggle('on',x.dataset.tab===name);});
+  return ok;
+}
+function showTab(name,smooth){
+  if(smooth&&_summitTab(name))return;
+  try{if(window.ORVIA&&ORVIA.summit&&ORVIA.summit.halt)ORVIA.summit.halt();}catch(e){}
   // PERF-INSTRUMENTIERUNG (Audit 2026-07-15): misst nur den SYNCHRONEN Teil des Tabwechsels.
   // Renderer wie renderDash/renderMuscleVolume stoßen zusätzliche async Arbeit an, die hier
   // NICHT erfasst ist (separat instrumentiert in renderMuscleVolume/gymPipelineAsync).
@@ -6079,7 +6133,7 @@ function showTab(name){
   // einen inkonsistenten Zustand hinterlassen (Button aktiv, Panel leer/falsch).
   function _safe(fn){var _t=_P.now();try{fn();}catch(e){try{console.error('[ORVIA showTab] Renderer-Fehler:',name,e&&e.message);}catch(_){}}_P.mark('showTab('+name+'): renderer (sync part)',_t);}
   if(name==='heute')_safe(renderDay);           // P1: Heute bei jedem Öffnen frisch
-  if(name==='plan'){if(window.ORVIA&&ORVIA.summit&&ORVIA.summit.flies&&document.getElementById('gmPlan')&&document.getElementById('gmPlan').childElementCount)setTimeout(function(){var tp=document.getElementById('tab-plan');if(tp&&!tp.classList.contains('hide'))_safe(renderPlan);},90);else _safe(renderPlan);}   /* v8-530: Kamerafahrt beginnt sofort, der Plan rechnet zwei Bilder spaeter */
+  if(name==='plan'){_safe(renderPlan);}
   if(name==='dash')_safe(renderDash);
   if(name==='hist')_safe(renderHist);if(name==='akt')_safe(renderAkt);
   if(name==='training'&&window.ORVIA&&window.ORVIA.workoutUI&&window.ORVIA.workoutUI.renderHub)_safe(window.ORVIA.workoutUI.renderHub);
@@ -6125,7 +6179,7 @@ function showTab(name){
     if(typeof profileOpen==='function'&&profileOpen()&&typeof closeProfile==='function')closeProfile();
     lastTab=name;
     var b=btnOf(name);if(b){b.classList.add('pop');setTimeout(function(){try{b.classList.remove('pop');}catch(e){}},400);}
-    showTab(name);markOn(name);syncInd();
+    showTab(name,true);markOn(name);syncInd();
     /* Signal fuer die Scroll-Komprimierung: showTab scrollt nach oben, die Bar muss
        dann wieder voll ausgefahren sein. Ein Event statt einer direkten Kopplung —
        der Tabwechsel kennt die Bar-Optik nicht. */

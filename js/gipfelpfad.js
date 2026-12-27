@@ -1,6 +1,6 @@
-// ORVIA Gipfelpfad 03.1. Fotorealistischer Renderer im Worker. Berggeometrie unverändert aus 02.2.
+// ORVIA Gipfelpfad 03.2. Fotorealistischer Renderer im Worker. Berggeometrie unverändert aus 02.2.
 'use strict'
-const cv=new OffscreenCanvas(2,2),gl=cv.getContext('webgl2',{alpha:true,antialias:false,depth:false,preserveDrawingBuffer:false,powerPreference:'high-performance'})
+const cv=new OffscreenCanvas(2,2),gl=cv.getContext('webgl2',{alpha:false,antialias:false,depth:false,preserveDrawingBuffer:false,powerPreference:'high-performance'})
 function fail(msg){throw Error(msg)}
 if(!gl)fail('WebGL 2 erforderlich')
 if(!gl.getExtension('EXT_color_buffer_float')&&!gl.getExtension('EXT_color_buffer_half_float'))fail('HDR-Ziel fehlt')
@@ -314,7 +314,7 @@ texture(U.snowy,RGBA8,512,512,snowTile,{mip:1,s:gl.REPEAT,t:gl.REPEAT})
 /* ================================================================= Shader */
 const COMMON=`
 uniform sampler2D rock,snowy,skymap;uniform highp sampler2DShadow shade;
-uniform vec3 L,LS,sunC,cloudC,moonC,E;uniform vec3 SH[9];uniform vec4 eye,crop,tile;uniform float level,frameId,snow,autumn,melt,haze,mist,altitude,dark,time,shutter;uniform int fx,part;uniform bool mirror,shadow;
+uniform vec3 L,LS,sunC,cloudC,moonC,E;uniform vec3 SH[9];uniform vec4 eye,crop,tile;uniform float level,frameId,snow,autumn,melt,haze,mist,altitude,dark,time,shutter;uniform int fx;uniform bool mirror,shadow;
 #define ON(n) (((fx>>n)&1)==1)
 float hash(vec2 p){vec3 a=fract(vec3(p.xyx)*.1031);a+=dot(a,a.yzx+33.33);return fract((a.x+a.y)*a.z);}
 float grain(vec2 p,float k){return fract(52.9829189*fract(dot(p+5.588238*k,vec2(.06711056,.00583715))));}
@@ -392,7 +392,6 @@ void relief(sampler2D t,vec3 p,vec3 w,float f,float amp){
  bend+=amp*(w.x*vec3(0.,A.z,A.y)+w.y*vec3(B.y,0.,B.z)+w.z*vec3(C.y,C.z,0.));}
 void main(){
  if(shadow){col=vec4(1.);return;}
- if(part==2&&W.z<2.16)discard;
  if(mirror&&W.y<.106)discard;
  vec3 Nm=normalize(N);if(kind==6&&snow>.44)discard;
  vec3 V=normalize(E-W);float far=length(E-W);
@@ -473,7 +472,6 @@ void main(){int i=gl_VertexID;vec2 c=vec2(i==1||i==3||i==4?1.:0.,i==2||i==4||i==
  if(shadow){gl_Position=vec4(lightSpace(p),1.);return;}gl_Position=project(p);}`,`
 in vec3 W,B;in vec2 q;flat in vec4 T;flat in vec3 R0,F0;out vec4 col;uniform sampler2D forest,forest2;uniform float treeN;
 void main(){
- if(!shadow&&!mirror&&(part==1&&B.z>1.45||part==2&&B.z<=1.45))discard;
  if(mirror&&W.y<.106)discard;
  bool flip=T.y<0.;vec2 t=vec2(flip?1.-q.x:q.x,q.y);vec2 cell=vec2(mod(T.x,6.),floor(T.x/6.));
  vec2 uv=(cell+vec2(clamp(t.x,.006,.994),1.-clamp(t.y,.003,.997)))/vec2(6.,2.);
@@ -534,7 +532,7 @@ void main(){
 /* ------------------- Volumenlicht, Dunst, Schneeflug; summiert Teilbilder */
 const AIR=program(FULL,`in vec2 uv;out vec4 col;uniform sampler2D color,depthT;uniform float snowfall,aspect;
 void main(){
- vec4 src=texelFetch(color,ivec2(gl_FragCoord.xy),0);if(part==2&&src.a<.5){col=vec4(0.);return;}vec3 c=min(src.rgb,vec3(60.));float z=texelFetch(depthT,ivec2(gl_FragCoord.xy),0).r;
+ vec4 src=texelFetch(color,ivec2(gl_FragCoord.xy),0);vec3 c=min(src.rgb,vec3(60.));float z=texelFetch(depthT,ivec2(gl_FragCoord.xy),0).r;
  vec2 n=((uv*2.-1.)-tile.zw)/tile.xy;vec2 q=vec2((n.x-crop.x)/eye.z,(n.y-crop.y)/eye.w)/3.7;
  vec3 f=-vec3(sin(eye.x)*cos(eye.y),sin(eye.y),cos(eye.x)*cos(eye.y)),r=vec3(cos(eye.x),0.,-sin(eye.x)),u=cross(-f,r);
  float ndc=z*2.-1.,view=z>.99999?9.:(.12*1.012+.02)/(1.012-ndc);
@@ -563,7 +561,7 @@ vec3 film(vec3 x){ // ACES nach Hill
  x=mat3(.59719,.07600,.02840,.35458,.90834,.13383,.04823,.01566,.83777)*x;vec3 a=x*(x+.0245786)-.000090537,b=x*(.983729*x+.4329510)+.238081;x=a/b;
  return clamp(mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602)*x,0.,1.);}
 void main(){
- vec4 sum=texelFetch(accum,ivec2(gl_FragCoord.xy),0)/frames;float al=part==2?clamp(sum.a,0.,1.):1.;vec3 c=sum.rgb/max(al,.002);vec2 g=uv*spot.xy+spot.zw;
+ vec4 sum=texelFetch(accum,ivec2(gl_FragCoord.xy),0)/frames;vec3 c=sum.rgb;vec2 g=uv*spot.xy+spot.zw;
  c+=texture(glare,g).rgb*.085;c*=exposure;
  if(ON(11)){
   c=film(c*1.32);float l=dot(c,vec3(.2126,.7152,.0722));
@@ -572,7 +570,7 @@ void main(){
  }else c=1.-exp(-c);
  c=mix(12.92*c,1.055*pow(max(c,vec3(1e-5)),vec3(1./2.4))-.055,step(.0031308,c));
  float n=hash(gl_FragCoord.xy+frames*3.1)+hash(gl_FragCoord.yx+71.)-1.;c+=n*(1./255.+(ON(11)?.0055:0.));
- col=vec4(clamp(c,0.,1.)*al,al);}`)
+ col=vec4(c,1.);}`)
 
 /* ================================================================ Puffer */
 const vb=(loc,data,n,type=gl.FLOAT,norm=false,stride=0,off=0,buf)=>{const b=buf||gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);if(!buf)gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,n,type,norm,stride,off);return b}
@@ -644,13 +642,15 @@ path.reverse()
 const halton=(i,b)=>{let f=1,r=0;while(i>0){f/=b;r+=f*(i%b);i=Math.floor(i/b)}return r}
 const pause=()=>new Promise(r=>{const c=new MessageChannel();c.port1.onmessage=()=>r();c.port2.postMessage(0)})
 // Kurze Atempause je Teilbild: Die Oberfläche der App behält Vorrang vor der Grafikkarte.
-async function breathe(){const s=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);gl.flush();for(let k=0;k<4000;k++){const q=gl.clientWaitSync(s,0,0);if(q===gl.ALREADY_SIGNALED||q===gl.CONDITION_SATISFIED)break;if(q===gl.WAIT_FAILED)break;await new Promise(r=>setTimeout(r,3))}gl.deleteSync(s);await pause()}
+async function breathe(){const s=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);gl.flush();for(let k=0;k<4000;k++){const q=gl.clientWaitSync(s,0,0);if(q===gl.ALREADY_SIGNALED||q===gl.CONDITION_SATISFIED)break;if(q===gl.WAIT_FAILED)break;await new Promise(r=>setTimeout(r,3))}gl.deleteSync(s);await pause();while(hold)await new Promise(r=>wakers.push(r))}
+// Während einer Kamerafahrt gehört die Grafikkarte der App: laufende Bilder warten zwischen zwei Teilbildern.
+let hold=false,wakers=[]
 let sunKey='',day=null
 const mix3=(a,b,t)=>a+(b-a)*t
 async function paint(data){
- const {width,height,camera,hour,elevation,azimuth,time,season,snowfall=0,part=0}=data,fx=data.fx??4095,[VX0,VY0,VW,VH]=data.view||[0,0,1,1]
+ const {width,height,camera,hour,elevation,azimuth,time,season,snowfall=0}=data,fx=data.fx??4095
  const samples=(fx>>5&1)||(fx>>10&1)?(data.samples||12):max(4,(data.samples||12)>>1)
- const {yaw,pitch,level,zoom:z,shift}=camera,rise=camera.rise||0,a=data.aspect||width/height
+ const {yaw,pitch,level,zoom:z,shift}=camera,rise=camera.rise||0,a=width/height
  const moonLight=data.moonLight??.5,dark=min(1,max(0,(-elevation-1.5)/6))
  const lit=min(1,max(0,(elevation+7)/14)),blend=lit*lit*(3-2*lit)
  // Lichtrichtung unverändert: seitlich, damit das Relief zeichnet
@@ -672,7 +672,7 @@ async function paint(data){
   gl.uniform3fv(l('L'),L);gl.uniform3fv(l('LS'),LS);gl.uniform3fv(l('sunC'),sunC);gl.uniform3fv(l('cloudC'),sunC.map((x,j)=>x*(1-.0*j)));gl.uniform3f(l('moonC'),.35*moonLight,.42*moonLight,.55*moonLight);gl.uniform3fv(l('E'),mir?[E[0],.214-E[1],E[2]]:E);gl.uniform3fv(l('SH[0]'),day.sh.flat())
   gl.uniform4f(l('eye'),yaw,pitch,zx,z);gl.uniform4f(l('crop'),shift,rise,0,0);gl.uniform4fv(l('tile'),tileV||[1,1,0,0])
   for(const [k,v] of Object.entries({level,frameId:frame,snow:season.winter,autumn:season.autumn,melt:season.melt||0,haze:base.haze,mist:base.mist,altitude:elevation,dark,time:time%5400,shutter,aspect:a,hour,lunar:6.283185*(data.moon?.[3]??.5),ice:min(1,max(0,(season.winter-.55)/.3)),snowfall}))gl.uniform1f(l(k),v)
-  gl.uniform1i(l('fx'),fx);gl.uniform1i(l('part'),mir||sh?0:part);gl.uniform1i(l('mirror'),mir?1:0);gl.uniform1i(l('shadow'),sh?1:0)
+  gl.uniform1i(l('fx'),fx);gl.uniform1i(l('mirror'),mir?1:0);gl.uniform1i(l('shadow'),sh?1:0)
  }
  const full=(P,t,...r)=>{use(P,0,0,...r);gl.bindVertexArray(empty);gl.drawArrays(gl.TRIANGLES,0,3)}
  function scene(mir,sh,tileV){
@@ -693,8 +693,8 @@ async function paint(data){
   // Kachel samt Versatz unterhalb eines Pixels
   const [tx,ty,tw,thh]=rect,sx=1/tw,sy=1/thh,T=[sx,sy,-(2*tx+tw-1)*sx+(u-.5)*2/W,-(2*ty+thh-1)*sy+(v-.5)*2/H]
   unbind(U.color,U.depthT);gl.bindFramebuffer(gl.FRAMEBUFFER,out.scene.f);gl.viewport(0,0,W,H);gl.clearColor(0,0,0,0);gl.clear(gl.DEPTH_BUFFER_BIT|gl.COLOR_BUFFER_BIT)
-  if(part!==2)backdrop(0,T);scene(0,0,T)
-  if(part!==2){use(LAKE,0,0,T);gl.uniform4fv(LAKE.loc('mcrop'),mcrop);gl.bindVertexArray(land);gl.drawElements(gl.TRIANGLES,6,gl.UNSIGNED_INT,lakeFirst*4)}
+  backdrop(0,T);scene(0,0,T)
+  use(LAKE,0,0,T);gl.uniform4fv(LAKE.loc('mcrop'),mcrop);gl.bindVertexArray(land);gl.drawElements(gl.TRIANGLES,6,gl.UNSIGNED_INT,lakeFirst*4)
   bind(U.color,out.scene.t);bind(U.depthT,out.scene.d);unbind(U.accum);gl.bindFramebuffer(gl.FRAMEBUFFER,out.sum.f);gl.disable(gl.DEPTH_TEST);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);full(AIR,0,T);gl.disable(gl.BLEND)
   if(gl.isContextLost())fail('Kontext verloren')
   await breathe()
@@ -704,7 +704,7 @@ async function paint(data){
  const clear=t=>{gl.bindFramebuffer(gl.FRAMEBUFFER,t.f);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT)}
  // Vorlauf in Vorschaugröße: liefert den Lichthof für alle Kacheln
  const pw=Math.round(width/6),ph=Math.round(height/6),pre={scene:make(U.color,HDR,pw,ph,U.depthT),sum:make(U.accum,HDR,pw,ph)}
- clear(pre.sum);for(let i=0;i<2;i++)await sub(i,2,pw,ph,[VX0,VY0,VW,VH],pre)
+ clear(pre.sum);for(let i=0;i<2;i++)await sub(i,2,pw,ph,[0,0,1,1],pre)
  const b1=make(U.glare,HDR,pw>>1,ph>>1),b2=make(U.color,HDR,pw>>1,ph>>1);gl.viewport(0,0,b1.w,b1.h)
  const soft=(src,dst,dx,dy,cut)=>{bind(U.color,src.t);unbind(U.glare);gl.bindFramebuffer(gl.FRAMEBUFFER,dst.f);use(BLUR,0,0);gl.uniform2f(BLUR.loc('dir'),dx/b1.w,dy/b1.h);gl.uniform1f(BLUR.loc('cut'),cut);gl.bindVertexArray(empty);gl.drawArrays(gl.TRIANGLES,0,3)}
  soft(pre.sum,b1,1,0,.9/exposure);soft(b1,b2,0,1,0);soft(b2,b1,2.5,0,0);soft(b1,b2,0,2.5,0);bind(U.glare,b2.t)
@@ -712,18 +712,21 @@ async function paint(data){
  const big={scene:make(U.color,HDR,W,H,U.depthT),sum:make(U.accum,HDR,W,H)},parts=[]
  cv.width=W;cv.height=H
  for(let y=0;y<rows;y++)for(let x=0;x<cols;x++){
-  const cell=[x*W/width,1-(y+1)*H/height,W/width,H/height],rect=[VX0+cell[0]*VW,VY0+cell[1]*VH,cell[2]*VW,cell[3]*VH];clear(big.sum);gl.viewport(0,0,W,H)
+  const cell=[x*W/width,1-(y+1)*H/height,W/width,H/height],rect=cell;clear(big.sum);gl.viewport(0,0,W,H)
   for(let i=0;i<samples;i++){if(newest&&newest!==data){made.forEach(t=>t.free());return null}await sub(i,samples,W,H,rect,big)}
   unbind(U.color);bind(U.accum,big.sum.t);bind(U.glare,b2.t);gl.bindFramebuffer(gl.FRAMEBUFFER,null);gl.viewport(0,0,W,H)
   use(GRADE,0,0);for(const [k,v] of Object.entries({frames:samples,exposure,warm:1-dark}))gl.uniform1f(GRADE.loc(k),v);gl.uniform4f(GRADE.loc('spot'),cell[2],cell[3],cell[0],cell[1]);gl.bindVertexArray(empty);gl.drawArrays(gl.TRIANGLES,0,3)
   if(gl.isContextLost()||gl.getError()!==gl.NO_ERROR)fail('Gipfelpfad WebGL')
-  parts.push({x:x*W,y:y*H,image:cv.transferToImageBitmap()})
+  const image=cv.transferToImageBitmap(),tile={x:x*W,y:y*H,image}
+  if(data.keep)try{const c=new OffscreenCanvas(W,H);c.getContext('2d',{alpha:false}).drawImage(image,0,0);tile.blob=await c.convertToBlob({type:'image/jpeg',quality:.92})}catch{}
+  parts.push(tile)
  }
  made.forEach(t=>t.free());return parts
 }
 paint.shadowT=gl.getFramebufferAttachmentParameter?(gl.bindFramebuffer(gl.FRAMEBUFFER,shadowF),gl.getFramebufferAttachmentParameter(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.FRAMEBUFFER_ATTACHMENT_OBJECT_NAME)):null
 let newest=null,working=false
 self.onmessage=async({data})=>{
+ if('hold' in data){hold=data.hold;if(!hold)wakers.splice(0).forEach(r=>r());return}
  newest=data;if(working)return;working=true
  try{while(newest){const job=newest,t=performance.now(),parts=await paint(job);if(!parts)continue
   if(newest===job)newest=null
@@ -731,4 +734,6 @@ self.onmessage=async({data})=>{
  catch(e){setTimeout(()=>{throw e})}
  working=false
 }
-loadForest().then(()=>self.postMessage({path,stats:{name:'Gipfelpfad 03.1',trees:wood.length}}),e=>setTimeout(()=>{throw e}))
+// Höchster sichtbarer Punkt des Bergs aus Sicht der Startkamera (Sehhöhe .26, Abstand 3,7)
+let apex=null;{let top=-1e9;for(let i=0;i<mountainEnd;i++){const d=3.7-pts[3*i+2],y=(pts[3*i+1]-.26)/d;if(d>.5&&y>top){top=y;apex=[pts[3*i],pts[3*i+1],pts[3*i+2]]}}}
+loadForest().then(()=>self.postMessage({apex,path,stats:{name:'Gipfelpfad 03.2',trees:wood.length}}),e=>setTimeout(()=>{throw e}))
