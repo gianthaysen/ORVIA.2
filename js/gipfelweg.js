@@ -126,7 +126,7 @@
       const t=+e.dataset.at,wait=t<=now?gold*(now?t/now:0):rest+520*(t-now)/(1-now||1)
       run(e,[{opacity:0,transform:'scale(.6)'},{opacity:1,transform:'none'}],{duration:260,delay:wait})
     }
-    run($('.weg-goal'),[{opacity:0,transform:'translateY(9px)'},{opacity:1,transform:'none'}],{duration:320,delay:580})
+    run($('.weg-goal'),[{opacity:0},{opacity:1}],{duration:320,delay:580})   // ohne Verschiebung: Der Fahnenfuß steht vom ersten Bild an auf dem Gipfel
   }
   const shown=()=>!tab.classList.contains('hide')&&root.dataset.orbit==='0'&&root.dataset.theme!=='light'
   // Ruhende Planseite aktualisieren, nie während der Fahrt

@@ -6076,18 +6076,20 @@ var _pageFresh=(function(){
   function stale(page){var d=done[page];return !d||d.k!==key()||Date.now()-d.t>3e5;}
   function idle(fn){window.requestIdleCallback?requestIdleCallback(fn,{timeout:4000}):setTimeout(fn,60);}
   /* Plan im Leerlauf vorbereiten, solange Heute offen ist */
-  function prepare(){clearTimeout(timer);timer=setTimeout(function(){idle(function(){
+  function prepare(wait){clearTimeout(timer);timer=setTimeout(function(){idle(function(){
     var S=window.ORVIA&&ORVIA.summit,h=document.getElementById('tab-heute');
     /* Noch gesperrt oder unterwegs: spaeter erneut. Andere Hintergruende brauchen keine Vorbereitung. */
     if(!S||!S.flies||S.travelling){if(S&&(S.travelling||document.documentElement.classList.contains('orvia-gated')))prepare();return;}
     if(h&&!h.classList.contains('hide')&&stale('plan'))try{renderPlan();}catch(e){}
     if(ORVIA.gipfelweg)try{ORVIA.gipfelweg.prepare();}catch(e){}
-  });},900);}
+  });},wait>=0?wait:900);}
   function bump(){rev++;prepare();}
   return {stale:stale,idle:idle,prepare:prepare,bump:bump,init:function(){
     wrap('renderDay','heute');wrap('renderPlan','plan');wrap('save');
     ['orvia:profile-updated','orvia:activity-updated','orvia:activities-pulled','orvia:week-plan-loaded','orvia:hydration-end','orvia:auth-ready','orvia:onboarding-completed'].forEach(function(k){window.addEventListener(k,bump);});
     document.addEventListener('visibilitychange',function(){if(!document.hidden)bump();});
+    /* v8-533 · Hinter dem Ladebildschirm vorbereiten: Wer sofort auf Plan tippt, findet die Seite fertig vor */
+    window.addEventListener('orvia:launch-finish',function(){prepare(0);});
     prepare();}};
 })();
 window.addEventListener('load',function(){_pageFresh.init();});

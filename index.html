@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-title" content="ORVIA">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#090a0d">
-<meta name="orvia-build" content="orvia-v8-531">
+<meta name="orvia-build" content="orvia-v8-533">
 <link rel="manifest" href="manifest.webmanifest">
 <!-- ============ ORVIA BRAND · icons & meta ============ -->
 <title>ORVIA · Performance OS</title>
@@ -41,6 +41,7 @@
 <script src="js/config.js"></script>
 <link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="assets/vista/vista.css">
+<link rel="preload" as="image" href="assets/summit/winter-nacht.webp" fetchpriority="high">
 <link rel="apple-touch-startup-image" media="(device-width:393px) and (device-height:852px) and (-webkit-device-pixel-ratio:3) and (orientation:portrait)" href="assets/launch/1179x2556.jpg">
 <link rel="apple-touch-startup-image" media="(device-width:402px) and (device-height:874px) and (-webkit-device-pixel-ratio:3) and (orientation:portrait)" href="assets/launch/1206x2622.jpg">
 <link rel="apple-touch-startup-image" media="(device-width:430px) and (device-height:932px) and (-webkit-device-pixel-ratio:3) and (orientation:portrait)" href="assets/launch/1290x2796.jpg">
@@ -104,52 +105,75 @@
 <symbol id="i-ruler" viewBox="0 0 24 24"><rect x="2.8" y="9" width="18.4" height="6.5" rx="1.5"/><path d="M7 9v3M11 9v2.2M15 9v3M19 9v2.2"/></symbol>
 </defs></svg>
 <div class="splash" id="splash">
-  <div class="sp-view"><i class="sp-night"></i><i class="sp-day"></i>
-    <svg viewBox="0 0 1000 1420" aria-hidden="true"><defs><radialGradient id="spGlow"><stop offset="0" stop-color="#fff2cf"/><stop offset=".3" stop-color="#ffc874" stop-opacity=".55"/><stop offset="1" stop-color="#ffb052" stop-opacity="0"/></radialGradient></defs>
-      <g transform="translate(-30 0)"><path class="sp-halo" pathLength="1" d="M393,841C392,836 388,820 387,810C385,800 386,792 385,780C384,768 381,753 380,740C379,727 378,716 377,704C377,692 377,681 378,672C379,663 380,656 383,650C387,643 392,638 399,634C405,629 411,627 420,624C428,622 436,620 450,619C463,618 487,618 500,619C513,620 518,623 526,625C534,627 540,631 545,632C551,633 556,634 560,631C564,628 566,625 568,616C571,607 572,590 574,577C576,563 578,550 579,536C580,522 581,506 581,496C581,486 580,481 578,477C576,472 573,471 569,468C566,466 560,465 557,462C555,460 554,456 556,452C557,448 561,443 567,437C572,431 583,422 590,416C598,409 606,403 611,397C616,391 618,388 620,383C622,377 621,372 622,366C623,361 625,356 625,351C625,346 621,341 620,336C619,331 619,327 618,323C618,319 616,315 616,313"/><path class="sp-line" pathLength="1" d="M393,841C392,836 388,820 387,810C385,800 386,792 385,780C384,768 381,753 380,740C379,727 378,716 377,704C377,692 377,681 378,672C379,663 380,656 383,650C387,643 392,638 399,634C405,629 411,627 420,624C428,622 436,620 450,619C463,618 487,618 500,619C513,620 518,623 526,625C534,627 540,631 545,632C551,633 556,634 560,631C564,628 566,625 568,616C571,607 572,590 574,577C576,563 578,550 579,536C580,522 581,506 581,496C581,486 580,481 578,477C576,472 573,471 569,468C566,466 560,465 557,462C555,460 554,456 556,452C557,448 561,443 567,437C572,431 583,422 590,416C598,409 606,403 611,397C616,391 618,388 620,383C622,377 621,372 622,366C623,361 625,356 625,351C625,346 621,341 620,336C619,331 619,327 618,323C618,319 616,315 616,313"/>
-      <circle class="sp-glow" cx="616" cy="313" r="95"/><circle class="sp-top" cx="616" cy="313" r="8"/></g></svg></div>
+  <div class="sp-view">
+    <!-- Dieselben Klassen wie die Landschaft der Startseite: gleiche Lage, Größe, Verläufe -->
+    <div class="summit-cam"><i class="sp-night"></i><i class="sp-day"></i></div><div class="summit-low"></div>
+    <div class="sp-route"><div class="sp-tilt"><div class="sp-wipe"><div class="sp-keep"><div class="sp-level"><svg viewBox="0 0 1000 1420" aria-hidden="true"><g transform="translate(-30 0)"><path class="sp-halo" d="M393,841C392,836 388,820 387,810C385,800 386,792 385,780C384,768 381,753 380,740C379,727 378,716 377,704C377,692 377,681 378,672C379,663 380,656 383,650C387,643 392,638 399,634C405,629 411,627 420,624C428,622 436,620 450,619C463,618 487,618 500,619C513,620 518,623 526,625C534,627 540,631 545,632C551,633 556,634 560,631C564,628 566,625 568,616C571,607 572,590 574,577C576,563 578,550 579,536C580,522 581,506 581,496C581,486 580,481 578,477C576,472 573,471 569,468C566,466 560,465 557,462C555,460 554,456 556,452C557,448 561,443 567,437C572,431 583,422 590,416C598,409 606,403 611,397C616,391 618,388 620,383C622,377 621,372 622,366C623,361 625,356 625,351C625,346 621,341 620,336C619,331 619,327 618,323C618,319 616,315 616,313"/><path class="sp-line" d="M393,841C392,836 388,820 387,810C385,800 386,792 385,780C384,768 381,753 380,740C379,727 378,716 377,704C377,692 377,681 378,672C379,663 380,656 383,650C387,643 392,638 399,634C405,629 411,627 420,624C428,622 436,620 450,619C463,618 487,618 500,619C513,620 518,623 526,625C534,627 540,631 545,632C551,633 556,634 560,631C564,628 566,625 568,616C571,607 572,590 574,577C576,563 578,550 579,536C580,522 581,506 581,496C581,486 580,481 578,477C576,472 573,471 569,468C566,466 560,465 557,462C555,460 554,456 556,452C557,448 561,443 567,437C572,431 583,422 590,416C598,409 606,403 611,397C616,391 618,388 620,383C622,377 621,372 622,366C623,361 625,356 625,351C625,346 621,341 620,336C619,331 619,327 618,323C618,319 616,315 616,313"/></g></svg></div></div></div></div>
+      <svg viewBox="0 0 1000 1420" aria-hidden="true"><defs><radialGradient id="spGlow"><stop offset="0" stop-color="#fff2cf"/><stop offset=".3" stop-color="#ffc874" stop-opacity=".55"/><stop offset="1" stop-color="#ffb052" stop-opacity="0"/></radialGradient></defs><g transform="translate(-30 0)"><circle class="sp-glow" cx="616" cy="313" r="95"/><circle class="sp-top" cx="616" cy="313" r="8"/></g></svg></div>
+  </div>
   <div class="sp-ui" role="status" aria-label="ORVIA wird geladen">
-    <svg viewBox="80 80 370 340" aria-hidden="true"><path pathLength="1" d="M399.3 228.1 A146 146 0 1 1 322.3 125.9"/><path pathLength="1" d="M168 246 L236 360 L432 122"/></svg>
+    <svg viewBox="80 80 370 340" aria-hidden="true"><path d="M399.3 228.1 A146 146 0 1 1 322.3 125.9"/><path d="M168 246 L236 360 L432 122"/></svg>
     <div class="sp-name">ORVIA</div><div class="sp-claim">Know your state. Move with precision.</div>
   </div>
 </div>
 <script>
-/* v8-530 · Ladebildschirm. Er bleibt auch waehrend der Anmeldepruefung stehen; bis v8-529 war er
-   dort ausgeblendet, sichtbar war nur der dunkelblaue Seitenhintergrund. Der Weg waechst mit echten
-   Schritten: Seite geladen → Anmeldung geklaert → Daten da. Hinter dem Login bleibt der Berg stehen. */
+/* v8-532 · Ladebildschirm. Zeigt den Berg der Startseite in derselben Lage, Größe und Abdunklung: Beim
+   Ausblenden bleibt er stehen, nur die Oberfläche wechselt. Alle Bewegungen sind transform oder opacity und
+   laufen auf dem Compositor weiter, auch wenn der App-Start den Hauptthread belegt. Der Weg wächst, bis die
+   Daten da sind, und erreicht erst dann den Gipfel. Hinter dem Login bleibt der Berg stehen. */
 window.orviaLaunch=(function(){
-  var root=document.documentElement,el=document.getElementById('splash'),born=Date.now(),value=0,over=false,opened=0;
-  /* Tageszeit wie in js/summit.js (47° Breite, Sonnenhoechststand 12:20): gleiches Bild, kein Sprung */
+  var root=document.documentElement,el=document.getElementById('splash'),born=Date.now(),over=false,opened=0,asked=0,left;
+  var gone=new Promise(function(ok){left=ok;}),after=function(ms){return new Promise(function(ok){setTimeout(ok,ms);});};
+  var still=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+  /* Tageszeit und Abdunklung wie in js/summit.js (47° Breite, Sonnenhoechststand 12:20) */
   try{
     var d=new Date(),y=d.getFullYear(),a=-new Date(y,0,1).getTimezoneOffset(),b=-new Date(y,6,1).getTimezoneOffset(),R=Math.PI/180;
     var n=(Date.UTC(y,d.getMonth(),d.getDate())-Date.UTC(y,0,1))/864e5+(a>b?182.6:0),dec=-23.44*Math.cos((n+10)/365.25*2*Math.PI)*R;
     var h=d.getHours()+d.getMinutes()/60-(-d.getTimezoneOffset()-Math.min(a,b))/60-12.33;
     var e=Math.asin(Math.sin(47*R)*Math.sin(dec)+Math.cos(47*R)*Math.cos(dec)*Math.cos(h*15*R))/R;n=n%365.25;
+    var k=Math.max(0,Math.min(1,(e+9)/20));el.style.setProperty('--scrim',(.35+.65*k*k*(3-2*k)).toFixed(3));
     var name=(n>92&&n<313?'sommer':'winter')+'-'+(e<-6?'nacht':e<9?(h<0?'morgen':'abend'):'tag');
-    var im=new Image(),day=el.querySelector('.sp-day');im.onload=function(){day.style.backgroundImage='url("'+im.src+'")';requestAnimationFrame(function(){day.classList.add('lit');});};im.src='assets/summit/'+name+'.webp';
+    var im=new Image(),day=el.querySelector('.sp-day'),lit=function(){day.style.backgroundImage='url("'+im.src+'")';requestAnimationFrame(function(){day.classList.add('lit');});};
+    im.src='assets/summit/'+name+'.webp';if(im.decode)im.decode().then(lit,function(){});else im.onload=lit;
   }catch(_){}
-  function to(v){if(v<=value)return;value=v;el.querySelectorAll('.sp-view path').forEach(function(p){p.style.strokeDasharray=v+' 1';});}
+  /* Weg: ein verschobenes Fenster gibt ihn frei, der Inhalt laeuft gegengleich und steht dadurch still */
+  var wipe=el.querySelector('.sp-wipe'),keep=el.querySelector('.sp-keep'),way=null,from=0,goal=0;
+  function at(){if(!way)return 0;var t=way[0].effect.getComputedTiming().progress;return from+(goal-from)*(t==null?1:t);}
+  function climb(to,ms,easing){
+    if(!wipe.animate){wipe.style.transform=keep.style.transform='none';return;}
+    var v=at(),old=way,s=function(p){return 64-45*p;},o={duration:still?1:ms,easing:easing,fill:'both'};
+    way=[wipe.animate([{transform:'translateY('+s(v)+'%)'},{transform:'translateY('+s(to)+'%)'}],o),
+      keep.animate([{transform:'translateY('+(-s(v))+'%)'},{transform:'translateY('+(-s(to))+'%)'}],o)];
+    from=v;goal=to;if(old)old.forEach(function(x){x.cancel();});
+  }
   function finish(){
-    if(over||!el)return;over=true;to(1);
-    var wait=Math.max(0,1500-(Date.now()-born));
-    setTimeout(function(){el.classList.add('full');},wait+620);
-    setTimeout(function(){el.classList.add('leave');},wait+1050);
-    setTimeout(function(){el.classList.add('gone');},wait+1950);
+    if(over||!el)return;over=true;
+    /* Der Rest der Ladeanimation laeuft auf dem Compositor: Zeit, den Plan schon jetzt vorzubereiten */
+    setTimeout(function(){window.dispatchEvent(new Event('orvia:launch-finish'));},60);
+    after(Math.max(0,1000-(Date.now()-born))).then(function(){climb(1,650,'cubic-bezier(.45,0,.25,1)');return after(560);})
+    .then(function(){
+      el.classList.add('full');
+      var s=window.ORVIA&&ORVIA.summit,dark=root.dataset.orbit==='0'&&root.dataset.theme!=='light';
+      /* Das letzte 4K-Bild liegt schon bereit, bevor ausgeblendet wird */
+      return Promise.all([after(320),dark&&s&&s.ready?Promise.race([s.ready,after(900)]):0]);
+    }).then(function(){return Promise.race([new Promise(function(ok){requestAnimationFrame(function(){requestAnimationFrame(ok);});}),after(200)]);})
+    .then(function(){el.classList.add('leave');return after(620);})
+    .then(function(){el.classList.add('gone');if(way)way.forEach(function(x){x.cancel();});left();});
   }
   function gate(){var g=document.querySelectorAll('.orvia-gate');for(var i=0;i<g.length;i++)if(g[i].style.display!=='none')return true;return false;}
-  requestAnimationFrame(function(){requestAnimationFrame(function(){to(.16);});});
-  document.addEventListener('DOMContentLoaded',function(){to(.38);});window.addEventListener('load',function(){to(.5);});
+  climb(.74,3400,'cubic-bezier(.2,.55,.35,1)');
   ['orvia:auth-ready','orvia:hydration-end'].forEach(function(k){window.addEventListener(k,finish);});
   var timer=setInterval(function(){
     if(over)return clearInterval(timer);
     var gated=root.classList.contains('orvia-gated');
-    el.classList.toggle('login',gated&&gate());
-    if(!gated&&document.readyState==='complete'){to(.78);opened=opened||Date.now();
+    /* Erst wenn die Anmeldung wirklich stehen bleibt, sonst flackert das Logo */
+    asked=gated&&gate()?asked+1:0;el.classList.toggle('login',asked>2);
+    if(!gated&&document.readyState==='complete'){opened=opened||Date.now();
       /* Laenger wartet niemand auf den Abgleich: Die Startseite zeigt eigene Ladezustaende. */
-      if(Date.now()-opened>1800)finish();}
+      if(Date.now()-opened>1500)finish();}
     else opened=0;
   },120);
-  return {finish:finish};
+  return {finish:finish,gone:gone};
 })();
 </script>
 <div class="offline" id="offline">Offline-Modus — Daten werden lokal gespeichert.</div>

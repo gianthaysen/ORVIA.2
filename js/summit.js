@@ -116,7 +116,7 @@
       target.width=v.width;target.height=v.height
       const g=target.getContext('2d',{alpha:false})
       images.forEach((i,k)=>{g.drawImage(i,v.tiles[k].x,v.tiles[k].y);i.close()})
-      pan();layer.classList.add('rendered','instant');layer.classList.remove('poster');return true
+      pan();layer.classList.add('rendered','instant');return true
     }catch{return false}
   }
   function tint(){
@@ -209,16 +209,26 @@
      die Laufrichtung zu wechseln, aus jeder Lage heraus. Bewegt werden transform und opacity.
      Ablauf: Inhalt ausblenden → Seite tauschen (unsichtbar) → Inhalt einblenden → Ankunft.
      Teure Arbeit (Seite neu rechnen, neues 4K-Bild übernehmen) wartet bis zur Ankunft. */
-  let inPlan=false,rig=null,trip=null
+  let inPlan=false,rig=null,trip=null,wegRig=null,slide=null
   const UI=['tab-heute','tab-plan','gipfelweg']
   const el=id=>document.getElementById(id)
   function camPose(v){const h=VIEW.home,z=v.zoom/h.zoom;return `translate3d(${(-(v.x-h.x)*z*100).toFixed(3)}%,${(-(v.y-h.y)*z/VIEW.ratio*100).toFixed(3)}%,0) scale(${z})`}
+  // Lage des Gipfelwegs relativ zu seiner Ruhelage im Plan. Weg = Kamera(t) ∘ Kamera(Plan)⁻¹: Verschiebung und Zoom
+  // laufen in beiden linear, deshalb liegt er mit derselben Kurve in jedem Bild der Fahrt genau auf dem Berg.
+  function wegPose(v){
+    const h=VIEW.home,p=VIEW.plan,z=v.zoom/h.zoom,zp=p.zoom/h.zoom,s=z/zp
+    const x=-(v.x-h.x)*z+(p.x-h.x)*zp*s,y=-(v.y-h.y)*z+(p.y-h.y)*zp*s
+    return `translate3d(${(x*100).toFixed(4)}%,${(y/1.69*100).toFixed(4)}%,0) scale(${s})`
+  }
   function rigging(){
+    const o={duration:VIEW.ms,fill:'both',easing:'cubic-bezier(.42,0,.38,1)'},weg=el('gipfelweg')
+    if(rig&&!wegRig&&weg){
+      wegRig=weg.animate([{transform:wegPose(VIEW.home)},{transform:'none'}],o);wegRig.pause();wegRig.currentTime=rig[0].currentTime||0;rig.push(wegRig)
+    }
     if(rig)return rig
-    const o={duration:VIEW.ms,fill:'both',easing:'cubic-bezier(.42,0,.38,1)'}
     rig=[cam.animate([{transform:camPose(VIEW.home)},{transform:camPose(VIEW.plan)}],o),
       dusk.animate([{opacity:0},{opacity:1}],o),low.animate([{opacity:1},{opacity:0}],o)]
-    rig.forEach(a=>a.pause());return rig
+    rig.forEach(a=>a.pause());return rigging()
   }
   const ended=a=>a.finished.catch(()=>{})
   const arrived=async()=>{while(trip)await trip.done}
@@ -229,6 +239,7 @@
     const a=node.animate([{opacity:from},{opacity:to}],{duration:Math.max(1,ms*Math.abs(to-from)),delay,fill:'both',easing:'ease-out'})
     node._fade=a;return a
   }
+  function unslide(){if(slide){slide.forEach(a=>a.cancel());slide=null}}
   function clearFades(){for(const id of UI){const n=el(id);if(n?._fade){n._fade.cancel();n._fade=null}}}
   // Plan in Ruhe scrollt mit der Seite, sonst steht die Landschaft fest. Beide Lagen sind bei Scrollposition 0 gleich.
   const ground=on=>layer.classList.toggle('grounded',on)
@@ -242,8 +253,13 @@
     // ---- Erstes Bild: nur Lage lesen, dann ausschließlich Compositor-Animationen starten
     const y=layer.classList.contains('grounded')?scrollY:0,from=y?0:canvasX()
     trip=t;inPlan=to
-    if(y){ground(false);layer.animate([{transform:`translate3d(0,${-y}px,0)`},{transform:'none'}],{duration:VIEW.ms,easing:'cubic-bezier(.3,0,.2,1)'})}
-    else ground(false)
+    if(slide&&old){if(slide[1])for(const a of slide){a.playbackRate=to?-1:1;a.play()}}   // Umkehr vor dem Seitentausch: zurück an dieselbe Stelle, danach steht die Seite oben
+    else if(y){                                              // gescrollter Plan: Berg und Weg fahren gemeinsam nach oben
+      const o={duration:VIEW.ms,easing:'cubic-bezier(.3,0,.2,1)',fill:'both'}
+      ground(false)
+      slide=[layer.animate([{transform:`translate3d(0,${-y}px,0)`},{transform:'translate3d(0,0,0)'}],o)]
+      if(weg)slide.push(weg.animate([{translate:'0 0'},{translate:`0 ${y}px`}],o))
+    }else ground(false)
     if(to&&!old&&Math.abs(from-VIEW.home.x)>.0005){      // gescrollte Startseite: seitlichen Schwenk mitnehmen
       drift?.cancel();drift=null;offset=null;scroll=0;pan()
       canvas.animate([{transform:`translate3d(${-100*from/WIDE}%,0,0)`},{transform:`translate3d(${-100*VIEW.home.x/WIDE}%,0,0)`}],{duration:VIEW.ms,easing:'cubic-bezier(.42,0,.38,1)'})
@@ -263,6 +279,7 @@
         if(trip!==t)return
         incoming.style.opacity='0'
         hooks.swap?.()
+        if(slide&&slide[1]){slide[1].cancel();slide.length=1}   // Seite steht jetzt oben, der Weg ist ausgeblendet
         outgoing._fade?.cancel();outgoing._fade=null
         incoming._fade?.cancel();const f=incoming.animate([{opacity:0},{opacity:1}],{duration:lead,delay:Math.max(0,left()-lead),fill:'both',easing:'ease-out'})
         incoming._fade=f;incoming.style.opacity=''
@@ -272,7 +289,7 @@
     // ---- Ankunft: wenn Kamera und Oberfläche wirklich fertig sind
     Promise.all([ended(rig[0]),ui]).then(()=>{
       if(trip!==t){done();return}
-      trip=null;clearFades();layer.classList.remove('flying');ground(to);hold(false);offset=null;pan()
+      trip=null;clearFades();layer.classList.remove('flying');ground(to);unslide();hold(false);offset=null;pan()
       done()
       hooks.land?.()
       ORVIA.gipfelweg?.enter?.(to);schedule()
@@ -285,14 +302,14 @@
   }
   // Lage ohne Fahrt herstellen: anderer Bereich, reduzierte Bewegung, Zieldetail
   function place(to){
-    trip=null;clearFades();inPlan=to
+    trip=null;clearFades();unslide();inPlan=to
     for(const a of rigging()){a.pause();a.currentTime=to&&!detail?VIEW.ms:0}
     layer.classList.remove('flying');ground(to&&!detail);hold(false);offset=null;pan()
     if(to){veil=0;shade.style.opacity='0'}
     ORVIA.gipfelweg?.enter?.(to&&!detail)
   }
   // Harter Bereichswechsel während der Fahrt: nichts Altes darf später noch zugreifen
-  function halt(){if(trip){trip=null;clearFades();layer.classList.remove('flying');hold(false);inPlan=null}}
+  function halt(){if(trip){trip=null;clearFades();unslide();layer.classList.remove('flying');hold(false);inPlan=null}}
 
   /* --------------------------------------------------------------- Qualität */
   // Re-evaluate each session. Never carry a throttled thermal state into tomorrow.
@@ -332,7 +349,7 @@
       fast=slow=0;step--
     }
   }
-  const VEIL=.60                                            // trägt die Schrift auf den fast klaren Glaskarten
+  const VEIL=.48                                            // trägt die Schrift auf den fast klaren Glaskarten
   let cssWidth=0
   function size(){
     if(!cssWidth)cssWidth=layer.clientWidth
@@ -483,7 +500,9 @@
               }
               ctx.restore()
             }
-            layer.classList.remove("poster","instant");layer.classList.add("rendered")
+            // Das Standbild bleibt darunter liegen. Bis v8-531 verschwand es hier sofort: Während der
+            // Überblendung war der Berg kurz weg und nur Himmel zu sehen.
+            layer.classList.remove("instant");layer.classList.add("rendered")
           }
           for(const p of parts)p.image.close()
           busy=false
@@ -509,12 +528,16 @@
     })
   }
 
+  let primed;const ready=new Promise(ok=>primed=ok)          // letztes 4K-Bild liegt bereit oder es gibt keins
   async function boot(){
     if(loading||failed)return;loading=true;tint();layer.classList.add('poster')
     const current=canvas
     try{
       await new Promise(r=>document.readyState!=='loading'?r():addEventListener('DOMContentLoaded',r,{once:true}))
       await recall(current)
+      primed()
+      // GPU-Arbeit (Gelände, Wald, 4K-Bild) erst nach dem Ladebildschirm, sonst ruckelt dessen Bewegung
+      await window.orviaLaunch?.gone
       // Start, Garmin-Abgleich und erste Eingaben gehen vor
       await new Promise(r=>window.requestIdleCallback?requestIdleCallback(r,{timeout:350}):setTimeout(r,80))
       if(current!==canvas||failed)return
@@ -639,7 +662,7 @@
         const enough=events>=12&&moving.reduce((a,b)=>a+b,0)>=1800
         const result=enough?stats(moving):'Zu wenig gescrollt'
         const base=idleMoved?'Bewegung erkannt':stats(idle)
-        report='Ruhe '+base+'\nScrollen '+result+'\n'+moving.length+' Intervalle · '+(still.matches?'Bewegung reduziert':drift?'Scroll-Timeline':'JS')+' · v8-531'
+        report='Ruhe '+base+'\nScrollen '+result+'\n'+moving.length+' Intervalle · '+(still.matches?'Bewegung reduziert':drift?'Scroll-Timeline':'JS')+' · v8-533'
         badge.style.whiteSpace='pre-line'
         badge.style.textAlign='center'
         badge.style.width='min(82vw,330px)'
@@ -702,7 +725,7 @@
     get flies(){return active()&&!detail&&!still.matches&&!!plan},
     /** Heute ↔ Plan fahren. swap: Seiten tauschen (unsichtbar), land: nach der Ankunft */
     travel(name,hooks){return api.flies&&(trip||(name==='plan')!==inPlan)?travel(name,hooks):false},
-    halt,view:VIEW,get travelling(){return !!trip},get progress(){return rig?(rig[0].currentTime||0)/VIEW.ms:0},
+    halt,ready,view:VIEW,get travelling(){return !!trip},get progress(){return rig?(rig[0].currentTime||0)/VIEW.ms:0},
     get state(){return {inPlan,reading,renderWidth:canvas.width,renderHeight:canvas.height,ready:!!scene,failed,freeze,step,intro,scroll,env,stats:scene&&scene.stats}}
   }
   window.ORVIA=window.ORVIA||{};window.ORVIA.summit=api
