@@ -1,5 +1,5 @@
 // ORVIA Summit · Steuerung: Tageszeit, Jahreszeit, Kamera, Qualitätsstufen, Energie.
-// Der Renderer liegt in js/summit-scene.js und wird erst geladen, wenn die App ruht.
+// Der Renderer läuft als Worker in js/gipfelpfad.js. Eine zweite Landschaft gibt es nicht mehr.
 ;(() => {
   const root=document.documentElement, today=document.getElementById('tab-heute')
   if(!today)return
@@ -12,9 +12,31 @@
   canvas.style.willChange='transform'
   layer.append(canvas,shade);today.before(layer)
   const still=matchMedia('(prefers-reduced-motion: reduce)')
+  const flurry=document.createElement('div');flurry.className='summit-flurry';layer.append(flurry)
+  let flurryOn=0
+  function snowflakes(amount){
+    const n=still.matches||amount<.12?0:Math.ceil(amount*3)
+    if(n===flurryOn)return
+    flurryOn=n;flurry.replaceChildren()
+    for(let l=0;l<n;l++){
+      const size=[260,340,440][l],c=document.createElement('canvas');c.width=c.height=size*2
+      const g=c.getContext('2d'),fall=[15,10.5,7][l],blur=[2.2,4.4,8][l]
+      for(let i=0;i<[26,15,7][l];i++){
+        // Belichtungsspur entlang der Fallrichtung, nahtlos über die Kachelgrenze
+        const x=Math.random()*size*2,y=Math.random()*size*2,r=(.7+Math.random()*.7)*(1+l*.75)
+        for(const X of [x-size*2,x,x+size*2])for(const Y of [y-size*2,y,y+size*2]){
+          const q=g.createLinearGradient(X-blur*.3,Y-blur,X+blur*.3,Y+blur);q.addColorStop(0,'#fff0');q.addColorStop(.5,'rgba(255,255,255,'+[.5,.6,.42][l]+')');q.addColorStop(1,'#fff0')
+          g.strokeStyle=q;g.lineWidth=r*2;g.lineCap='round';g.beginPath();g.moveTo(X-blur*.3,Y-blur);g.lineTo(X+blur*.3,Y+blur);g.stroke()
+        }
+      }
+      const el=document.createElement('i');el.style.cssText=`background:url(${c.toDataURL()}) 0 0/${size}px ${size}px;inset:-${size}px 0 0 -${size}px`
+      flurry.append(el);el.animate([{transform:'translate3d(0,0,0)'},{transform:`translate3d(${size}px,${size}px,0)`}],{duration:fall*1000,iterations:Infinity})
+    }
+  }
 
   /* ------------------------------------------------ Sonne, Mond, Jahreszeit */
   const DAY=864e5
+  let fxTest=null                                           // Einzelne Techniken abschalten, nur Vorschau
   let fixed=null                                            // Vorschauzeit, nur über ORVIA.summit.preview
   const now=()=>fixed||new Date()
   function yearDay(d){return (Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())-Date.UTC(d.getFullYear(),0,1))/DAY}
@@ -44,47 +66,61 @@
     const d=now(),s=sky(d),y=season(s.n),phase=((d-Date.UTC(2000,0,6,18,14))/DAY/29.530588)%1
     const morning=Math.exp(-(((s.t+.95)/.45)**2)),evening=Math.exp(-(((s.t-1)/.35)**2))
     const roll=(Math.sin(Math.floor(d/DAY)*12.9898)*43758.5453)%1,flakes=Math.abs(roll)<.5?.35+.5*Math.abs(roll):0
-    return {month:d.getMonth()+(d.getDate()-1)/31,hour:d.getHours()+d.getMinutes()/60,elevation:s.elevation,azimuth:s.azimuth,season:y,mist:.025+(.15+.12*y.autumn)*morning+(.045+.05*y.autumn)*evening,haze:.013,
+    return {...(fxTest===null?{}:{fx:fxTest}),month:d.getMonth()+(d.getDate()-1)/31,hour:d.getHours()+d.getMinutes()/60,elevation:s.elevation,azimuth:s.azimuth,season:y,mist:.025+(.15+.12*y.autumn)*morning+(.045+.05*y.autumn)*evening,haze:.013,
       moon:[-.150,.196,.969,phase],moonLight:.5-.5*Math.cos(phase*2*Math.PI),snowfall:flakes*clamp((y.winter-.6)*2.5,0,1),
       period:s.elevation<-6?'nacht':s.elevation<9?(s.t<0?'morgen':'abend'):'tag'}
   }
   // Himmel als Platzhalter und Kontraststeuerung der weißen Schrift: ohne WebGL-Zugriff berechnet
-  let stageId=0, saved='', placeholder=null
-  const previewKey=e=>Math.floor(e.month)+'-'+e.period
-  try{
-    const cache=JSON.parse(localStorage.getItem('orvia.landscape.528'))
-    if(cache&&/^data:image\/(webp|jpeg);base64,[A-Za-z0-9+/=]+$/.test(cache.url))placeholder=cache
-  }catch{}
+  /* v8-529 · Neuladen zeigt immer die aktuelle Landschaft.
+     Bis v8-528 war der Platzhalter ein Bild des Vorgänger-Bergs. Er erschien bei jedem Start,
+     sobald sich Tageszeit, Monat oder Version geändert hatten, und blieb nach Fehlern stehen.
+     Jetzt stammen alle Bilder aus js/gipfelpfad.js, und das letzte fertige Bild liegt in voller
+     Auflösung in IndexedDB. */
+  let stageId=0,saved=''
+  const LOOK='gipfelpfad-03'
+  const previewKey=e=>LOOK+'-'+Math.floor(e.month)+'-'+e.period
+  try{for(const k of Object.keys(localStorage))if(k.startsWith('orvia.landscape.'))localStorage.removeItem(k)}catch{}
+  const shelf=(mode,run)=>new Promise((ok,no)=>{
+    const open=indexedDB.open('orvia-landscape',1)
+    open.onupgradeneeded=()=>open.result.createObjectStore('views')
+    open.onerror=()=>no(open.error)
+    open.onsuccess=()=>{
+      const db=open.result,tx=db.transaction('views',mode),q=run(tx.objectStore('views'))
+      tx.oncomplete=()=>{db.close();ok(q.result)};tx.onerror=tx.onabort=()=>{db.close();no(tx.error)}
+    }
+  })
+  let savedAt=0
   function remember(key){
-    if(fixed||saved===key||landscape!=='./assets/summit/')return
-    saved=key
+    if(fixed||fxTest!==null||saved===key&&performance.now()-savedAt<9e5)return
+    saved=key;savedAt=performance.now()
+    canvas.toBlob(blob=>{if(blob)shelf('readwrite',s=>s.put({key,blob},'last')).catch(()=>{saved=''})},'image/jpeg',.92)
+  }
+  // Sofortbild vor dem ersten Rendern. Nur aus derselben Tageszeit, sonst greift das Standbild.
+  async function recall(target){
     try{
-      const thumb=document.createElement('canvas')
-      thumb.width=900;thumb.height=1278
-      thumb.getContext('2d').drawImage(canvas,canvas.width*.035/WIDE,0,canvas.width/WIDE,canvas.height,0,0,900,1278)
-      thumb.toBlob(blob=>{
-        if(!blob||blob.size>275000||saved!==key)return
-        const reader=new FileReader()
-        reader.onload=()=>{
-          if(saved!==key)return
-          placeholder={key,url:reader.result}
-          try{localStorage.setItem('orvia.landscape.528',JSON.stringify(placeholder))}catch{}
-        }
-        reader.readAsDataURL(blob)
-      },'image/jpeg',.84)
-    }catch{}
+      const v=await shelf('readonly',s=>s.get('last'))
+      if(!v||v.key!==previewKey(env)||target!==canvas||detail||layer.classList.contains('rendered'))return false
+      const image=await createImageBitmap(v.blob)
+      if(target!==canvas||detail||layer.classList.contains('rendered')){image.close();return false}
+      target.width=image.width;target.height=image.height
+      target.getContext('2d',{alpha:false}).drawImage(image,0,0);image.close()
+      pan();layer.classList.add('rendered','instant');layer.classList.remove('poster');return true
+    }catch{return false}
   }
   function tint(){
     const e=env.elevation,k=[[-18,8,14,34,18,32,62],[-4,38,54,100,122,104,140],[4,62,92,150,186,158,160],[14,52,98,166,150,180,206],[40,38,88,160,150,188,222]]
     let i=0;while(i<k.length-2&&k[i+1][0]<e)i++
     const a=k[i],b=k[i+1],t=clamp((e-a[0])/(b[0]-a[0]),0,1),c=j=>Math.round(mix(a[j],b[j],t))
     css('--sky-top',`rgb(${c(1)} ${c(2)} ${c(3)})`);css('--sky-low',`rgb(${c(4)} ${c(5)} ${c(6)})`)
+    // Im Winter immer ein Hauch Eiskristalle, bei Schneefall mehr
+    snowflakes(env.fx!==undefined&&!(env.fx&256)?0:env.season.winter>.8?Math.max(env.snowfall,.14):env.snowfall)
     css('--scrim',mix(.35,1,ease(clamp((e+9)/20,0,1))).toFixed(3))
     // Absolute Adresse: url() in einer Variable löst sonst relativ zur vista.css auf
-    if(!fixed&&placeholder?.key===previewKey(env))return css('--poster','url("'+placeholder.url+'")')
     css('--poster',`url("${new URL(`assets/summit/${env.season.winter>.5?'winter':'sommer'}-${env.period}.webp`,document.baseURI)}")`)
   }
-  let env=world(),envAt=performance.now()
+  let env=world(),envAt=performance.now(),shown=null
+  // Neues 4K-Bild erst, wenn sich das Licht sichtbar geändert hat: spart Akku und Wärme.
+  const lightKey=e=>[Math.round(e.elevation/(Math.abs(e.elevation)<9?.6:e.elevation<-9?6:2)),Math.floor(e.month*4),e.period,!!detail,fixed?+fixed:0,e.fx??''].join()
 
   /* ----------------------------------------------------------------- Kamera */
   const INTRO=4600
@@ -155,7 +191,9 @@
   // Re-evaluate each session. Never carry a throttled thermal state into tomorrow.
   const nativeScale=Math.min(3,Math.max(1,devicePixelRatio||1))
   // Same drawing buffer for the intro, camera movement and resting view.
-  const renderScale=Math.max(2,nativeScale*1.18)
+  // Panorama 2752 × 3006 = 8,3 Megapixel (4K). Fällt nur zurück, wenn der Speicher nicht reicht.
+  const TIERS=[[2117,12],[1620,12],[1179,8]]
+  let tier=nativeScale<2?1:0
   let step=0,beat=16.7,slow=0,fast=0,stalls=0,continuous=false
   let sampleMs=0,sampleFrames=0,reading=null
   function measure(dt){
@@ -191,8 +229,9 @@
   function size(){
     if(!cssWidth)cssWidth=layer.clientWidth
     if(!cssWidth)return false
-    const px=Math.min(1680,Math.round(cssWidth*renderScale))
+    const px=TIERS[tier][0]
     if(scene?.targetSize)return scene.targetSize(px)
+    if(layer.classList.contains('instant'))return false        // Größenwechsel würde das Sofortbild löschen
     const width=Math.round(px*(detail||flight?1:WIDE))
     if(canvas.width!==width||canvas.height!==Math.round(px*1.42)){
       canvas.width=width;canvas.height=Math.round(px*1.42)
@@ -219,7 +258,7 @@
     if(failed){if(t-envAt>45e3){env=world();envAt=t;tint()}clearTimeout(timer);timer=setTimeout(schedule,60000);return}
     if(!scene){boot();return}
     const gap=last?t-last:16,dt=Math.min(gap,60);last=t
-    if(t-envAt>45e3||t<envAt){env=world();envAt=t;tint();dirty=true}
+    if(t-envAt>45e3||t<envAt){env=world();envAt=t;tint();if(shown!==lightKey(env))dirty=true}
     if(detail||freeze){
       if(!detail)scroll=targetScroll
       pan()
@@ -247,8 +286,8 @@
     if(dirty&&!still.matches)time=(Date.now()/1000)%5400
     if(size())dirty=true
     if(moving||dirty){
-      const c=camera(),w=1-intro,open=1-ease(intro)
-      try{scene.render(Object.assign({},env,{time,camera:c,haze:env.haze+.05*open,mist:env.mist+.22*open,route}))}catch(e){fail(e);return}
+      const c=camera()
+      try{scene.render(Object.assign({},env,{time,camera:c,route}))}catch(e){fail(e);return}
       if(!scene.asyncPaint&&!layer.classList.contains('rendered'))layer.classList.add('rendered')
       if(busy&&continuous&&drawn&&!scene.asyncPaint){
         measure(t-drawn)
@@ -265,8 +304,10 @@
   }
   function schedule(){if(!queued){queued=true;requestAnimationFrame(frame)}}
   function wake(){touched=performance.now();if(scene||failed)schedule()}
-  function fail(e){scene?.dispose?.();failed=true;scene=null;clearTimeout(timer);timer=setTimeout(schedule,60000);loading=false;layer.classList.remove('rendered');layer.classList.add('poster');if(e)console.warn('[ORVIA Summit] Standbild:',e.message||e)}
-  let landscape='./assets/summit/'
+  function fail(e){
+    // Zuerst kleiner weiterrechnen. Das Standbild zeigt denselben Berg.
+    if(scene&&tier<TIERS.length-1){tier++;scene.dispose?.();scene=null;loading=false;dirty=true;schedule();return}
+    scene?.dispose?.();failed=true;scene=null;clearTimeout(timer);timer=setTimeout(schedule,60000);loading=false;layer.classList.remove('rendered');layer.classList.add('poster');if(e)console.warn('[ORVIA Summit] Standbild:',e.message||e)}
   // Keep the UI responsive while the GPU generates terrain and trees.
   // At most one outstanding render plus the newest requested camera.
   function gipfelpfad(target){
@@ -312,15 +353,17 @@
         if(busy){pending={s,id:stageId};return}
         const id=stageId,saveHome=!detail&&!s.route&&!flight
         busy=true;started=performance.now()
-        const width=Math.round(px*(detail||flight?1:WIDE)),height=Math.round(px*1.42),panel=detail
-        worker.postMessage({...s,camera:map(s.camera),width,height})
-        timeout=setTimeout(()=>abort('Bild nicht verfügbar'),45000)
-        worker.onmessage=({data:{frame}})=>{
+        const live=!!flight,w=live?Math.min(px,1179):px
+        const width=Math.round(w*(detail||live?1:WIDE)/2)*2,height=Math.round(w*1.42/2)*2,panel=detail,mark=lightKey(s)
+        worker.postMessage({...s,id,camera:map(s.camera),width,height,samples:live?2:TIERS[tier][1],snowfall:0})
+        timeout=setTimeout(()=>abort('Bild nicht verfügbar'),120000)
+        worker.onmessage=({data:{parts,ms}})=>{
           clearTimeout(timeout)
           if(id===stageId&&target===canvas&&active()&&panel===detail){
             if(target.width!==width||target.height!==height){target.width=width;target.height=height}
-            ctx.drawImage(frame,0,0)
-            if(saveHome)remember(previewKey(s))
+            for(const p of parts)ctx.drawImage(p.image,p.x,p.y)
+            shown=mark;reading={ms:Math.round(ms),width,height}
+            if(saveHome)setTimeout(()=>remember(previewKey(s)),400)
             if(s.route){
               ctx.save();ctx.globalAlpha=s.route.alpha;ctx.lineWidth=width*.006;ctx.lineCap='round'
               for(let i=1;i<=80;i++){
@@ -330,10 +373,10 @@
               }
               ctx.restore()
             }
-            layer.classList.remove("poster");layer.classList.add("rendered")
-            if(continuous&&!detail&&!freeze){const dt=performance.now()-started;measure(dt);judge(dt);if(freeze)schedule()}
+            layer.classList.remove("poster","instant");layer.classList.add("rendered")
           }
-          frame.close();busy=false
+          for(const p of parts)p.image.close()
+          busy=false
           const next=pending;pending=null
           if(next&&next.id===stageId&&active())send(next.s)
         }
@@ -356,20 +399,17 @@
     const current=canvas
     try{
       await new Promise(r=>document.readyState!=='loading'?r():addEventListener('DOMContentLoaded',r,{once:true}))
+      await recall(current)
       // Start, Garmin-Abgleich und erste Eingaben gehen vor
       await new Promise(r=>window.requestIdleCallback?requestIdleCallback(r,{timeout:350}):setTimeout(r,80))
       if(current!==canvas||failed)return
       if(!active()){loading=false;return}
       size()
       let built
-      if(landscape==='./assets/summit/'&&window.Worker&&window.OffscreenCanvas){
-        try{built=await gipfelpfad(current)}catch(e){console.warn('[ORVIA Summit] Standardansicht',e.message)}
-      }
-      if(!built){
-      if(!window.ORVIA?.summitScene)await new Promise((ok,no)=>{const s=document.createElement('script');s.src='js/summit-scene.js';s.onload=ok;s.onerror=()=>no(new Error('summit-scene.js'));document.head.append(s)})
-      if(current!==canvas||failed)return
-      size()
-      built=await ORVIA.summitScene.create(canvas,{base:landscape,detail:1,trees:1})
+      if(!window.Worker||!window.OffscreenCanvas)throw new Error('Worker oder OffscreenCanvas fehlt')
+      for(;;){
+        try{built=await gipfelpfad(current);break}
+        catch(e){if(tier>=TIERS.length-1)throw e;tier++;size()}
       }
       if(!still.matches)await pulse()
       if(current!==canvas||failed){built.dispose?.();return}
@@ -410,7 +450,8 @@
     reading=null;continuous=false;step=0;freeze=false
     if(!detail){scroll=goal();if(scene)intro=1}
     pan()
-    dirty=true;envAt=-1e9
+    if(!scene||shown!==lightKey(env))dirty=true
+    envAt=-1e9
     touched=performance.now()-2000
     schedule()
   }
@@ -478,7 +519,7 @@
         const enough=events>=12&&moving.reduce((a,b)=>a+b,0)>=1800
         const result=enough?stats(moving):'Zu wenig gescrollt'
         const base=idleMoved?'Bewegung erkannt':stats(idle)
-        report='Ruhe '+base+'\nScrollen '+result+'\n'+moving.length+' Intervalle · '+(still.matches?'Bewegung reduziert':drift?'Scroll-Timeline':'JS')+' · v8-528'
+        report='Ruhe '+base+'\nScrollen '+result+'\n'+moving.length+' Intervalle · '+(still.matches?'Bewegung reduziert':drift?'Scroll-Timeline':'JS')+' · v8-529'
         badge.style.whiteSpace='pre-line'
         badge.style.textAlign='center'
         badge.style.width='min(82vw,330px)'
@@ -533,10 +574,9 @@
     flyHome(ms=2600){if(flight){flight.dir=-1;flight.ms=ms;wake()}},
     /** Zielerreichung: Flug zum Gipfel mit vollendeter Route */
     celebrate(){api.setRoute({progress:1});api.flyTo(1,4200);setTimeout(()=>{api.flyHome(3600);setTimeout(()=>api.setRoute(null),3600)},7200)},
-    /** Andere Landschaft je Trainingsziel: Ordner mit terrain.bin, trees.webp, route.json (tools/summit) */
-    setLandscape(base){if(base!==landscape){landscape=base;reset()}},
-    /** Tages- und Jahreszeit prüfen: preview('2026-10-20T07:10') · zurück: preview() */
-    preview(d){fixed=d?new Date(d):null;env=world();envAt=performance.now();tint();dirty=true;wake();return env},
+    /** Tages- und Jahreszeit prüfen: preview('2026-10-20T07:10') · zurück: preview().
+        fx: Bitmaske der zwölf Techniken, 4095 = alle */
+    preview(d,fx=null){fixed=d?new Date(d):null;fxTest=fx;env=world();envAt=performance.now();tint();dirty=true;wake();return env},
     get state(){return {reading,renderWidth:canvas.width,renderHeight:canvas.height,ready:!!scene,failed,freeze,step,intro,scroll,env,stats:scene&&scene.stats}}
   }
   window.ORVIA=window.ORVIA||{};window.ORVIA.summit=api

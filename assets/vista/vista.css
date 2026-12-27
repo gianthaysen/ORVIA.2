@@ -1177,6 +1177,10 @@ html[data-orbit="0"]:not([data-theme=light]) .summit-object:has(+ #tab-heute:not
   -webkit-mask-image:linear-gradient(#000 74%,#000e 78%,#0003 90%,transparent);mask-image:linear-gradient(#000 74%,#000e 78%,#0003 90%,transparent)
 }
 .summit-object.rendered canvas{opacity:1;transition:opacity 1.1s ease-out}
+.summit-object.instant canvas{transition:none}
+/* Schneeflug: nur transform, läuft auf dem Compositor. */
+.summit-flurry{position:absolute;inset:0 0 auto;aspect-ratio:1/1.12;overflow:hidden;-webkit-mask-image:linear-gradient(#0000,#000 22%,#000 70%,#0000);mask-image:linear-gradient(#0000,#000 22%,#000 70%,#0000)}
+.summit-flurry i{position:absolute;will-change:transform}
 .summit-object::before{
   content:'';position:absolute;inset:0 0 auto;aspect-ratio:1/1.42;
   background:linear-gradient(var(--sky-top,#26528a),var(--sky-low,#8fb0d2) 58%,#090a0d 96%)
