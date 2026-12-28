@@ -1,4 +1,4 @@
-const C = 'orvia-v8-540';   /* CACHE-INTEGRITAET (2026-10-16) · eingefuehrt mit v8-450:
+const C = 'orvia-v8-541';   /* CACHE-INTEGRITAET (2026-10-16) · eingefuehrt mit v8-450:
 
    BEFUND (nachgewiesen an origin/main): zwei verschiedene Auslieferungen trugen dieselbe Kennung
    v8-449 — „Deploy v8-449" 5933b20 (v8-448C, performance-ledger.js mit ledger@1) und
@@ -4329,10 +4329,10 @@ const C = 'orvia-v8-540';   /* CACHE-INTEGRITAET (2026-10-16) · eingefuehrt mit
    Stelle. Neu: supabase/tests/run-all.mjs wertet den Exit-Code aus statt Text zu durchsuchen.
    Zuvor v8-251: Wochenplan-Projektion (Phase 8.1/8.2). */
 /* v8-450 · Inhaltskennung der ausgelieferten Dateien — NICHT von Hand aendern: node app/tools/gen-sw-rev.mjs */
-const REV = '8bb70836925a';
+const REV = 'd8a95d32acb9';
 const CACHE = C + '-' + REV;
 try { console.log('[ORVIA SW]', CACHE); } catch (e) {}
-const ASSETS = ['./','./index.html','./styles.css','./assets/vista/vista.css','./js/vista.js','./js/basecamp-eintrag.js','./js/basecamp/basecamp.js','./js/basecamp/raum.js','./assets/basecamp/welt.json','./js/summit.js','./js/gipfelweg.js','./js/gipfelpfad.js','./assets/summit/forest.webp','./assets/summit/route.json','./assets/summit/sommer-abend.webp','./assets/summit/sommer-morgen.webp','./assets/summit/sommer-nacht.webp','./assets/summit/sommer-tag.webp','./assets/summit/winter-abend.webp','./assets/summit/winter-morgen.webp','./assets/summit/winter-nacht.webp','./assets/summit/winter-tag.webp','./assets/vista/summit.webp','./assets/vista/0.webp','./assets/vista/1.webp','./assets/vista/2.webp','./assets/vista/3.webp','./assets/vista/4.png','./assets/vista/5.webp','./assets/vista/6.png','./assets/vista/7.png','./assets/vista/8.png','./assets/vista/9.png','./assets/vista/10.png','./assets/vista/11.png','./assets/vista/12.png','./assets/vista/13.png','./assets/vista/14.png','./manifest.webmanifest',
+const ASSETS = ['./','./index.html','./styles.css','./assets/vista/vista.css','./js/vista.js','./assets/orvia-541.css','./js/karten.js','./js/see.js','./js/kennzahl.js','./js/heute.js','./js/aktivitaeten.js','./js/weg.js','./js/nativ.js','./js/mitteilungen-regeln.js','./js/mitteilungen.js','./js/basecamp/basecamp.js','./js/basecamp/raum.js','./js/basecamp/medaillen.js','./assets/see/maske-winter.webp','./assets/see/maske-sommer.webp','./assets/basecamp/welt.json','./js/summit.js','./js/gipfelweg.js','./js/gipfelpfad.js','./assets/summit/forest.webp','./assets/summit/route.json','./assets/summit/sommer-abend.webp','./assets/summit/sommer-morgen.webp','./assets/summit/sommer-nacht.webp','./assets/summit/sommer-tag.webp','./assets/summit/winter-abend.webp','./assets/summit/winter-morgen.webp','./assets/summit/winter-nacht.webp','./assets/summit/winter-tag.webp','./assets/vista/summit.webp','./assets/vista/0.webp','./assets/vista/1.webp','./assets/vista/2.webp','./assets/vista/3.webp','./assets/vista/4.png','./assets/vista/5.webp','./assets/vista/6.png','./assets/vista/7.png','./assets/vista/8.png','./assets/vista/9.png','./assets/vista/10.png','./assets/vista/11.png','./assets/vista/12.png','./assets/vista/13.png','./assets/vista/14.png','./manifest.webmanifest',
   './assets/icons/icon-192.png','./assets/icons/icon-512.png','./assets/icons/apple-touch-icon.png',
   './assets/icons/maskable-icon-512.png','./assets/brand/orvia-symbol-only.svg','./assets/brand/orvia-favicon.svg','./assets/brand/profile-cover.jpg',
   './assets/og/orvia-og-image.png',
@@ -4378,7 +4378,8 @@ self.addEventListener('install', e => {
 });
 /* v8-450 · Aufraeumen NUR eindeutig eigener, veralteter Anwendungs-Caches (Praefix 'orvia-', nicht der aktuelle).
    Fremde Caches (z. B. Kartenbibliothek) und alle Nutzerdaten (IndexedDB, localStorage) bleiben unberuehrt. */
-function isStaleAppCache(k) { return typeof k === 'string' && k.indexOf('orvia-') === 0 && k !== CACHE; }
+const RAUM = 'basecamp-v2';
+function isStaleAppCache(k) { return typeof k === 'string' && (k.indexOf('orvia-') === 0 && k !== CACHE || k.indexOf('basecamp-v') === 0 && k !== RAUM); }
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(isStaleAppCache).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
@@ -4412,6 +4413,19 @@ self.addEventListener('fetch', e => {
         return res;
       }).catch(() => caches.open(CACHE).then(c => c.match(isNav ? './index.html' : req)))
     );
+    return;
+  }
+
+  /* v8-541 · Raumbilder des Basecamps liegen in einem Ordner mit eigener Fassung (assets/basecamp/v2/) und ändern sich darin nie.
+     Sie bekommen einen eigenen Vorrat, der App-Updates übersteht. Eine neue Fassung bekommt einen neuen Ordner, alte und neue
+     Bilder, Masken und Tiefen können sich deshalb nicht mischen. */
+  const raum = /\/assets\/basecamp\/(v\d+)\//.exec(new URL(req.url).pathname);
+  if (raum) {
+    const name = 'basecamp-' + raum[1];
+    e.respondWith(caches.open(name).then(c => c.match(req, { ignoreSearch: true }).then(r => r || fetch(req).then(res => {
+      if (res.ok && res.status === 200) c.put(req, res.clone()).catch(() => {});       /* voller Speicher: Bild trotzdem ausliefern */
+      return res;
+    }))).catch(() => Response.error()));
     return;
   }
 

@@ -9,7 +9,7 @@
   const LINE=[[463,992],[456,955],[454,920],[448,872],[445,830],[446,792],[452,766],[470,747],[495,736],[530,730],[590,730],[620,737],[643,745],[660,744],[670,726],[677,680],[683,632],[685,585],[682,562],[671,552],[657,545],[655,533],[668,515],[696,490],[720,468],[731,451],[733,432],[737,414],[731,396],[729,381],[735,371]]
   // Bildlage und Kamera kommen aus einer Quelle: ORVIA.summit.view. Hier stehen nur die gezeichneten Punkte.
   // Der Screenshot zeigte das Panorama ab Spalte .005 (Bildbreiten), daher die Umrechnung in Panoramakoordinaten.
-  const VIEW=ORVIA.summit.view,SHOT={width:1179,left:.005}
+  const VIEW=ORVIA.summit.view,SHOT={width:1179,left:.1438}
   const HEIGHT=1690                                        // Bildbreite = 1000 Einheiten
   function route(){
     // Letzter Punkt ist der aus der Geometrie berechnete Gipfel, nicht der Endpunkt der Handzeichnung

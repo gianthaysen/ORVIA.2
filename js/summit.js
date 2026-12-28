@@ -85,7 +85,7 @@
      Jetzt stammen alle Bilder aus js/gipfelpfad.js, und das letzte fertige Bild liegt in voller
      Auflösung in IndexedDB. */
   let stageId=0,saved=''
-  const LOOK='gipfelpfad-04'
+  const LOOK='gipfelpfad-05'
   const previewKey=e=>LOOK+'-'+Math.floor(e.month)+'-'+e.period
   try{for(const k of Object.keys(localStorage))if(k.startsWith('orvia.landscape.'))localStorage.removeItem(k)}catch{}
   const shelf=(mode,run)=>new Promise((ok,no)=>{
@@ -144,7 +144,7 @@
   /* Einzige Quelle für Bildlage und Kamera. Längen in Bildbreiten, gemessen im Panorama (1,30 × 1,42).
      js/gipfelweg.js rechnet ausschließlich mit VIEW.place(). apex wird aus der Geometrie des Renderers
      bestätigt; der Startwert gilt, bis der Worker bereit ist, und für das Standbild. */
-  const VIEW={wide:1.30,ratio:1.42,home:{x:.035,y:0,zoom:1},plan:{x:.267,y:0,zoom:1.9},apex:[.6206,.3131],ms:1000,
+  const VIEW={wide:1.30,ratio:1.42,home:{x:.035,y:0,zoom:1},plan:{x:.4058,y:0,zoom:1.9},apex:[.7594,.3131],haus:[.1924,1.0378],ms:1000,
     place([X,Y]){const p=VIEW.plan;return [(X-p.x)*p.zoom,(Y-p.y)*p.zoom]}}
   const WIDE=VIEW.wide
   function home(){
@@ -359,7 +359,8 @@
   let scene=null,loading=false,failed=false,queued=false,last=0,drawn=0,touched=performance.now(),veil=-1,dirty=true,timer=0,route=null
   let detail=null,onStage=false,freeze=false
   const inPlanTab=()=>!!plan&&!plan.classList.contains('hide')
-  const active=()=>!document.hidden&&root.dataset.orbit==='0'&&root.dataset.theme!=='light'&&(!!detail||!today.classList.contains('hide')||inPlanTab())&&!root.classList.contains('orvia-gated')
+  const ana=document.getElementById('tab-dash'),inAnalyse=()=>!!ana&&!ana.classList.contains('hide')     // Analyse blickt auf denselben Gipfel
+  const active=()=>!document.hidden&&root.dataset.orbit==='0'&&root.dataset.theme!=='light'&&(!!detail||!today.classList.contains('hide')||inPlanTab()||inAnalyse())&&!root.classList.contains('orvia-gated')
   function goal(){
     if(still.matches||inPlan||trip)return 0
     const limit=Math.max(1,document.scrollingElement.scrollHeight-innerHeight)
@@ -443,14 +444,14 @@
         // A level optical axis for the valley, detail and route. Shift the
         // framing vertically without lifting the viewpoint above the forest.
         const level=.26,pitch=0
-        const start={level,pitch,yaw:0,zoom:.704,shift:-.055,rise:-.255}
+        const start={level,pitch,yaw:0,zoom:.704,shift:.1585,rise:-.255}   // v8-541: Bild um .1388 Bildbreiten nach rechts, damit das Haus am linken Ufer frei steht
         if(c.lens<=4.5&&!flight)return start
         const close=c.lens>4.5,k=close?1:(c.amount||0)
         const [x,y,z]=along(close?1:(c.focus??flight.focus))
         const yaw=mix(0,close?-.15:-.12,k),zoom=mix(start.zoom,close?1.28:1.08,k)
         const scale=3.7*zoom/(3.7-x*Math.sin(yaw)-z*Math.cos(yaw))
         return {level,pitch,yaw,zoom,
-          shift:mix(.3+start.shift*WIDE-2*(.035+.26*scroll),(close?.46:0)-(x*Math.cos(yaw)-z*Math.sin(yaw))*scale*1.42,k),
+          shift:mix(.3-.055*WIDE-2*(.035+.26*scroll),(close?.46:0)-(x*Math.cos(yaw)-z*Math.sin(yaw))*scale*1.42,k),
           rise:mix(start.rise,(close?.76:.13)-(y-level)*scale,k)}
       }
       function project([x,y,z],c){
@@ -506,7 +507,8 @@
         clearTimeout(timeout)
         path=data.path
         if(data.apex){const m=map({lens:1}),[x,y,z]=data.apex,k=3.7*m.zoom/(3.7-z)   // Gipfel in Panoramakoordinaten
-          VIEW.apex=[(.5+m.shift/2+x*k*VIEW.ratio/WIDE/2)*WIDE,(.5-m.rise/2-(y-m.level)*k/2)*VIEW.ratio]}
+          const ort=([x,y,z],k=3.7*m.zoom/(3.7-z))=>[(.5+m.shift/2+x*k*VIEW.ratio/WIDE/2)*WIDE,(.5-m.rise/2-(y-m.level)*k/2)*VIEW.ratio]
+          VIEW.apex=ort([x,y,z]);if(data.haus)VIEW.haus=ort(data.haus);dispatchEvent(new Event('orvia:welt-bereit'))}
         ctx=target.getContext('2d',{alpha:false})
         if(!ctx)return abort('Canvas nicht verfügbar')
         api={asyncPaint:true,stats:data.stats,summit:path[path.length-1],project,along,ground:()=>0,
@@ -651,7 +653,7 @@
         const enough=events>=12&&moving.reduce((a,b)=>a+b,0)>=1800
         const result=enough?stats(moving):'Zu wenig gescrollt'
         const base=idleMoved?'Bewegung erkannt':stats(idle)
-        report='Ruhe '+base+'\nScrollen '+result+'\n'+moving.length+' Intervalle · '+(still.matches?'Bewegung reduziert':drift?'Scroll-Timeline':'JS')+' · v8-535'
+        report='Ruhe '+base+'\nScrollen '+result+'\n'+moving.length+' Intervalle · '+(still.matches?'Bewegung reduziert':drift?'Scroll-Timeline':'JS')+' · v8-541'
         badge.style.whiteSpace='pre-line'
         badge.style.textAlign='center'
         badge.style.width='min(82vw,330px)'
@@ -690,6 +692,7 @@
   watch.observe(root,{attributes:true,attributeFilter:['class']})
   watch.observe(today,{attributes:true,attributeFilter:['class']})
   if(plan)watch.observe(plan,{attributes:true,attributeFilter:['class']})
+  if(ana)watch.observe(ana,{attributes:true,attributeFilter:['class']})
   if(window.ResizeObserver)new ResizeObserver(resized).observe(layer)
   syncStage()
 
@@ -714,7 +717,9 @@
     get flies(){return active()&&!detail&&!still.matches&&!!plan},
     /** Heute ↔ Plan fahren. swap: Seiten tauschen (unsichtbar), land: nach der Ankunft */
     travel(name,hooks){return api.flies&&(trip||(name==='plan')!==inPlan)?travel(name,hooks):false},
-    halt,ready,view:VIEW,get travelling(){return !!trip},get progress(){return rig?(rig[0].currentTime||0)/VIEW.ms:0},
+    halt,ready,view:VIEW,layer,
+    /** Lage des Hauses im aktuellen Bild, in CSS-Pixeln des Bildschirms (nur Heute, ohne Scrollen) */
+    hausLage(){if(!layer.clientWidth||detail||inPlan)return null;const w=layer.clientWidth,x=canvasX();return {x:layer.getBoundingClientRect().left+(VIEW.haus[0]-x)*w,y:VIEW.haus[1]*w,w:w*.24}},get travelling(){return !!trip},get progress(){return rig?(rig[0].currentTime||0)/VIEW.ms:0},
     get state(){return {inPlan,reading,renderWidth:canvas.width,renderHeight:canvas.height,ready:!!scene,failed,freeze,step,intro,scroll,env,stats:scene&&scene.stats}}
   }
   window.ORVIA=window.ORVIA||{};window.ORVIA.summit=api
