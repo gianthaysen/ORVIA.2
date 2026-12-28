@@ -7,7 +7,7 @@
 <meta name="apple-mobile-web-app-title" content="ORVIA">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#090a0d">
-<meta name="orvia-build" content="orvia-v8-539">
+<meta name="orvia-build" content="orvia-v8-540">
 <link rel="manifest" href="manifest.webmanifest">
 <!-- ============ ORVIA BRAND · icons & meta ============ -->
 <title>ORVIA · Performance OS</title>
@@ -399,16 +399,7 @@ window.orviaLaunch=(function(){
 
   <!-- ============ PROFIL (Sheet, via Avatar) ============ -->
   <div id="tab-mehr" class="hide">
-    <section id="orviaBasecamp" class="bc-panel hide" aria-label="Basecamp erkunden">
-      <div class="bc-view" id="bcView" tabindex="0" aria-label="Innenraum, mit Ziehen oder Pfeiltasten erkunden">
-        <div class="bc-image-plane" id="bcPlane"></div>
-      </div>
-      <header class="bc-top"><h1>Basecamp</h1><button type="button" class="bc-glass" data-bc-close>Profil</button></header>
-      <div class="bc-bottom">
-        <div class="bc-roomline"><button class="bc-glass bc-arrow" data-bc-step="-1" aria-label="Vorherige Ansicht">‹</button><div><h2 id="bcRoom">Wohnen</h2><p id="bcStatus" role="status">Objekte antippen · Wischen zum Erkunden</p></div><button class="bc-glass bc-arrow" data-bc-step="1" aria-label="Nächste Ansicht">›</button></div>
-        <nav class="bc-controls" id="bcStations" aria-label="Räume"></nav>
-      </div>
-    </section><button class="bc-reopen" type="button" data-bc-open>Basecamp erkunden</button><div id="gmProf"></div>
+    <div id="gmProf"></div>
     <div id="gmProfPage" class="gm-page"></div>
     <button class="sheet-x" onclick="closeProfile()" aria-label="Schließen">✕</button>
     <h1>Profil</h1>
@@ -899,8 +890,7 @@ window.orviaLaunch=(function(){
 <script src="js/vista.js"></script>
 <script src="js/summit.js"></script>
 <script src="js/gipfelweg.js"></script>
-<script src="js/basecamp.js"></script>
-<!-- Begehbares Basecamp, Teststand: ohne ?basecamp=1 ohne Wirkung -->
+<!-- Begehbares Basecamp: Hotbar und Raumansicht (v8-540, ersetzt die Bildansicht aus v8-537) -->
 <script src="js/basecamp-eintrag.js"></script>
 </body>
 </html>

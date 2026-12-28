@@ -1,13 +1,9 @@
-/* ORVIA Basecamp · Anschluss an die App. Standard: AUS.
-   Einschalten nur auf diesem Gerät: Adresse mit ?basecamp=1 öffnen. Ausschalten: ?basecamp=0.
-   Aus = kein Unterschied zu v8-537, keine Datei des Basecamps wird geladen.
+/* ORVIA Basecamp · Anschluss an die App. Seit v8-540 für alle aktiv, ohne Schalter.
+   Ersetzt die Bildansicht aus v8-537. Räume werden erst beim Öffnen geladen.
    Diese Datei liest und schreibt keine Trainings-, Garmin- oder Profildaten. Sie ruft nur vorhandene Öffnen-Funktionen auf. */
 (function(){
   'use strict';
-  var KEY='orvia.basecamp',q=null;
-  try{q=new URLSearchParams(location.search).get('basecamp');if(q==='1')localStorage.setItem(KEY,'1');if(q==='0')localStorage.removeItem(KEY);}catch(e){}
-  var an=false;try{an=localStorage.getItem(KEY)==='1';}catch(e){}
-  if(!an)return;
+  try{localStorage.removeItem('orvia.basecamp');}catch(e){}   /* früherer Testschalter */
   var wrap=document.querySelector('.tabwrap');if(!wrap||typeof window.showTab!=='function')return;
   function knopf(n){return wrap.querySelector('button[data-tab="'+n+'"]');}
   /* Hotbar: Heute · Plan · Aktivitäten · Basecamp. Analyse und Profil bleiben als Ziele erhalten, nur ihr Knopf entfällt.
@@ -20,8 +16,6 @@
   try{var O=ORVIA.tabSwipe.ORDER;O.splice(0,O.length,'heute','plan','akt','basis');}catch(e){}
   var pane=document.createElement('div');pane.id='tab-basis';pane.className='hide noswipe';pane.setAttribute('data-noswipe','');document.body.appendChild(pane);
   var st=document.createElement('style');st.textContent='#tab-basis{position:fixed;inset:0;z-index:30;background:#0b0c0f}#tab-basis.hide{display:none}body.basecamp-an{overflow:hidden}body.basecamp-an .summit-object,body.basecamp-an .summit-flurry{display:none!important}#tab-basis{transition:opacity .28s}#tab-basis.geht{opacity:0}@media(prefers-reduced-motion:reduce){#tab-basis{transition:none}}';document.head.appendChild(st);
-  /* Die Bildansicht aus v8-537 bleibt unberührt. Ihr Knopf im Profil führt hier in das begehbare Haus. */
-  document.addEventListener('click',function(e){if(e.target.closest&&e.target.closest('[data-bc-open]')){e.preventDefault();e.stopImmediatePropagation();closeProfile();setTimeout(function(){tab('basis');},60);}},true);
   var modul=null,app=null,offen=false;
   function licht(){try{return ORVIA.summit.state.env.period;}catch(e){var h=new Date().getHours();return h<6||h>=20?'nacht':h<9?'morgen':h<16?'tag':'abend';}}
   function markiere(){                                       /* Analyse und Profil gehören in der Hotbar zum Basecamp */
@@ -61,5 +55,4 @@
   document.addEventListener('visibilitychange',function(){if(!app||!offen)return;if(document.hidden)app.aus();else app.an();});
   window.ORVIA=window.ORVIA||{};ORVIA.basecamp360={ziele:Object.keys(ZIELE),gehe:gehe,licht:licht,app:null,get offen(){return offen;}};
   window.addEventListener('orvia:tab-changed',markiere);
-  if(q==='1')try{var u=new URL(location.href);u.searchParams.delete('basecamp');history.replaceState(history.state,'',u);}catch(e){}
 })();

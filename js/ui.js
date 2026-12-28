@@ -6177,7 +6177,7 @@ function showTab(name,smooth){
   }catch(_){ }
   function goTab(name){
     if(!name)return;
-    if(name==='mehr'){if(typeof openProfile==='function')openProfile();if(window.ORVIA?.basecamp)ORVIA.basecamp.open();markOn('mehr');syncInd();return;}
+    if(name==='mehr'){if(typeof openProfile==='function')openProfile();markOn('mehr');syncInd();return;}
     if(typeof profileOpen==='function'&&profileOpen()&&typeof closeProfile==='function')closeProfile();
     lastTab=name;
     var b=btnOf(name);if(b){b.classList.add('pop');setTimeout(function(){try{b.classList.remove('pop');}catch(e){}},400);}

@@ -1,15 +1,12 @@
 # Basecamp in ORVIA
 
-Stand: Teststand auf Basis von v8-537. Standardmäßig AUS.
-
-- Einschalten auf einem Gerät: App-Adresse mit `?basecamp=1` öffnen. Ausschalten: `?basecamp=0`.
-- Aus bedeutet: gleiche Oberfläche wie v8-537, geladen wird nur `js/basecamp-eintrag.js`.
+Stand: seit v8-540 für alle Nutzer aktiv, ohne Schalter. Ersetzt die Bildansicht aus v8-537.
 
 ## Aufbau
 
 | Datei | Aufgabe |
 |---|---|
-| `js/basecamp-eintrag.js` | Schalter, Hotbar, Zuordnung Ziel → vorhandene App-Funktion |
+| `js/basecamp-eintrag.js` | Hotbar, Zuordnung Ziel → vorhandene App-Funktion |
 | `js/basecamp/basecamp.js` | Beschriftungen, Karten, Wege, Liste „Alle Bereiche“ |
 | `js/basecamp/raum.js` | Darstellung in WebGL 2, Gesten, Gehen, Flammen |
 | `assets/basecamp/welt.json` | Räume, Gegenstände, Wege, Tageszeiten |
@@ -17,9 +14,7 @@ Stand: Teststand auf Basis von v8-537. Standardmäßig AUS.
 | `assets/basecamp/<raum>/<licht>/klein.webp` | Sofortbild 1280 × 640 |
 | `assets/basecamp/<raum>/<licht>/voll.bin` | 5120 × 2560 in acht WebP-Kacheln |
 
-Die Bildansicht aus v8-537 (`js/basecamp.js`, Bilder direkt in `assets/basecamp/`) bleibt unverändert und ist ohne Schalter weiter aktiv.
-
-Geändert wurden an der bestehenden App nur eine Skriptzeile in `index.html` und die Dateiliste in `sw.js`.
+Die alte Bildansicht (`js/basecamp.js`, Bilder direkt in `assets/basecamp/`, `basecamp-preview.html`, `basecamp-test.mjs`) wird von der App nicht mehr geladen. Nicht wieder einbinden.
 Trainingslogik, Garmin, Anmeldung und Datenhaltung sind nicht berührt. Das Basecamp liest keine Trainingswerte.
 
 ## Warum 360°-Bilder statt Live-3D
