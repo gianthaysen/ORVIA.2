@@ -6,7 +6,7 @@ export function supported(){try{const c=document.createElement('canvas');return 
 const KOPF=`#version 300 es
 precision highp float;precision highp sampler2D;
 const float PI=3.14159265359;
-uniform sampler2D bild,tiefe,maske;uniform vec2 gr;uniform float zeit,wahl,glut,deck,zug;uniform vec4 feuer[2];uniform vec3 auge,ort;
+uniform sampler2D bild,tiefe,maske;uniform vec2 gr;uniform float zeit,wahl,glut,deck,zug,heben;uniform vec4 feuer[2];uniform vec3 auge,ort;
 vec2 ab(vec3 d){return vec2(atan(d.x,d.y)/(2.*PI)+.5,acos(clamp(d.z,-1.,1.))/PI);}
 vec3 kub(vec2 u){vec2 s=u*gr-.5,f=fract(s);s=floor(s)+.5;vec2 a=f*(-.5+f*(1.-.5*f)),b=1.+f*f*(-2.5+1.5*f),c=f*(.5+f*(2.-1.5*f)),e=f*f*(-.5+.5*f),w=b+c,m=(s+c/w)/gr,l=(s-1.)/gr,r=(s+2.)/gr;
  vec4 q=vec4(texture(bild,vec2(m.x,l.y)).rgb,1.)*w.x*a.y+vec4(texture(bild,vec2(l.x,m.y)).rgb,1.)*a.x*w.y+vec4(texture(bild,m).rgb,1.)*w.x*w.y+vec4(texture(bild,vec2(r.x,m.y)).rgb,1.)*e.x*w.y+vec4(texture(bild,vec2(m.x,r.y)).rgb,1.)*w.x*e.y;return q.rgb/q.a;}
@@ -23,10 +23,14 @@ vec3 brand(vec3 o,vec3 d,vec4 f,float weit){
   float g=(1.-smoothstep(.45,1.0,a+1.1*(fbm(vec2(X*4.+k*7.,y*3.4-zeit*2.4))-.47)*(.35+v)))*(1.-smoothstep(.40,1.0,v+.5*(fbm(vec2(X*3.+k*5.,y*2.6-zeit*2.9))-.5)));form=1.-(1.-form)*(1.-g*.86);hell=max(hell,g*(1.-v*.75)*(1.-a*.55));}
  form*=smoothstep(-.04,.10,y)*(.62+.62*fbm(vec2(X*2.6,y*1.9-zeit*2.)));
  return form*mix(vec3(.95,.26,.03),vec3(1.,.83,.42),smoothstep(.12,.70,hell))*(.80+.35*hell);}
+float gew(vec2 u){vec2 g=vec2(textureSize(maske,0)),s=u*g-.5,f=fract(s);s=(floor(s)+.5)/g;vec2 e=1./g;f=f*f*(3.-2.*f);
+ vec4 m=step(abs(vec4(texture(maske,s).r,texture(maske,s+vec2(e.x,0)).r,texture(maske,s+vec2(0,e.y)).r,texture(maske,s+e).r)*6.375-wahl),vec4(.3));return mix(mix(m.x,m.y,f.x),mix(m.z,m.w,f.x),f.y);}
+// Schatten anheben, helle Flächen bleiben unverändert. Feines Rauschen gegen Farbstufen.
+vec3 hebe(vec3 c){float L=max(c.r,max(c.g,c.b));c*=1.+heben*(1.-smoothstep(0.,.62,L));return c+(hash(gl_FragCoord.xy*.013)-.5)/255.;}
 vec3 farbe(vec3 d,float scharf){
  vec2 u=ab(d);vec3 c=scharf>.5?kub(u):texture(bild,u).rgb;float w=texture(tiefe,u).r;
  vec3 g=brand(ort,d,feuer[0],w)+brand(ort,d,feuer[1],w);c=1.-(1.-c)*(1.-clamp(g,0.,1.));
- if(glut>.001){float s=0.;vec2 e=vec2(.0010,.0020)*zug;for(int i=0;i<12;i++){float a=float(i)*.5236;s+=step(abs(texture(maske,u+vec2(cos(a),sin(a))*e*(i%2==0?1.:.55)).r*6.375-wahl),.3);}s/=12.;float innen=step(abs(texture(maske,u).r*6.375-wahl),.3);
+ if(glut>.001){float s=0.;vec2 e=vec2(.0010,.0020)*zug;for(int i=0;i<12;i++){float a=float(i)*.5236;s+=gew(u+vec2(cos(a),sin(a))*e*(i%2==0?1.:.55));}s/=12.;float innen=gew(u);
   c+=vec3(1.,.80,.50)*glut*(s*(1.-s)*2.2+innen*.055);}
  return c;}
 `
@@ -34,12 +38,12 @@ const V1=`#version 300 es
 in vec2 p;out vec2 q;void main(){q=p;gl_Position=vec4(p,0,1);}`
 const F1=KOPF+`in vec2 q;out vec4 aus;uniform vec3 rechts,hoch,vor;uniform vec2 linse;uniform sampler2D davor;uniform float misch;
 void main(){vec3 d=normalize(vor+rechts*q.x*linse.x+hoch*q.y*linse.y);vec3 c=farbe(d,1.);if(misch<1.)c=mix(texture(davor,ab(d)).rgb,c,misch);
- c*=1.-.10*dot(q,q)*.5;aus=vec4(c*deck,1);}`
+ c=hebe(c);c*=1.-.10*dot(q,q)*.5;aus=vec4(c*deck,1);}`
 const V2=`#version 300 es
 precision highp float;in vec2 g;uniform sampler2D tiefe;uniform vec3 auge,ort,rechts,hoch,vor;uniform vec2 linse;out vec3 r;
 void main(){float a=(g.x-.5)*6.28318531,e=g.y*3.14159265;vec3 d=vec3(sin(a)*sin(e),cos(a)*sin(e),cos(e));float w=min(textureLod(tiefe,vec2(g.x,clamp(g.y,.002,.998)),0.).r,90.);r=d*w;vec3 k=r+ort-auge;
  float z=dot(k,vor);gl_Position=vec4(dot(k,rechts)/linse.x,dot(k,hoch)/linse.y,z-.05,z);}`
-const F2=KOPF+`in vec3 r;out vec4 aus;uniform vec2 schirm;uniform float echt;uniform vec3 rechts,hoch,vor;void main(){float w=length(r);if(echt>.5){float k=texture(tiefe,ab(r/w)).r;if(abs(min(k,90.)-w)>.03+w*.045)discard;}vec2 q=gl_FragCoord.xy/schirm*2.-1.;vec3 c=farbe(normalize(r),0.);c*=1.-.10*dot(q,q)*.5;aus=vec4(c,deck);}`
+const F2=KOPF+`in vec3 r;out vec4 aus;uniform vec2 schirm;uniform float echt;uniform vec3 rechts,hoch,vor;void main(){float w=length(r);if(echt>.5){float k=texture(tiefe,ab(r/w)).r;if(abs(min(k,90.)-w)>.03+w*.045)discard;}vec2 q=gl_FragCoord.xy/schirm*2.-1.;vec3 c=hebe(farbe(normalize(r),0.));c*=1.-.10*dot(q,q)*.5;aus=vec4(c,deck);}`
 
 const gang=(w)=>w.ein&&w.aus?weich(w.t):w.ein?w.t*w.t*(2-w.t):w.aus?1-(1-w.t)*(1-w.t)*(1+w.t):w.t
 const klemm=(v,a,b)=>Math.max(a,Math.min(b,v)),TAU=Math.PI*2,weich=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2,wickel=a=>((a+Math.PI)%TAU+TAU)%TAU-Math.PI
@@ -127,7 +131,7 @@ export class Raum{
     this.#groesse();if(this.schmutz||feuer){this.schmutz=false;this.letztesFeuer=t;this.#zeichne(t);this.rueck.bild?.()}
     if(weiter||feuer||this.bilder.length||this.schmutz)this.raf=this.raf||requestAnimationFrame(q=>this.#takt(q));else this.letzt=0}
   #setz(o,e,ort,t,scharf){const gl=this.gl,u=o.u,A=this.achsen(),bind=(i,x,n)=>{gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,x);gl.uniform1i(u[n],i)};gl.useProgram(o.p);bind(0,scharf&&e.bild||e.vor,'bild');bind(1,e.tiefe,'tiefe');bind(2,e.maske,'maske')
-    gl.uniform2fv(u.gr,scharf&&e.bild?e.bg:e.vg);gl.uniform1f(u.zeit,this.ruhig.matches?3:(t-this.t0)/1000%600);gl.uniform1f(u.wahl,this.wahl);gl.uniform1f(u.glut,this.glut);gl.uniform1f(u.zug,this.fov);gl.uniform1f(u.deck,1)
+    gl.uniform2fv(u.gr,scharf&&e.bild?e.bg:e.vg);gl.uniform1f(u.zeit,this.ruhig.matches?3:(t-this.t0)/1000%600);gl.uniform1f(u.wahl,this.wahl);gl.uniform1f(u.glut,this.glut);gl.uniform1f(u.zug,this.fov);gl.uniform1f(u.deck,1);gl.uniform1f(u.heben,this.welt.heben?.[e.l]||0)
     const F=new Float32Array(8);(this.welt.feuer||[]).slice(0,2).forEach((f,i)=>F.set((f[4]||[]).includes(e.n)?f.slice(0,4):[0,0,0,0],i*4));gl.uniform4fv(u.feuer,F);gl.uniform3fv(u.ort,ort);gl.uniform3fv(u.rechts,A.rechts);gl.uniform3fv(u.hoch,A.hoch);gl.uniform3fv(u.vor,A.vor);gl.uniform2fv(u.linse,this.linse());return bind}
   #zeichne(t){const gl=this.gl;gl.viewport(0,0,this.c.width,this.c.height)
     if(!this.weg){const e=this.jetzt;gl.disable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.bindVertexArray(this.vF);const b=this.#setz(this.flach,e,this.pos,t,true);b(3,e.vor,'davor');gl.uniform1f(this.flach.u.misch,e.bild?this.misch:1);gl.drawArrays(gl.TRIANGLES,0,3);return}

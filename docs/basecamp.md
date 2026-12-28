@@ -29,6 +29,11 @@ Für Live-3D müsste das Haus stark vereinfacht und jede Fläche in Texturen geb
 Mit 360°-Bildern bleibt beim Umsehen das Blender-Bild erhalten. Grenze: Man steht an festen Punkten. Zwischen ihnen bewegt sich die Kamera
 über die gespeicherte Tiefe, dabei sind kurzzeitig Kanten sichtbar.
 
+## Helligkeit und Blickrichtung (v8-539)
+
+- `heben` in `welt.json` hebt je Tageszeit nur die Schatten an (0 = Originalbild). Die Bilder selbst bleiben unverändert.
+- `blick` ist der Startblick. Beim Gehen schaut die Kamera auf den Gegenstand des Zielraums, der am ehesten in Laufrichtung liegt.
+
 ## Neuen Raum ergänzen
 
 1. Raum in `scene.py` / `innen2.py` bauen, Standpunkt in `raum.json` eintragen (Augenhöhe z = 2,36 bis 2,40).
