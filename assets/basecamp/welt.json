@@ -1,0 +1,516 @@
+{
+ "version": 1,
+ "groesse": [
+  5120,
+  2560
+ ],
+ "boden": 0.75,
+ "licht": {
+  "tag": "tag",
+  "morgen": "tag",
+  "abend": "gold",
+  "nacht": "nacht",
+  "standard": "gold"
+ },
+ "ankunft": [
+  "terrasse",
+  "eingang"
+ ],
+ "feuer": [
+  [
+   -5.02,
+   -3.9,
+   1.13,
+   0.4,
+   [
+    "eingang",
+    "wohnen",
+    "bibliothek",
+    "terrasse",
+    "arbeit"
+   ]
+  ],
+  [
+   5.75,
+   -8.75,
+   0.95,
+   0.36,
+   [
+    "terrasse",
+    "eingang",
+    "arbeit"
+   ]
+  ]
+ ],
+ "gegenstaende": {
+  "1": {
+   "name": "Performance Lab",
+   "text": "Rennrad",
+   "von": [
+    "bibliothek",
+    "wohnen"
+   ],
+   "ziele": [
+    {
+     "id": "ausdauer",
+     "text": "Ausdauer und Leistungsentwicklung"
+    },
+    {
+     "id": "vo2lauf",
+     "text": "VO₂max Laufen"
+    },
+    {
+     "id": "vo2rad",
+     "text": "VO₂max Rad"
+    },
+    {
+     "id": "leistung",
+     "text": "FTP und Leistungswerte"
+    },
+    {
+     "id": "last",
+     "text": "Trainingslast"
+    }
+   ]
+  },
+  "2": {
+   "name": "Analyse",
+   "text": "Teleskop",
+   "von": [
+    "wohnen"
+   ],
+   "ziele": [
+    {
+     "id": "analyse",
+     "text": "Analyse öffnen"
+    },
+    {
+     "id": "koerper",
+     "text": "Körper und Muskeln"
+    }
+   ]
+  },
+  "3": {
+   "name": "Regeneration",
+   "text": "Couch",
+   "von": [
+    "wohnen"
+   ],
+   "ziele": [
+    {
+     "id": "erholung",
+     "text": "Erholung heute"
+    },
+    {
+     "id": "batterie",
+     "text": "Body Battery"
+    },
+    {
+     "id": "stress",
+     "text": "Stress"
+    }
+   ]
+  },
+  "4": {
+   "name": "Konto und Geräte",
+   "text": "Laptop",
+   "von": [
+    "arbeit"
+   ],
+   "ziele": [
+    {
+     "id": "konto",
+     "text": "Konto"
+    },
+    {
+     "id": "garmin",
+     "text": "Garmin und Geräte"
+    },
+    {
+     "id": "einstellungen",
+     "text": "Einstellungen"
+    },
+    {
+     "id": "profil",
+     "text": "Athletenprofil"
+    }
+   ]
+  },
+  "5": {
+   "name": "Bibliothek",
+   "text": "Bücherregal",
+   "von": [
+    "bibliothek",
+    "eingang"
+   ],
+   "ziele": [
+    {
+     "id": "verlauf",
+     "text": "Trainingshistorie"
+    },
+    {
+     "id": "rekorde",
+     "text": "Bestzeiten"
+    },
+    {
+     "id": "medaillen",
+     "text": "Medaillen"
+    },
+    {
+     "id": "kennzahlen",
+     "text": "Alle Kennzahlen"
+    }
+   ]
+  },
+  "6": {
+   "name": "Ernährung",
+   "text": "Küche",
+   "von": [
+    "kueche"
+   ],
+   "ziele": [
+    {
+     "id": "ernaehrung",
+     "text": "Protein, Energie und Flüssigkeit"
+    }
+   ]
+  },
+  "7": {
+   "name": "Schlafzimmer",
+   "text": "Schlafanalyse, HRV, Ruhepuls",
+   "geplant": true,
+   "ziele": []
+  },
+  "8": {
+   "name": "Sauna",
+   "text": "Regeneration",
+   "geplant": true,
+   "ziele": []
+  }
+ },
+ "orte": {
+  "terrasse": {
+   "name": "Terrasse",
+   "pos": [
+    0.55,
+    -9.6,
+    2.32
+   ],
+   "blick": 0,
+   "wege": [
+    "eingang"
+   ],
+   "zeigt": [],
+   "stufe": -0.09,
+   "gegenstaende": {
+    "1": {
+     "yaw": 0.2378,
+     "pitch": -0.0583,
+     "breite": 0.077,
+     "hoehe": 0.104
+    },
+    "3": {
+     "yaw": 0.066,
+     "pitch": -0.0905,
+     "breite": 0.242,
+     "hoehe": 0.077
+    },
+    "4": {
+     "yaw": 0.7808,
+     "pitch": -0.2249,
+     "breite": 0.175,
+     "hoehe": 0.217
+    },
+    "5": {
+     "yaw": 0.4863,
+     "pitch": 0.0138,
+     "breite": 0.156,
+     "hoehe": 0.383
+    },
+    "6": {
+     "yaw": -0.6366,
+     "pitch": -0.0767,
+     "breite": 0.04,
+     "hoehe": 0.061
+    }
+   }
+  },
+  "eingang": {
+   "name": "Eingang",
+   "pos": [
+    0.15,
+    -5.75,
+    2.4
+   ],
+   "blick": 4,
+   "wege": [
+    "bibliothek",
+    "arbeit",
+    "terrasse"
+   ],
+   "zeigt": [],
+   "stufe": 0,
+   "gegenstaende": {
+    "1": {
+     "yaw": 0.3559,
+     "pitch": -0.0859,
+     "breite": 0.123,
+     "hoehe": 0.141
+    },
+    "2": {
+     "yaw": -0.25,
+     "pitch": -0.0354,
+     "breite": 0.028,
+     "hoehe": 0.095
+    },
+    "3": {
+     "yaw": 0.1442,
+     "pitch": -0.1396,
+     "breite": 0.35,
+     "hoehe": 0.114
+    },
+    "4": {
+     "yaw": 1.6981,
+     "pitch": -0.293,
+     "breite": 0.218,
+     "hoehe": 0.255
+    },
+    "5": {
+     "yaw": 0.8283,
+     "pitch": 0.0123,
+     "breite": 0.325,
+     "hoehe": 0.565
+    },
+    "6": {
+     "yaw": -0.9004,
+     "pitch": -0.112,
+     "breite": 0.218,
+     "hoehe": 0.089
+    }
+   }
+  },
+  "wohnen": {
+   "name": "Wohnen",
+   "pos": [
+    -1.0,
+    3.45,
+    2.4
+   ],
+   "blick": -6,
+   "wege": [
+    "bibliothek",
+    "kueche"
+   ],
+   "zeigt": [
+    1,
+    2,
+    3
+   ],
+   "stufe": 0,
+   "gegenstaende": {
+    "1": {
+     "yaw": 1.2333,
+     "pitch": -0.1166,
+     "breite": 0.356,
+     "hoehe": 0.166
+    },
+    "2": {
+     "yaw": -0.6274,
+     "pitch": -0.2157,
+     "breite": 0.206,
+     "hoehe": 0.505
+    },
+    "3": {
+     "yaw": 1.7365,
+     "pitch": -0.5676,
+     "breite": 1.595,
+     "hoehe": 0.724
+    },
+    "4": {
+     "yaw": 2.6369,
+     "pitch": -0.089,
+     "breite": 0.138,
+     "hoehe": 0.061
+    },
+    "5": {
+     "yaw": 2.2365,
+     "pitch": 0.0107,
+     "breite": 0.295,
+     "hoehe": 0.469
+    },
+    "6": {
+     "yaw": -2.0064,
+     "pitch": -0.1273,
+     "breite": 0.46,
+     "hoehe": 0.181
+    }
+   }
+  },
+  "bibliothek": {
+   "name": "Bibliothek",
+   "pos": [
+    1.75,
+    0.05,
+    2.4
+   ],
+   "blick": -75,
+   "wege": [
+    "wohnen",
+    "eingang",
+    "arbeit"
+   ],
+   "zeigt": [
+    1,
+    5
+   ],
+   "stufe": 0,
+   "gegenstaende": {
+    "1": {
+     "yaw": 0.4656,
+     "pitch": -0.1963,
+     "breite": 0.293,
+     "hoehe": 0.331
+    },
+    "2": {
+     "yaw": -0.6611,
+     "pitch": -0.0938,
+     "breite": 0.083,
+     "hoehe": 0.224
+    },
+    "3": {
+     "yaw": -0.1319,
+     "pitch": -0.4157,
+     "breite": 1.178,
+     "hoehe": 0.457
+    },
+    "4": {
+     "yaw": 2.7558,
+     "pitch": -0.1626,
+     "breite": 0.225,
+     "hoehe": 0.135
+    },
+    "5": {
+     "yaw": 1.942,
+     "pitch": 0.0215,
+     "breite": 0.712,
+     "hoehe": 0.994
+    },
+    "6": {
+     "yaw": -1.5693,
+     "pitch": -0.0951,
+     "breite": 0.371,
+     "hoehe": 0.129
+    }
+   }
+  },
+  "kueche": {
+   "name": "Küche",
+   "pos": [
+    -6.45,
+    0.45,
+    2.4
+   ],
+   "blick": 92,
+   "wege": [
+    "wohnen"
+   ],
+   "zeigt": [
+    6
+   ],
+   "stufe": 0,
+   "gegenstaende": {
+    "1": {
+     "yaw": 1.1382,
+     "pitch": -0.044,
+     "breite": 0.153,
+     "hoehe": 0.057
+    },
+    "2": {
+     "yaw": 0.5934,
+     "pitch": -0.1347,
+     "breite": 0.095,
+     "hoehe": 0.214
+    },
+    "3": {
+     "yaw": 1.2035,
+     "pitch": -0.1519,
+     "breite": 0.382,
+     "hoehe": 0.144
+    },
+    "4": {
+     "yaw": 2.141,
+     "pitch": -0.092,
+     "breite": 0.079,
+     "hoehe": 0.08
+    },
+    "5": {
+     "yaw": 1.7211,
+     "pitch": 0.0138,
+     "breite": 0.227,
+     "hoehe": 0.279
+    },
+    "6": {
+     "yaw": -1.6644,
+     "pitch": -0.3,
+     "breite": 1.05,
+     "hoehe": 0.552
+    }
+   }
+  },
+  "arbeit": {
+   "name": "Arbeitsplatz",
+   "pos": [
+    3.5,
+    -4.15,
+    2.36
+   ],
+   "blick": 162,
+   "wege": [
+    "eingang",
+    "bibliothek"
+   ],
+   "zeigt": [
+    4
+   ],
+   "stufe": 0,
+   "gegenstaende": {
+    "1": {
+     "yaw": 0.069,
+     "pitch": -0.1058,
+     "breite": 0.095,
+     "hoehe": 0.181
+    },
+    "2": {
+     "yaw": -0.5568,
+     "pitch": -0.0516,
+     "breite": 0.04,
+     "hoehe": 0.134
+    },
+    "3": {
+     "yaw": -0.2976,
+     "pitch": -0.1641,
+     "breite": 0.442,
+     "hoehe": 0.144
+    },
+    "4": {
+     "yaw": 2.778,
+     "pitch": -0.4617,
+     "breite": 0.66,
+     "hoehe": 0.402
+    },
+    "5": {
+     "yaw": 0.5231,
+     "pitch": 0.0322,
+     "breite": 0.488,
+     "hoehe": 1.328
+    },
+    "6": {
+     "yaw": -1.1612,
+     "pitch": -0.0859,
+     "breite": 0.169,
+     "hoehe": 0.067
+    }
+   }
+  }
+ }
+}
