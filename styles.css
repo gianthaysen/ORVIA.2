@@ -3437,7 +3437,7 @@ body::-webkit-scrollbar{display:none}
 /* GM3: Aktivitäten-Legacy unsichtbar, nur GM-Hosts aktiv */
 #tab-akt > :not(#gmAkt):not(#gmActPage){display:none}
 /* GM5: Profil-Legacy unsichtbar, GM-Profil als Tab-Seite mit Tabbar */
-#tab-mehr > :not(#gmProf):not(#gmProfPage){display:none}
+#tab-mehr > :not(#gmProf):not(#gmProfPage):not(#orviaBasecamp):not(.bc-reopen){display:none}
 body.profile-open #tab-mehr{z-index:30;scrollbar-width:none}
 body.profile-open #tab-mehr::-webkit-scrollbar{display:none}
 /* GM5: GM-Seitengeometrie — Komponenten tragen ihre 18px-Ränder selbst, Cover läuft randlos */
@@ -5967,3 +5967,33 @@ label.tt-chk,.gm-field label.tt-chk{display:flex;align-items:center;gap:8px;min-
 .ae-link{background:none;border:0;padding:0;font:inherit;color:var(--accent,#2563eb);font-weight:600;text-decoration:underline;cursor:pointer}
 .ae-hist{font-size:13px;margin-top:6px}.ae-hist ul{margin:4px 0 0 16px;padding:0}
 .ae-prev{font-size:14px;margin:10px 0;padding:10px 12px;border-radius:12px;background:var(--surface-2,#f3f4f6)}.ae-prev ul{margin:4px 0 6px 16px;padding:0}
+
+/* Basecamp – original Claude renders. Only the dedicated overlay is affected. */
+body.bc-explore #tab-mehr{padding:0;overflow:hidden;background:#17130f}
+.bc-panel{position:relative;height:100dvh;height:100svh;min-height:0;overflow:hidden;isolation:isolate;color:#fff;background:#17130f;text-align:left}
+.bc-panel.hide,.bc-explore #gmProf,.bc-explore .bc-reopen{display:none!important}
+#tab-mehr > :not(#gmProf):not(#gmProfPage):not(#orviaBasecamp):not(.bc-reopen){display:none}
+.bc-view{position:absolute;inset:0;overflow:hidden;touch-action:none;cursor:grab;outline-offset:-3px}
+.bc-view:active{cursor:grabbing}
+.bc-image-plane{position:absolute;top:0;left:0;overflow:hidden;transform-origin:0 0;will-change:transform;transition:opacity .24s ease}
+.bc-image-plane>img{position:absolute;max-width:none;user-select:none;-webkit-user-drag:none;pointer-events:none}
+.bc-top,.bc-bottom{position:absolute;left:0;right:0;z-index:2;pointer-events:none}
+.bc-top{top:0;display:flex;align-items:center;justify-content:space-between;padding:calc(env(safe-area-inset-top) + 22px) 20px 34px;background:linear-gradient(180deg,rgba(0,0,0,.62),transparent)}
+.bc-top h1{color:#fff;font-size:28px;font-weight:650;letter-spacing:-.7px;margin:0;text-shadow:0 2px 15px #0008}
+.bc-glass,.bc-controls button,.bc-marker{font:inherit;color:#fff;cursor:pointer;pointer-events:auto;-webkit-tap-highlight-color:transparent}
+.bc-glass{background:rgba(16,14,12,.54);border:1px solid #ffffff3b;border-radius:30px;min-height:44px;padding:0 16px;font-size:13px;font-weight:600;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+.bc-bottom{bottom:0;padding:60px 16px calc(env(safe-area-inset-bottom) + 85px);background:linear-gradient(0deg,#100e0bea 9%,#100e0baf 43%,transparent)}
+.bc-roomline{display:flex;justify-content:space-between;align-items:center;text-align:center;gap:8px;margin-bottom:14px}
+.bc-roomline h2{text-transform:none;color:#fff;font-size:23px;margin:0;font-weight:600;letter-spacing:-.5px}
+.bc-roomline p{margin:5px 0 0;font-size:11px;color:#e8dfd3}
+.bc-arrow{width:44px;height:44px;font-size:27px;padding:0;line-height:1}
+.bc-controls{display:flex;gap:7px;overflow-x:auto;scrollbar-width:none;pointer-events:auto;overscroll-behavior-x:contain}
+.bc-controls::-webkit-scrollbar{display:none}
+.bc-controls button{white-space:nowrap;min-height:44px;padding:0 13px;border:1px solid #ffffff32;border-radius:22px;background:#1f1b18a8;font-size:12px}
+.bc-controls button[aria-current=true]{background:#e8d0ac;color:#211b14;border-color:#e8d0ac;font-weight:700}
+.bc-marker{position:absolute;transform:translate(-50%,-50%);min-width:44px;min-height:44px;border:0;background:transparent;padding:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:4px;white-space:nowrap}
+.bc-marker span{display:grid;place-items:center;width:25px;height:25px;border:1px solid #ead3a6;background:#17120db5;border-radius:50%;box-shadow:0 0 0 4px #f4d0a932;color:#ffe5b6;font-size:16px;line-height:1}
+.bc-marker b{font-size:11px;font-weight:650;background:#16120dd9;border:1px solid #e8c99a55;padding:5px 8px;border-radius:20px;text-shadow:0 1px 5px #000}
+.bc-marker:focus-visible,.bc-glass:focus-visible,.bc-controls button:focus-visible{outline:2px solid #f7d8a0;outline-offset:3px}
+.bc-reopen{display:block;margin:14px auto;min-height:44px;border:1px solid var(--hair);border-radius:24px;padding:0 18px;background:var(--surface-2);color:var(--text);font:inherit}
+@media (prefers-reduced-motion:reduce){.bc-image-plane{transition:none}}
