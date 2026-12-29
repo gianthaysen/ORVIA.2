@@ -42,7 +42,7 @@
   var DA={winter:1};   /* Jahreszeiten mit fertigen Ansichten. Fehlt eine, gelten die kurzen Übergänge. */
   /* v8-544: Das Haus ist echte Geometrie (js/basecamp/haus.js). Die Landschaft liegt ohne Haus darunter, die Farben des Hauses stammen aus dem
      Ausschnitt der fertigen Ansicht. Fehlt etwas davon, gelten die bisherigen Ansichten aus v1. Ausschnitte in denselben Tangenten wie SICHT. */
-  var HAUS={H:[-.43,.03358,.01009,-.22264],M:[-.62,.56,-.00984,-1.02],A:[-.62,.56,-.10173,-1.34],C:[-1,.56,.72,-1.12],B:[-.66,.9,.98,-1.18]},haus=null,hausWeg=false,vA_=null,ebene='v1';
+  var HAUS={H:[-.43,.03358,.01009,-.16053],M:[-.62,.11455,-.00984,-.62459],A:[-.62,.56,-.10173,-1.34],C:[-1.0,.23017,.1386,-1.12],B:[-.66,.9,.98,-1.18]},haus=null,hausWeg=false,vA_=null,ebene='v1';
   function mitHaus(){if(hausWeg||root.ORVIA_HAUS===false)return Promise.resolve(false);if(haus)return haus.bereit?Promise.resolve(true):haus.lade();
     if(!(gl.getExtension('EXT_color_buffer_half_float')||gl.getExtension('EXT_color_buffer_float'))){hausWeg=true;return Promise.resolve(false);}
     return import(new URL('js/basecamp/haus.js',document.baseURI).href).then(function(m){haus=new m.HausAussen(gl,new URL('assets/basecamp/v3/haus-1/',document.baseURI).href);return haus.lade();}).catch(function(e){hausWeg=true;haus=null;console.warn('[Flug] Haus',e.message||e);return false;});}
