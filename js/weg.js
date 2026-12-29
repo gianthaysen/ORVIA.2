@@ -213,6 +213,7 @@
     verlauf:K('Alle Aktivitäten','Training',5,'seite',function(){tab('akt');}),rekorde:K('Bestzeiten','Erfolge',10,'profil',function(){profil('bestTimes');}),medaillen:K('Medaillen','Erfolge',10,'profil',function(){profil('medals');}),meilensteine:K('Meilensteine','Erfolge',10,'profil',function(){profil('milestones');}),
     ernaehrung:K('Ernährung','Ernährung',6,'karte',function(){gmOpenNutritionSheet();}),abendwerte:K('Abendwerte','Ernährung',6,'karte',formular('eve')),abend:K('Abend-Check-in','Ernährung',6,'karte',formular('eve')),
     checkin:K('Morgen-Check-in','Körper',9,'karte',formular('morning')),
+    eintragen:{name:'Eintragen',modus:'karte',auf:function(){gmOpenQA();}},
     heute:{name:'Heute',modus:'seite',auf:function(){tab('heute');}},aktivitaeten:{name:'Aktivitäten',modus:'seite',auf:function(){tab('akt');}},basecamp:{name:'Basecamp',modus:'seite',auf:function(){tab('basis');}},
     plan:{name:'Plan',modus:'seite',auf:function(o){tab('plan');if(o&&o.datum)setTimeout(function(){planTag(o.datum,o.einheit);},ruhig.matches?250:760);}},
     einheit:{name:'Einheit',modus:'seite',auf:function(o){if(seite!=='akt'||offen)tab('akt');setTimeout(function(){try{if(o.aktivitaet&&_resolveActivityAny(o.aktivitaet)){try{ORVIA.see.einheit&&ORVIA.see.einheit(o.aktivitaet);}catch(e){}gmOpenActivityPage(o.aktivitaet);}else hinweis('Diese Einheit ist nicht mehr vorhanden.');}catch(e){melde(e);}},ruhig.matches?220:520);}},

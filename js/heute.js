@@ -1,5 +1,5 @@
-/* ORVIA · Heute als Baukasten (v8-541)
-   Alle Karten der Startseite – auch Tagesform, Training, Woche und Check-in – lassen sich verschieben, ausblenden und ergänzen.
+/* ORVIA · Heute als Baukasten (v8-543)
+   Die Tagesform steht immer ganz oben und ist nicht veränderbar. Alle anderen Karten lassen sich verschieben, ausblenden und ergänzen.
    Die vorhandenen Karten werden nicht umgebaut: Reihenfolge und Sichtbarkeit liegen in einem eigenen Stil,
    der jedes Neuzeichnen durch Abgleich, Tageswechsel oder Darstellungsstufe übersteht.
    Gespeichert wird je Konto und Stufe nur auf diesem Gerät. Die bisherige Anordnung wird übernommen, nicht gelöscht. */
@@ -12,7 +12,9 @@
   /* alte Liste (nur Module) → neue Liste (alles). neu: Karten, die einmalig dazukommen */
   function uebernehmen(alt,bekannt,neu){var o=FEST.concat(Array.isArray(alt)?alt:[]);(neu||[]).forEach(function(p){if(o.indexOf(p[0])<0){var i=o.indexOf(p[1]);o.splice(i<0?o.length:i+1,0,p[0]);}});return saeubern(o,bekannt);}
   function versetzt(liste,id,vor){var o=liste.filter(function(x){return x!==id;}),i=vor==null?o.length:o.indexOf(vor);o.splice(i<0?o.length:i,0,id);return o;}
-  root.ORVIA.heute={FEST:FEST,saeubern:saeubern,uebernehmen:uebernehmen,versetzt:versetzt};
+  /* Tagesform: immer die erste Karte, egal was gespeichert ist */
+  function oben(liste){return ['tagesform'].concat(liste.filter(function(x){return x!=='tagesform';}));}
+  root.ORVIA.heute={FEST:FEST,oben:oben,saeubern:saeubern,uebernehmen:uebernehmen,versetzt:versetzt};
   if(typeof document==='undefined'||typeof root.renderModules!=='function')return;
   var tab=document.getElementById('tab-heute');if(!tab)return;
   var ruhig=root.matchMedia('(prefers-reduced-motion: reduce)');
@@ -51,12 +53,12 @@
   function standard(){return uebernehmen(LEVELMOD[gmLevel()],istBekannt(),[['analyse','woche'],['medaillen','analyse']]);}
   function liste(){
     if(entwurf)return entwurf;
-    try{var r=localStorage.getItem(schluessel());if(r){var j=JSON.parse(r);if(j&&Array.isArray(j.an))return saeubern(j.an,istBekannt());}}catch(e){}
+    try{var r=localStorage.getItem(schluessel());if(r){var j=JSON.parse(r);if(j&&Array.isArray(j.an))return oben(saeubern(j.an,istBekannt()));}}catch(e){}
     var alt=null;try{alt=altModules();}catch(e){}
-    return uebernehmen(alt,istBekannt(),[['analyse','woche'],['medaillen','analyse']]);
+    return oben(uebernehmen(alt,istBekannt(),[['analyse','woche'],['medaillen','analyse']]));
   }
   function sichere(l){
-    l=saeubern(l,istBekannt());try{localStorage.setItem(schluessel(),JSON.stringify({v:1,an:l}));}catch(e){return false;}
+    l=oben(saeubern(l,istBekannt()));try{localStorage.setItem(schluessel(),JSON.stringify({v:1,an:l}));}catch(e){return false;}
     try{altSave(l.filter(function(k){return ALLMOD[k]&&!ALLMOD[k].neu;}));}catch(e){}   /* ältere Fassung der App findet weiterhin ihre eigene Liste */
     return true;
   }
@@ -84,7 +86,7 @@
   /* ---------------------------------------------------------------- Reihenfolge als Stil */
   var st=document.createElement('style');st.id='heute-folge';document.head.appendChild(st);
   function stil(){
-    var l=liste(),css='',i=0;l.forEach(function(k){var o=20+(i++)*2;css+=(STELLE[k]?STELLE[k].split(',').map(function(s){return '#tab-heute '+s;}).join(','):'#tab-heute [data-mod="'+k+'"]')+'{order:'+o+'}';});
+    var l=liste(),css='',i=0;l.forEach(function(k){var o=k==='tagesform'?2:20+(i++)*2;css+=(STELLE[k]?STELLE[k].split(',').map(function(s){return '#tab-heute '+s;}).join(','):'#tab-heute [data-mod="'+k+'"]')+'{order:'+o+'}';});
     FEST.forEach(function(k){if(l.indexOf(k)<0&&k!=='empfehlung')css+=STELLE[k].split(',').map(function(s){return '#tab-heute '+s;}).join(',')+'{display:none!important}';});
     css+='#tab-heute #command .orb-training{--da:1}';st.textContent=css;
   }
@@ -92,7 +94,9 @@
   root.renderModules=function(){var r=malen.apply(this,arguments);beschrifte();return r;};
   function beschrifte(){                                    /* fest eingebaute Karten bekommen dieselbe Kennung wie Module */
     Object.keys(STELLE).forEach(function(k){tab.querySelectorAll(STELLE[k].split(',').map(function(s){return '#tab-heute '+s;}).join(',')).forEach(function(e){if(e.dataset.mod!==k){e.dataset.mod=k;e.classList.add('hm-fest');}});});
-    var a=tab.querySelector('#modules>.addmod');if(a&&!a.dataset.neu){a.dataset.neu='1';a.removeAttribute('onclick');a.setAttribute('role','button');a.tabIndex=0;a.innerHTML='<span>Startseite anpassen</span>';}
+    var a=tab.querySelector('#modules>.addmod');if(a&&!a.dataset.neu){a.dataset.neu='1';a.removeAttribute('onclick');a.setAttribute('role','button');a.tabIndex=0;a.innerHTML='<span>Startseite anpassen</span>';
+      /* Eintragen: die Schnellaktionen, die früher hinter dem Plus der Leiste lagen */
+      var t=document.createElement('button');t.type='button';t.className='eintragen';t.textContent='Eintragen';t.onclick=function(e){e.stopPropagation();gmOpenQA();};a.parentNode.insertBefore(t,a);}
     if(bearbeitet)markiere();
   }
   tab.classList.add('hm-seite');stil();
@@ -116,7 +120,7 @@
   /* ---------------------------------------------------------------- Bearbeiten */
   var bearbeitet=false,vorher=null,rueck=[],gezogen=-1e9,leiste=null;
   function sag(t){var a=document.getElementById('hm-ansage');if(!a){a=document.createElement('div');a.id='hm-ansage';a.setAttribute('aria-live','polite');a.className='nur-vorlesen';document.body.appendChild(a);}a.textContent=t;}
-  function markiere(){tab.querySelectorAll('[data-mod]').forEach(function(e){if(e.id==='checkinCard')return;if(!e.querySelector(':scope>.hm-weg')&&e.dataset.mod!=='empfehlung'){var b=document.createElement('button');b.type='button';b.className='hm-weg';b.setAttribute('aria-label',titel(e.dataset.mod)+' ausblenden');b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 12h10"/></svg>';e.appendChild(b);}e.setAttribute('aria-roledescription','verschiebbare Karte');});}
+  function markiere(){tab.querySelectorAll('[data-mod]').forEach(function(e){if(e.id==='checkinCard'||e.dataset.mod==='tagesform')return;if(!e.querySelector(':scope>.hm-weg')&&e.dataset.mod!=='empfehlung'&&e.dataset.mod!=='tagesform'){var b=document.createElement('button');b.type='button';b.className='hm-weg';b.setAttribute('aria-label',titel(e.dataset.mod)+' ausblenden');b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 12h10"/></svg>';e.appendChild(b);}e.setAttribute('aria-roledescription','verschiebbare Karte');});}
   function beginne(){
     if(bearbeitet)return;if(typeof cur!=='undefined'&&cur!==todayStr())return;bearbeitet=true;vorher=liste().slice();entwurf=vorher.slice();rueck=[];document.documentElement.classList.add('hm-an');
     leiste=document.createElement('div');leiste.className='hm-leiste';leiste.setAttribute('role','toolbar');leiste.setAttribute('aria-label','Startseite anpassen');
@@ -126,10 +130,10 @@
   function ende(){bearbeitet=false;entwurf=null;rueck=[];document.documentElement.classList.remove('hm-an');if(leiste)leiste.remove();leiste=null;tab.querySelectorAll('.hm-weg').forEach(function(b){b.remove();});stil();root.renderModules();}
   function fertig(){if(!bearbeitet)return;sichere(entwurf);ende();sag('Anordnung gespeichert.');}
   function abbrechen(){if(!bearbeitet)return;entwurf=null;ende();sag('Änderungen verworfen.');}
-  function setze(l,merken){if(merken!==false)rueck.push(entwurf.slice());entwurf=l;stil();if(leiste)leiste.querySelector('[data-hm=rueck]').disabled=!rueck.length;}
+  function setze(l,merken){if(merken!==false)rueck.push(entwurf.slice());entwurf=oben(l);stil();if(leiste)leiste.querySelector('[data-hm=rueck]').disabled=!rueck.length;}
   function zurueck(){if(!rueck.length)return;var l=rueck.pop();mitFluss(function(){setze(l,false);root.renderModules();});}
-  function ausblenden(k){mitFluss(function(){setze(entwurf.filter(function(x){return x!==k;}));root.renderModules();});sag(titel(k)+' ausgeblendet.');}
-  function schiebe(k,d){var arbeitet=!!entwurf,l=(arbeitet?entwurf:liste()).slice(),i=l.indexOf(k),j=i+d;if(i<0||j<0||j>=l.length)return;l.splice(i,1);l.splice(j,0,k);if(arbeitet)mitFluss(function(){setze(l);});else{sichere(l);stil();root.renderModules();}sag(titel(k)+' an Stelle '+(j+1)+'.');}
+  function ausblenden(k){if(k==='tagesform')return;mitFluss(function(){setze(entwurf.filter(function(x){return x!==k;}));root.renderModules();});sag(titel(k)+' ausgeblendet.');}
+  function schiebe(k,d){var arbeitet=!!entwurf,l=(arbeitet?entwurf:liste()).slice(),i=l.indexOf(k),j=i+d;if(k==='tagesform'||i<0||j<1||j>=l.length)return;l.splice(i,1);l.splice(j,0,k);if(arbeitet)mitFluss(function(){setze(l);});else{sichere(l);stil();root.renderModules();}sag(titel(k)+' an Stelle '+(j+1)+'.');}
   /* Ausweichen: alte Lagen merken, neu ordnen, weich an die neue Lage führen */
   function lagen(ohne){var o=[];tab.querySelectorAll('[data-mod]').forEach(function(e){if(e.offsetParent!==null&&e.dataset.mod!==ohne)o.push([e.dataset.mod,e.id,e.getBoundingClientRect()]);});return o;}
   function mitFluss(f,ohne){if(ruhig.matches)return f();var a=lagen(ohne);f();a.forEach(function(x){var e=x[1]?document.getElementById(x[1]):tab.querySelector('[data-mod="'+x[0]+'"]');if(!e||e.offsetParent===null)return;var b=e.getBoundingClientRect(),dx=x[2].left-b.left,dy=x[2].top-b.top;if(e._fl){e._fl.cancel();b=e.getBoundingClientRect();dx=x[2].left-b.left;dy=x[2].top-b.top;}if(Math.abs(dx)+Math.abs(dy)<1)return;e._fl=e.animate([{transform:'translate3d('+dx+'px,'+dy+'px,0)'},{transform:'none'}],{duration:280,easing:'cubic-bezier(.2,.8,.2,1)'});});}
@@ -137,7 +141,7 @@
   var h=null;
   function hole(k){return tab.querySelector('[data-mod="'+k+'"]:not(#checkinCard)');}
   function halten(t,e){
-    if(h||tab.classList.contains('hide')||document.querySelector('.sheet.on,.orvia-sheet,dialog[open]'))return;var m=e.target.closest&&e.target.closest('#tab-heute [data-mod]');if(!m||m.id==='checkinCard'||e.target.closest('input,textarea,select,.hm-weg'))return;if(typeof cur!=='undefined'&&cur!==todayStr())return;
+    if(h||tab.classList.contains('hide')||document.querySelector('.sheet.on,.orvia-sheet,dialog[open]'))return;var m=e.target.closest&&e.target.closest('#tab-heute [data-mod]');if(!m||m.id==='checkinCard'||m.dataset.mod==='tagesform'||e.target.closest('input,textarea,select,.hm-weg'))return;if(typeof cur!=='undefined'&&cur!==todayStr())return;
     h={k:m.dataset.mod,x:t.clientX,y:t.clientY,sx:t.clientX,sy:t.clientY,an:false,id:t.identifier!=null?t.identifier:-1,uhr:setTimeout(heben,bearbeitet?170:520)};m.classList.add('hm-druck');
   }
   function heben(){
@@ -148,7 +152,7 @@
   function platz(){                                         /* Einfügestelle: Karte unter dem Finger */
     var b=null,vor=null;var L=entwurf.filter(function(k){return k!==h.k;});
     for(var i=0;i<L.length;i++){var e=hole(L[i]);if(!e||e.offsetParent===null)continue;var t=e._fl;var r=e.getBoundingClientRect();if(h.y>=r.top&&h.y<=r.bottom&&h.x>=r.left-6&&h.x<=r.right+6){var halb=e.classList.contains('hm-halb')&&!e.classList.contains('hm-paar');b=L[i];vor=halb?h.x<(r.left+r.right)/2:h.y<(r.top+r.bottom)/2;if(t&&t.playState==='running')return;break;}}
-    if(!b)return;var j=L.indexOf(b),ziel=vor?b:(L[j+1]||null),neu=versetzt(entwurf,h.k,ziel);if(neu.join()===entwurf.join())return;
+    if(!b)return;var j=L.indexOf(b),ziel=vor?b:(L[j+1]||null),neu=oben(versetzt(entwurf,h.k,ziel));if(neu.join()===entwurf.join())return;
     var self=h.k;mitFluss(function(){entwurf=neu;stil();},self);folge();
   }
   function rand(){if(!h||!h.an)return;var o=110,u=innerHeight-130,v=h.y<o?-(o-h.y)/7:h.y>u?(h.y-u)/7:0;if(v){var a=scrollY;scrollBy(0,Math.max(-16,Math.min(16,v)));if(scrollY!==a){folge();platz();}}h.lauf=requestAnimationFrame(rand);}
@@ -171,7 +175,7 @@
   root.gmOpenMM=function(){beginne();katalog();};
   root.gmRenderMM=function(){
     var sh=document.getElementById('mmSheet');if(!sh)return;var l=liste(),off=alle().filter(function(k){return l.indexOf(k)<0;}),y=sh.scrollTop,auf=sh.classList.contains('on');
-    function zeile(k,an,i){return '<div class="mm-item" data-k="'+k+'"><div class="mm-b"><div class="mm-t">'+esc(titel(k))+'</div><div class="mm-d">'+esc(unter(k))+'</div></div>'+(an?'<div class="mm-order"><button type="button" data-d="-1" aria-label="'+esc(titel(k))+' nach oben"'+(i?'':' disabled')+'>▲</button><button type="button" data-d="1" aria-label="'+esc(titel(k))+' nach unten"'+(i<l.length-1?'':' disabled')+'>▼</button></div>':'')+(k==='empfehlung'?'':'<button type="button" class="sw'+(an?' on':'')+'" role="switch" aria-checked="'+an+'" aria-label="'+esc(titel(k))+'"></button>')+'</div>';}
+    function zeile(k,an,i){return '<div class="mm-item" data-k="'+k+'"><div class="mm-b"><div class="mm-t">'+esc(titel(k))+'</div><div class="mm-d">'+esc(unter(k))+'</div></div>'+(k==='tagesform'?'<span class="mm-fest">Immer oben</span></div>':(an?'<div class="mm-order"><button type="button" data-d="-1" aria-label="'+esc(titel(k))+' nach oben"'+(i>1?'':' disabled')+'>▲</button><button type="button" data-d="1" aria-label="'+esc(titel(k))+' nach unten"'+(i<l.length-1?'':' disabled')+'>▼</button></div>':'')+(k==='empfehlung'?'':'<button type="button" class="sw'+(an?' on':'')+'" role="switch" aria-checked="'+an+'" aria-label="'+esc(titel(k))+'"></button>')+'</div>');}
     var g={};off.forEach(function(k){(g[gruppe(k)]=g[gruppe(k)]||[]).push(k);});
     sh.innerHTML='<div class="grab"></div><h3>Karten für Heute</h3><div class="sh-sub">Füge Karten hinzu oder ändere die Reihenfolge.</div><label class="hm-schalter"><span>Karten im Basecamp öffnen<small>Kurzer Weg durchs Haus. Aus: Werte öffnen sofort.</small></span><button type="button" class="sw'+(imHaus()?' on':'')+'" role="switch" aria-checked="'+imHaus()+'" data-haus aria-label="Karten im Basecamp öffnen"></button></label>'+
       '<div class="sectlabel">Auf der Startseite</div>'+(l.length?l.map(function(k,i){return zeile(k,true,i);}).join(''):'<p class="hm-leer">Deine Startseite ist leer. Wähle unten eine Karte.</p>')+
@@ -186,7 +190,7 @@
       var a=liste().slice(),i=a.indexOf(k);if(i>=0)a.splice(i,1);else a.push(k);if(bearbeitet)setze(a);else{sichere(a);stil();}root.renderModules();root.gmRenderMM();var s=sh.querySelector('[data-k="'+k+'"] .sw');if(s)s.focus();sag(titel(k)+(i>=0?' ausgeblendet.':' hinzugefügt.'));
     };
   };
-  root.gmMMDone=function(){gmCloseSheets();};root.gmToggleMod=function(k){var a=liste().slice(),i=a.indexOf(k);if(i>=0)a.splice(i,1);else a.push(k);sichere(a);stil();root.renderModules();};
+  root.gmMMDone=function(){gmCloseSheets();};root.gmToggleMod=function(k){if(k==='tagesform')return;var a=liste().slice(),i=a.indexOf(k);if(i>=0)a.splice(i,1);else a.push(k);sichere(a);stil();root.renderModules();};
   root.addEventListener('orvia:hydration-end',stil);
   var api=ORVIA.heute;api.liste=liste;api.standard=standard;api.beginne=beginne;api.fertig=fertig;api.abbrechen=abbrechen;api.setze=function(l){sichere(l);stil();root.renderModules();};Object.defineProperty(api,'bearbeitet',{get:function(){return bearbeitet;}});
   try{root.renderModules();}catch(e){}

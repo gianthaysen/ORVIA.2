@@ -62,7 +62,7 @@ export async function erstelle(host,{pfad='assets/basecamp/',licht=()=>'gold',zi
   if(welt.version!==2){w.remove();throw Error('Raumdaten in unbekannter Fassung')}
   const lichtName=()=>{const l=licht();return welt.licht[l]||welt.licht.standard}
   const zeile=z=>`<button type="button" class="bc-ziel" data-ziel="${esc(z.id)}">${esc(z.text)}</button>`
-  liste.innerHTML=`<h2>Alle Bereiche</h2><button type="button" class="bc-zu bc-glas" aria-label="Schließen">${KREUZ}</button><h3>Räume</h3><div class="bc-raeume">`+Object.entries(O).map(([n,o])=>`<button type="button" data-ort="${n}">${esc(o.name)}</button>`).join('')+'</div>'+offen.map(([i,g])=>`<h3>${esc(g.name)}</h3><div class="bc-gruppe" data-gegenstand="${i}">`+g.ziele.map(zeile).join('')+'</div>').join('')
+  liste.innerHTML=`<h2>Alle Bereiche</h2><button type="button" class="bc-zu bc-glas" aria-label="Schließen">${KREUZ}</button><button type="button" class="bc-ziel" data-ziel="eintragen">Eintragen</button><h3>Räume</h3><div class="bc-raeume">`+Object.entries(O).map(([n,o])=>`<button type="button" data-ort="${n}">${esc(o.name)}</button>`).join('')+'</div>'+offen.map(([i,g])=>`<h3>${esc(g.name)}</h3><div class="bc-gruppe" data-gegenstand="${i}">`+g.ziele.map(zeile).join('')+'</div>').join('')
   wahl.innerHTML=Object.entries(O).map(([n,o])=>`<button type="button" data-ort="${n}">${esc(o.name)}</button>`).join('')
   let vorher=null
   const listeAn=an=>{if(an){wahlAn(false);vorher=document.activeElement}liste.classList.toggle('an',an);liste.inert=!an;if(an){liste.scrollTop=0;liste.querySelector('.bc-zu').focus({preventScroll:true})}else try{vorher?.focus({preventScroll:true})}catch{}};liste.inert=true

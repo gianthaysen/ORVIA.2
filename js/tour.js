@@ -21,7 +21,7 @@
     { id: 'score', tab: 'heute', sel: '#command .hero', k: 'tour.k_dashboard' },
     { id: 'decision', tab: 'heute', sel: '#gmAdp', k: 'tour.k_dashboard' },
     { id: 'modules', tab: 'heute', sel: '#modules', k: 'tour.k_dashboard' },
-    { id: 'fab', sel: '#navPlus', k: 'tour.k_ueberall' },
+    { id: 'fab', tab: 'heute', sel: '#tab-heute .eintragen', k: 'tour.k_ueberall' },
     { id: 'variants', tab: 'plan', sel: '#tab-plan .pvar-row', k: 'tour.k_plan' },
     { id: 'week', tab: 'plan', sel: '#tab-plan .session-card', k: 'tour.k_plan' },
     { id: 'hub', tab: 'akt', sel: '#tab-akt .hub-actions', k: 'tour.k_aktivitaet' },

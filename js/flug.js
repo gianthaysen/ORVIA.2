@@ -1,0 +1,105 @@
+/* ORVIA · Kameraflug durch die Landschaft (v8-543)
+   Eine Kamera, eine Welt: Heute, Plan, Aktivitäten und das Haus liegen im selben Tal. Zwischen ihnen fliegt die Kamera auf festen Bahnen.
+   Gezeichnet werden fertig gerechnete Ansichten entlang der Bahn. Jede liegt auf ihrer eigenen Tiefe, deshalb ziehen Bäume, Haus und Ufer richtig am Betrachter vorbei.
+   Alle Maße in Metern, Ursprung ist die Hausmitte (x Osten, y Norden, z oben), wie im Basecamp. Keine Nutzerdaten. */
+(function(root){
+  'use strict';
+  root.ORVIA=root.ORVIA||{};
+  var HS=.0145,C=[-.30,.134,2.45],T=-.137,BLICK=T;                                            /* Landschaft → Meter am Haus */
+  function lokal(p){var d=[(p[0]-C[0])/HS,(p[1]-C[1])/HS,(p[2]-C[2])/HS];return [d[0]*Math.cos(T)-d[2]*Math.sin(T),-(d[0]*Math.sin(T)+d[2]*Math.cos(T)),d[1]];}
+  /* Ansichten: Standort, Bildfeld in Tangenten [links, rechts, oben, unten] */
+  var SICHT={H:{pos:lokal([0,.26,3.7]),tan:[-.43,.42,.52,-.76]},M:{pos:lokal([-.06,.275,3.05]),tan:[-.62,.56,.66,-1.02]},A:{pos:lokal([.045,.31,2.76]),tan:[-.62,.56,.64,-1.34]},
+    C:{pos:lokal([-.10,.235,2.86]),tan:[-1,.56,.72,-1.12]},B:{pos:lokal([-.25,.186,2.737]),tan:[-.66,.90,.98,-1.18]},S:{pos:lokal([.08,.33,2.5]),tan:[-.46,.46,.56,-1.44]}};
+  /* Haltungen: Ort, Drehung, Neigung, Brennweite und Bildmitte in Bildbreiten. Heute, Plan, Analyse und See entsprechen genau ihren Seiten. */
+  function haltungen(h,heuteX){var x=heuteX==null?.035:heuteX,f=1.8496,cx=1.3*1.1585/2-x,cy=.8911,z=1.9,an=1.42;
+    return {H:{s:'H',p:SICHT.H.pos,g:BLICK,n:0,f:f,m:[cx,cy]},
+      P:{s:'H',p:SICHT.H.pos,g:BLICK,n:0,f:f*z,m:[(1.3*1.1585/2-.4058)*z,cy*z]},
+      D:{s:'H',p:SICHT.H.pos,g:BLICK,n:0,f:f*an,m:[cx*an-(an-1)*.72,cy*an-(an-1)*.14*h]},
+      M:{s:'M',p:SICHT.M.pos,g:BLICK+.02,n:0,f:1.34,m:[.60,.80]},A:{s:'A',p:SICHT.A.pos,g:BLICK,n:0,f:1.16,m:[.53,.66]},
+      S:{s:'S',p:SICHT.S.pos,g:BLICK,n:0,f:1.08696,m:[.5,.6087]},
+      C:{s:'C',p:SICHT.C.pos,g:BLICK-.30,n:-.02,f:1.05,m:[.5,.86]},B:{s:'B',p:SICHT.B.pos,g:BLICK-.02,n:-.02,f:.98,m:[.5,.98]},
+      T:{s:'T',p:[.55,-9.6,2.32],g:.1,n:-.12,f:.89286,m:[.5,h/2]}};}
+  /* Bahnen: gefühlte Dauer in ms. TEMPO: Richtung und Geschwindigkeit an jedem Punkt in Metern je ms. So läuft jede Strecke ohne Knick und ohne Ruck durch die Punkte. */
+  function r_(x,y,z,v){var l=Math.hypot(x,y,z);return [x/l*v,y/l*v,z/l*v];}
+  var TEMPO={H:r_(-3,42,.5,.082),M:r_(-7,34,.2,.080),A:r_(2,19,1.6,.060),S:r_(-1,17,.8,.036),C:r_(-16,1,-4,.048),B:r_(-6,13,-1.6,.040),T:r_(-1.2,5.5,-.5,.011)};TEMPO.P=TEMPO.D=TEMPO.H;
+  var BAHN={'H-M':520,'P-M':560,'D-M':540,'M-A':260,'A-S':390,'M-B':360,'B-T':460,'A-C':310,'C-B':270},ZURUECK={'A-C':1};   /* A-C verlässt A rückwärts */
+  var NACHBAR={};Object.keys(BAHN).forEach(function(k){var q=k.split('-');(NACHBAR[q[0]]=NACHBAR[q[0]]||[]).push(q[1]);(NACHBAR[q[1]]=NACHBAR[q[1]]||[]).push(q[0]);});
+  function mal(a,k){return a.map(function(x){return x*k;});}
+  function bahn(u,v){var k=u+'-'+v,ms=BAHN[k];if(ms)return {ms:ms,a:mal(TEMPO[u],ZURUECK[k]?-ms:ms),b:mal(TEMPO[v],ms)};k=v+'-'+u;ms=BAHN[k];return ms?{ms:ms,a:mal(TEMPO[u],-ms),b:mal(TEMPO[v],ZURUECK[k]?ms:-ms)}:null;}
+  /* kürzeste Strecke über die Punkte (Dauer als Länge) */
+  function weg(von,nach){var D={},V={},offen=[von];D[von]=0;while(offen.length){offen.sort(function(a,b){return D[a]-D[b];});var u=offen.shift();if(u===nach)break;(NACHBAR[u]||[]).forEach(function(v){if(/^[PDH]$/.test(v)&&v!==nach)return;var d=D[u]+bahn(u,v).ms;if(D[v]==null||d<D[v]){D[v]=d;V[v]=u;if(offen.indexOf(v)<0)offen.push(v);}});}
+    if(D[nach]==null)return null;var r=[nach];while(r[0]!==von)r.unshift(V[r[0]]);return r;}
+  function kurve(p,q,a,b,t){var t2=t*t,t3=t2*t,h0=2*t3-3*t2+1,h1=t3-2*t2+t,h2=-2*t3+3*t2,h3=t3-t2;return p.map(function(x,i){return h0*x+h1*a[i]+h2*q[i]+h3*b[i];});}
+  function weich(t){return t*t*(3-2*t);}
+  function dreh(a,b,t){var d=(b-a+Math.PI)%(2*Math.PI);if(d<0)d+=2*Math.PI;return a+(d-Math.PI)*t;}
+  /* Haltung an der Stelle t auf der Strecke u → v */
+  function stelle(P,u,v,t){var A=P[u],B=P[v],b=bahn(u,v),e=t;return {p:kurve(A.p,B.p,b.a,b.b,t),g:dreh(A.g,B.g,e),n:A.n+(B.n-A.n)*e,f:Math.exp(Math.log(A.f)+(Math.log(B.f)-Math.log(A.f))*e),m:[A.m[0]+(B.m[0]-A.m[0])*e,A.m[1]+(B.m[1]-A.m[1])*e]};}
+  /* Fahrt über die ganze Strecke: Anfangsgeschwindigkeit v0 wird übernommen, am Ende steht die Kamera. Glattes Polynom fünften Grades, Beschleunigung an beiden Enden null. */
+  function lauf(s0,v0,L,ms){return function(t){var x=Math.max(0,Math.min(1,t/ms)),d=L-s0,w=v0*ms,a3=10*d-6*w,a4=-15*d+8*w,a5=6*d-3*w;return {s:s0+w*x+a3*x*x*x+a4*x*x*x*x+a5*x*x*x*x*x,v:(w+3*a3*x*x+4*a4*x*x*x+5*a5*x*x*x*x)/ms,x:x};};}
+  root.ORVIA.flug={lokal:lokal,weg:weg,bahn:bahn,kurve:kurve,lauf:lauf,haltungen:haltungen,stelle:stelle,SICHT:SICHT,bereit:function(){return false;}};
+  if(typeof document==='undefined')return;
+
+  var cv=null,gl=null,U={},fehl=false,lager={},look='',laedt=null,lauft=null,ruhig=root.matchMedia('(prefers-reduced-motion: reduce)'),schaerfe=Math.min(2,root.devicePixelRatio||1),mess=[0,0];
+  var VS='#version 300 es\nprecision highp float;in vec2 g;uniform sampler2D tiefe;uniform vec4 feld;uniform vec3 ort,auge,r0,h0,b0,r1,h1,b1;uniform vec4 linse;out vec2 q;out float w;'+
+    'float lies(vec2 u){vec4 c=textureLod(tiefe,u,0.);float v=(c.r*65280.+c.g*255.)/65535.;return v<2e-5?5200.:min(5200.,.03/v/.0145);}'+
+    'void main(){q=g;w=lies(clamp(g,.002,.998));vec2 e=(step(.999,g)-step(g,vec2(.001)))*vec2(.55,-.55);vec2 t=vec2(mix(feld.x,feld.y,g.x)+e.x,mix(feld.z,feld.w,g.y)+e.y);vec3 k=ort+(b0+r0*t.x+h0*t.y)*w-auge;'+
+    'float z=dot(k,b1);gl_Position=vec4((dot(k,r1)*linse.x+(linse.z*2.-1.)*z),(dot(k,h1)*linse.y+(1.-linse.w*2.)*z),z*(1.-1e-4)-.3,z);}';
+  var FS='#version 300 es\nprecision highp float;in vec2 q;in float w;out vec4 aus;uniform sampler2D bild,tiefe;uniform float deck,echt;'+
+    'float lies(vec2 u){vec4 c=textureLod(tiefe,u,0.);float v=(c.r*65280.+c.g*255.)/65535.;return v<2e-5?5200.:min(5200.,.03/v/.0145);}'+
+    'void main(){if(echt>.5){float k=lies(q);if(abs(k-w)>.05*w+.4)discard;}aus=vec4(texture(bild,q).rgb,1.)*deck;}';
+  function start(){
+    if(gl||fehl)return !!gl;cv=document.createElement('canvas');cv.id='flug';cv.setAttribute('aria-hidden','true');document.body.appendChild(cv);
+    gl=cv.getContext('webgl2',{alpha:true,premultipliedAlpha:true,antialias:true,depth:true,powerPreference:'high-performance'});if(!gl){fehl=true;return false;}
+    var p=gl.createProgram();[[gl.VERTEX_SHADER,VS],[gl.FRAGMENT_SHADER,FS]].forEach(function(x){var s=gl.createShader(x[0]);gl.shaderSource(s,x[1]);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)&&!gl.isContextLost()){console.warn('[Flug]',gl.getShaderInfoLog(s));fehl=true;}gl.attachShader(p,s);});
+    gl.bindAttribLocation(p,0,'g');gl.linkProgram(p);if(fehl){gl=null;return false;}gl.useProgram(p);['tiefe','bild','feld','ort','auge','r0','h0','b0','r1','h1','b1','linse','deck','echt'].forEach(function(k){U[k]=gl.getUniformLocation(p,k);});
+    var W=210,H=300,P=new Float32Array((W+1)*(H+1)*2),I=new Uint32Array(W*H*6),k=0;for(var j=0;j<=H;j++)for(var i=0;i<=W;i++){P[k++]=i/W;P[k++]=j/H;}k=0;for(j=0;j<H;j++)for(i=0;i<W;i++){var a=j*(W+1)+i,b=a+W+1;I.set([a,b,a+1,a+1,b,b+1],k);k+=6;}
+    var b1=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b1);gl.bufferData(gl.ARRAY_BUFFER,P,gl.STATIC_DRAW);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);var b2=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,b2);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,I,gl.STATIC_DRAW);U.n=I.length;
+    cv.addEventListener('webglcontextlost',function(e){e.preventDefault();gl=null;lager={};look='';if(lauft)lauft.ab(false);cv.remove();});
+    return true;
+  }
+  function tex(b,filter){var t=gl.createTexture();gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,t);[[gl.TEXTURE_MIN_FILTER,filter],[gl.TEXTURE_MAG_FILTER,filter],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]].forEach(function(a){gl.texParameteri(gl.TEXTURE_2D,a[0],a[1]);});gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,b);if(filter===gl.LINEAR_MIPMAP_LINEAR){gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.generateMipmap(gl.TEXTURE_2D);}if(b.close)b.close();return t;}
+  function hol(u,o){return fetch(new URL(u,document.baseURI)).then(function(r){if(!r.ok)throw Error(u+' '+r.status);return r.blob();}).then(function(b){return createImageBitmap(b,o||{});});}
+  function ruhepause(){return new Promise(function(r){(root.requestIdleCallback||function(f){setTimeout(f,60);})(function(){r();},{timeout:500});});}
+  function umwelt(){try{var e=root.ORVIA.summit.state.env;return (e.season.winter>.5?'winter':'sommer')+'-'+e.period;}catch(_){return '';}}
+  /** Ansichten für das aktuelle Licht laden. Einzeln und nur in Pausen, damit nichts stockt. */
+  function lade(){
+    var n=umwelt();if(!n||look===n&&!laedt)return Promise.resolve(look===n);if(laedt&&laedt.n===n)return laedt.p;if(!start())return Promise.resolve(false);
+    var j=n.split('-')[0],neu={},auftrag={n:n};laedt=auftrag;
+    auftrag.p=Object.keys(SICHT).reduce(function(v,k){return v.then(function(){if(laedt!==auftrag)throw 0;return Promise.all([hol(k==='S'?'assets/see/'+n+'.webp':'assets/flug/'+k+'-'+n+'.webp'),lager[k]&&lager[k].j===j?null:hol('assets/flug/'+k+'-'+j+'.png',{premultiplyAlpha:'none',colorSpaceConversion:'none'})]);}).then(function(b){return ruhepause().then(function(){
+        if(laedt!==auftrag||!gl)throw 0;gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL,gl.NONE);neu[k]={j:j,bild:tex(b[0],gl.LINEAR_MIPMAP_LINEAR),tiefe:b[1]?tex(b[1],gl.NEAREST):lager[k].tiefe};if(b[1]&&lager[k])gl.deleteTexture(lager[k].tiefe);if(lager[k])gl.deleteTexture(lager[k].bild);lager[k]=neu[k];});});},Promise.resolve())
+      .then(function(){look=n;laedt=null;zeichne({p:SICHT.M.pos,g:BLICK,n:0,f:1.3,m:[.5,.8]},[['M',1]]);return true;}).catch(function(e){if(laedt===auftrag)laedt=null;if(e)console.warn('[Flug]',e.message||e);return false;});
+    return auftrag.p;
+  }
+  function achsen(g,n){var cg=Math.cos(g),sg=Math.sin(g),cn=Math.cos(n),sn=Math.sin(n);return {b:[sg*cn,cg*cn,sn],r:[cg,-sg,0],h:[-sg*sn,-cg*sn,cn]};}
+  var A0=achsen(BLICK,0);
+  function groesse(){var w=Math.round(cv.clientWidth*schaerfe),h=Math.round(cv.clientHeight*schaerfe);if(w&&h&&(cv.width!==w||cv.height!==h)){cv.width=w;cv.height=h;}}
+  /* L: [[Ansicht, Gewicht]] · Grund ist die nähere Ansicht samt gedehnter Stellen, die andere füllt diese Lücken mit echten Flächen, danach der weiche Übergang */
+  function zeichne(k,L){
+    if(!gl)return;groesse();var B=cv.clientWidth||1,H=cv.clientHeight||1,a=achsen(k.g,k.n);gl.viewport(0,0,cv.width,cv.height);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);
+    gl.uniform3fv(U.auge,k.p);gl.uniform3fv(U.r1,a.r);gl.uniform3fv(U.h1,a.h);gl.uniform3fv(U.b1,a.b);gl.uniform3fv(U.r0,A0.r);gl.uniform3fv(U.h0,A0.h);gl.uniform3fv(U.b0,A0.b);gl.uniform4f(U.linse,2*k.f,2*k.f*B/H,k.m[0],k.m[1]*B/H);gl.uniform1i(U.bild,0);gl.uniform1i(U.tiefe,1);
+    function lege(n,deck,echt){var s=SICHT[n],e=lager[n];if(!e)return;gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,e.bild);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,e.tiefe);gl.uniform4fv(U.feld,s.tan);gl.uniform3fv(U.ort,s.pos);gl.uniform1f(U.deck,deck);gl.uniform1f(U.echt,echt?1:0);gl.clear(gl.DEPTH_BUFFER_BIT);
+      if(deck<1){gl.colorMask(false,false,false,false);gl.drawElements(gl.TRIANGLES,U.n,gl.UNSIGNED_INT,0);gl.colorMask(true,true,true,true);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);}gl.drawElements(gl.TRIANGLES,U.n,gl.UNSIGNED_INT,0);gl.disable(gl.BLEND);}
+    if(L.length===1){lege(L[0][0],1,false);return;}
+    var u=L[0][0],v=L[1][0],f=L[1][1],g=weich(Math.max(0,Math.min(1,(f-.18)/.64)));var x=f<.5?u:v,y=f<.5?v:u,c=f<.5?g:1-g;lege(x,1,false);lege(y,1,true);lege(x,1,true);if(c>0)lege(y,c,true);
+  }
+  /** Ist für das aktuelle Licht alles da? */
+  function bereit(){return !!gl&&!fehl&&look===umwelt()&&!ruhig.matches&&!document.hidden;}
+  /** fliege(von, nach, {x, bild, ende}): von/nach sind Punkte H P D S T. Läuft schon ein Flug, geht es aus dessen Lage und Tempo weiter. bild(haltung, anteil, {T: Anteil Haus}) läuft je Bild. */
+  function fliege(von,nach,o){
+    o=o||{};if(!bereit())return null;var B=cv.clientWidth||root.innerWidth,h=(cv.clientHeight||root.innerHeight)/B,alt=lauft,P=haltungen(h,o.x),R,s0=0,v0=0;
+    if(alt){var j=alt.jetzt();P=alt.P;if(o.x!=null&&nach==='H')P=haltungen(h,o.x);var r1=weg(j.u,nach),r2=weg(j.v,nach),b=bahn(j.u,j.v).ms,d1=r1?lang(r1)+j.t*b:1e9,d2=r2?lang(r2)+(1-j.t)*b:1e9;
+      if(r1&&r1[1]===j.v||d2<=d1&&r2&&r2[1]!==j.u){R=[j.u].concat(r2&&r2[0]===j.v?r2:[j.v]);s0=j.t*b;v0=j.tempo;}else{R=[j.v].concat(r1);s0=(1-j.t)*b;v0=-j.tempo;}alt.still=true;}
+    else R=weg(von,nach);
+    if(!R||R.length<2)return null;var L=lang(R),ms=Math.max(420,Math.min(1500,(L-s0)*1.0+(alt?180:120)))*(o.zeit||1),F=lauf(s0,v0,L,ms),t0=performance.now(),raf=0,letzt=t0,z={P:P,nach:nach,ms:ms,still:false,strecke:R};
+    z.wo=function(s){s=Math.max(0,Math.min(L,s));for(var i=0;i<R.length-1;i++){var b=bahn(R[i],R[i+1]).ms;if(s<=b||i===R.length-2)return {u:R[i],v:R[i+1],t:Math.max(0,Math.min(1,s/b))};s-=b;}};
+    z.jetzt=function(){var q=F(performance.now()-t0),w=z.wo(q.s);w.tempo=q.v;return w;};
+    z.ab=function(gut){if(z.aus)return;z.aus=true;cancelAnimationFrame(raf);if(lauft===z)lauft=null;z.auf(gut);};
+    z.ende=new Promise(function(r){z.auf=r;});
+    function takt(t){if(z.still){z.aus=true;z.auf(false);return;}var dt=t-letzt;letzt=t;if(!root.ORVIA_PRUEFSTAND&&dt>0&&dt<120){mess[0]++;mess[1]+=dt;if(mess[0]>=50){var d=mess[1]/mess[0];mess=[0,0];z.bildzeit=api.bildzeit=d;if(d>21&&schaerfe>1)schaerfe=Math.max(1,schaerfe-.25);}}
+      var q=F(performance.now()-t0),w=z.wo(q.s),k=stelle(P,w.u,w.v,w.t),a=P[w.u].s,b=P[w.v].s,T=b==='T'?w.t:a==='T'?1-w.t:0;
+      zeichne(k,T>0?[[a==='T'?b:a,1]]:a===b?[[a,1]]:[[a,1-w.t],[b,w.t]]);if(o.bild)o.bild(k,q.x,T);if(q.x>=1){z.ab(true);return;}raf=requestAnimationFrame(takt);}
+    lauft=z;raf=requestAnimationFrame(takt);takt(performance.now());return z;
+  }
+  function lang(R){var s=0;for(var i=0;i<R.length-1;i++)s+=bahn(R[i],R[i+1]).ms;return s;}
+  var api=root.ORVIA.flug;api.lade=lade;api.bereit=bereit;api.fliege=fliege;api.zeichne=zeichne;Object.defineProperty(api,'el',{get:function(){start();return cv;}});Object.defineProperty(api,'laeuft',{get:function(){return lauft;}});Object.defineProperty(api,'stand',{get:function(){return {look:look,laedt:!!laedt,schaerfe:schaerfe,bildzeit:api.bildzeit||null,ansichten:Object.keys(lager)};}});
+})(typeof window!=='undefined'?window:globalThis);
