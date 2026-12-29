@@ -1,3 +1,10 @@
 /* ORVIA v8-544 */
 .zahl-fehl{display:block;margin:6px 2px 2px;font:500 13px/1.35 Inter,system-ui;color:#ffb4a8;text-align:left}html[data-theme=light] .zahl-fehl{color:#a3271a}
 input[aria-invalid=true]{border-color:#ff8f7e!important;outline-color:#ff8f7e!important}
+/* Uhrzeit und Erinnerung an der Einheit */
+.tz{margin:0 18px 16px;padding:14px 16px 6px;border-radius:26px;background:var(--glas,#ffffff1a);border:1px solid var(--glas-linie,#ffffff2e)}.tz h3{font:400 21px/1.2 var(--anzeige,Newsreader,serif);margin:0 0 4px}
+.tz-reihe{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:56px;font-size:16px;font-weight:560}.tz-reihe+.tz-reihe{border-top:1px solid #ffffff1c}.tz-reihe small{display:block;font-size:13px;font-weight:450;opacity:.78;margin-top:1px}
+.tz input[type=time]{min-height:44px;min-width:104px;padding:0 12px;border-radius:14px;background:#ffffff14;border:1px solid #ffffff2e;color:inherit;font:560 17px Inter,system-ui;text-align:center}.tz-ein{min-height:44px;padding:0 16px;border:0;border-radius:22px;background:#ffffff24;color:inherit;font:600 15px Inter,system-ui}
+[data-theme=light] .tz{background:#fff;border-color:#0000001a;color:#1b2230}[data-theme=light] .tz-reihe+.tz-reihe{border-color:#0000001a}[data-theme=light] .tz input[type=time]{background:#0000000a;border-color:#00000026}[data-theme=light] .tz-ein{background:#00000012}
+.tz-reihe,.tz-reihe span{color:inherit!important;text-transform:none}label.tz-reihe{margin:0}
+.unit-zeit{font-weight:640;font-variant-numeric:tabular-nums}

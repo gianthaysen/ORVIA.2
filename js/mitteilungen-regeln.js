@@ -1,4 +1,4 @@
-/* ORVIA · Mitteilungen: Regeln (v8-541)
+/* ORVIA · Mitteilungen: Regeln (v8-541, v8-544)
    Reine Funktionen ohne DOM, Netz oder Uhr. Alles, was über Unterbrechen, Bündeln, Planen und Verwerfen entscheidet, steht hier
    und wird in tools/mitteilungen.test.mjs geprüft. Keine Messwerte, Strecken oder Schlüssel in Kennungen oder Protokollen. */
 (function(root){
@@ -30,7 +30,7 @@
   ],NACH={};KAT.forEach(function(k){NACH[k.id]=k;});
   var STUFEN=['aus','app','sammel','sofort'];
   function vorgabe(){var k={};KAT.forEach(function(x){k[x.id]={kanal:x.kanal};if(x.zeit)k[x.id].zeit=x.zeit;if(x.tag!=null)k[x.id].tag=x.tag;});
-    return {v:1,an:false,gefragt:false,inApp:true,ton:true,zeichen:true,diskret:true,ruhe:true,ruheVon:'22:00',ruheBis:'07:00',sammel:'07:30',hoechstens:3,trainingszeit:'17:30',vorlauf:30,tage:[1,2,3,4,5,6,0],kat:k};}
+    return {v:1,an:false,gefragt:false,inApp:true,ton:true,zeichen:true,diskret:true,ruhe:true,ruheVon:'22:00',ruheBis:'07:00',sammel:'07:30',hoechstens:3,trainingszeit:'17:30',vorlauf:30,tage:[1,2,3,4,5,6,0],zeiten:{regel:{},tag:{}},kat:k};}
   function hm(s,ersatz){var m=/^([01]?\d|2[0-3]):([0-5]\d)$/.exec(String(s||''));return m?+m[1]*60+ +m[2]:ersatz;}
   function ganz(v,a,b,e){v=Math.round(+v);return isFinite(v)?Math.max(a,Math.min(b,v)):e;}
   /* gespeicherte Einstellungen prüfen: Unbekanntes fällt weg, Fehlendes bekommt die Vorgabe */
@@ -38,6 +38,8 @@
     var d=vorgabe();if(!e||typeof e!=='object')return d;['an','gefragt','inApp','ton','zeichen','diskret','ruhe'].forEach(function(k){if(typeof e[k]==='boolean')d[k]=e[k];});
     ['ruheVon','ruheBis','sammel','trainingszeit'].forEach(function(k){if(hm(e[k])!=null)d[k]=e[k];});d.hoechstens=ganz(e.hoechstens,1,10,3);d.vorlauf=ganz(e.vorlauf,0,180,30);
     if(Array.isArray(e.tage))d.tage=e.tage.filter(function(t){return t>=0&&t<=6&&t%1===0;});
+    /* Uhrzeiten einzelner Einheiten: 'Wochentag|Sport|Nummer' gilt jede Woche, 'Datum|Sport|Nummer' nur an diesem Tag */
+    [['regel',/^[0-6]\|[^|]{1,40}\|\d$/],['tag',/^\d{4}-\d\d-\d\d\|[^|]{1,40}\|\d$/]].forEach(function(p){var q=e.zeiten&&e.zeiten[p[0]];if(q&&typeof q==='object')Object.keys(q).slice(-200).forEach(function(k){if(p[1].test(k)&&hm(q[k])!=null)d.zeiten[p[0]][k]=q[k];});});
     KAT.forEach(function(k){var q=e.kat&&e.kat[k.id];if(!q)return;if(STUFEN.indexOf(q.kanal)>=0)d.kat[k.id].kanal=q.kanal;if(k.zeit&&hm(q.zeit)!=null)d.kat[k.id].zeit=q.zeit;if(k.tag!=null&&q.tag>=0&&q.tag<=6)d.kat[k.id].tag=q.tag;});return d;
   }
   /* stabile fachliche Kennung. FNV-1a, damit keine Konto-Kennung im Klartext steht */
@@ -51,26 +53,45 @@
   function inRuhe(d,e){if(!e.ruhe)return false;var m=d.getHours()*60+d.getMinutes(),a=hm(e.ruheVon,1320),b=hm(e.ruheBis,420);if(a===b)return false;return a<b?m>=a&&m<b:m>=a||m<b;}
   function nachRuhe(d,e){if(!inRuhe(d,e))return d;var b=hm(e.ruheBis,420),t=tag(d),r=um(t,b);if(r<=d)r=um(plus(t,1),b);return r;}
   function uhr(min){return zwei(Math.floor(min/60)%24)+':'+zwei(min%60);}
-  /* Wunschliste der nächsten Tage. s: {jetzt,einst,konto,name,plan:[{id,datum,titel,erledigt,abgesagt}],checkin:{datum:true},abendOffen,rennen:{datum,name,id},ziel:{datum,name,id}} */
+  /* Uhrzeit einer Einheit: Tag vor Wochenregel vor üblicher Trainingszeit. n = wievielte Einheit dieser Sportart am Tag (0, 1, …) */
+  function zeitFuer(e,datum,sport,n){var z=e.zeiten||{},q=sport+'|'+(n||0),t=(z.tag||{})[datum+'|'+q];if(t)return {zeit:t,art:'tag'};t=(z.regel||{})[um(datum,720).getDay()+'|'+q];if(t)return {zeit:t,art:'regel'};return {zeit:e.trainingszeit,art:'ueblich'};}
+  /* „Heute auslassen": gilt für genau diesen Tag und Geltungsbereich. Training: die einzelne Einheit, sonst die Art des Hinweises */
+  function ausSchluessel(kat,datum,einheit){return datum+'|'+kat+(kat==='training'&&einheit?'|'+einheit:'');}
+  /* Wunschliste der nächsten Tage. s: {jetzt,einst,konto,name,plan:[{id,datum,titel,sport,nr,erledigt,abgesagt}],checkin:{datum:true},abendOffen,rennen:{datum,name,id},ziel:{datum,name,id},
+     zugestellt:[{id,datum,rang}] (schon gezeigt, auch vor einem Neustart), ausgelassen:{schluessel:1}} */
   function plane(s){
-    var e=einst(s.einst),o=[],j=s.jetzt,heute=tag(j),k=e.kat;if(!e.an)return o;
-    function dazu(kat,wann,ref,titel,text,ziel,frei){var x=k[kat];if(!x||x.kanal!=='sofort'&&x.kanal!=='sammel')return;if(!(wann>j))return;if(!frei&&inRuhe(wann,e))return;
-      o.push({id:kennung(s.konto,kat,ref,''),kat:kat,datum:tag(wann),zeit:uhr(wann.getHours()*60+wann.getMinutes()),um:+wann,titel:e.diskret?diskret(kat).titel:titel,text:e.diskret?diskret(kat).text:text,ziel:ziel,ton:!!e.ton,rang:frei?0:kat==='training'?1:2});}
+    var e=einst(s.einst),o=[],j=s.jetzt,heute=tag(j),k=e.kat,aus=s.ausgelassen||{},war={},verbraucht={};if(!e.an)return o;
+    (s.zugestellt||[]).forEach(function(x){if(!x||!x.datum)return;if(x.id&&!war[x.id]){war[x.id]=x;verbraucht[x.datum]=(verbraucht[x.datum]||0)+1;}});
+    /* rang 0: Wettkampf, wird nie verdrängt · 1: Training, vom Nutzer bestellt · 2: übrige Hinweise */
+    function dazu(kat,wann,ref,titel,text,ziel,o2){var x=k[kat];o2=o2||{};if(!x||x.kanal!=='sofort'&&x.kanal!=='sammel')return;if(!o2.frei&&inRuhe(wann,e)){if(!o2.nachholen)return;wann=nachRuhe(wann,e);}if(!(wann>j))return;var d=tag(wann),id=kennung(s.konto,kat,ref,'');
+      if(aus[ausSchluessel(kat,d)]||(o2.einheiten||[]).length&&o2.einheiten.every(function(u){return aus[ausSchluessel(kat,d,u)];}))return;
+      var z=uhr(wann.getHours()*60+wann.getMinutes());if(war[id]&&!(kat==='training'&&war[id].zeit&&war[id].zeit<z))return;      /* schon gezeigt: nicht noch einmal, außer die Einheit wurde nach hinten verschoben */
+      o.push({id:id,kat:kat,datum:d,zeit:z,um:+wann,titel:e.diskret?diskret(kat).titel:titel,text:e.diskret?diskret(kat).text:text,ziel:ziel,ton:!!e.ton,rang:kat==='wettkampf'?0:kat==='training'?1:2,einheiten:o2.einheiten});}
     for(var i=0;i<7;i++){
       var t=plus(heute,i),wt=um(t,720).getDay(),offen=(s.plan||[]).filter(function(u){return u&&u.datum===t&&!u.erledigt&&!u.abgesagt&&u.titel;});
       dazu('morgen',um(t,hm(k.morgen.zeit)),t,'Guten Morgen'+(s.name?', '+s.name:''),'Öffne deinen Tagescheck und sieh dir dein Training an.',{art:'heute',datum:t});
       if(!(s.checkin&&s.checkin[t]))dazu('checkin',um(t,hm(k.checkin.zeit)),t,'Dein Check-in ist offen','Zwei Minuten für Schlaf, Gefühl und Beschwerden.',{art:'checkin',datum:t});
-      if(e.tage.indexOf(wt)>=0&&offen.length){var b=hm(e.trainingszeit,1050),w=um(t,b-e.vorlauf),u=offen[0];dazu('training',w,t+'|'+offen.map(function(q){return q.id;}).join(','),offen.length>1?offen.length+' Einheiten heute':u.titel,'Start um '+uhr(b)+' Uhr. Die Einheit und deine Zielbereiche findest du im Plan.',{art:'plan',datum:t,einheit:String(u.id)});}
+      /* Jede Einheit hat ihre eigene Erinnerung. Nur Einheiten ohne eigene Uhrzeit, die auf denselben Moment fallen, teilen sich eine. */
+      if(e.tage.indexOf(wt)>=0){var G={};offen.forEach(function(u){if(aus[ausSchluessel('training',t,u.id)])return;var z=zeitFuer(e,t,u.sport||'',u.nr||0),g=z.art==='ueblich'?'~'+z.zeit:z.zeit+'|'+u.id;(G[g]=G[g]||{b:hm(z.zeit,1050),u:[]}).u.push(u);});
+        Object.keys(G).forEach(function(g){var q=G[g],u=q.u[0];dazu('training',um(t,q.b-e.vorlauf),t+'|'+q.u.map(function(x){return x.id;}).join(','),q.u.length>1?q.u.length+' Einheiten':u.titel,'Start um '+uhr(q.b)+' Uhr. Die Einheit und deine Zielbereiche findest du im Plan.',{art:'plan',datum:t,einheit:String(u.id)},{einheiten:q.u.map(function(x){return String(x.id);})});});}
       dazu('ernaehrung',um(t,hm(k.ernaehrung.zeit)),t,'Kurzer Blick auf dein Essen','Trage ein, was du bisher gegessen und getrunken hast.',{art:'ernaehrung',datum:t});
       if(!(i===0&&s.abendOffen===false))dazu('abend',um(t,hm(k.abend.zeit)),t,'Tag abschließen','Schau, ob noch etwas offen ist.',{art:'abend',datum:t});
       if(wt===k.woche.tag)dazu('woche',um(t,hm(k.woche.zeit)),t,'Dein Wochenrückblick','Sieh dir an, wie deine Woche gelaufen ist.',{art:'analyse',datum:t});
     }
     [['wettkampf',s.rennen,[7,1,0]],['ziel',s.ziel,[7,1]]].forEach(function(p){var r=p[1];if(!r||!/^\d{4}-\d\d-\d\d$/.test(r.datum||''))return;p[2].forEach(function(n){var t=plus(r.datum,-n);if(t<heute||t>plus(heute,30))return;
-      dazu(p[0],um(t,n?600:Math.max(hm(e.ruheBis,420),390)),r.id+'|'+r.datum+'|'+n,n?(n===1?'Morgen: ':'Noch '+n+' Tage: ')+r.name:'Heute: '+r.name,n?'Deine Vorbereitung findest du im Plan.':'Dein Rennplan liegt bereit.',{art:'plan',datum:r.datum},!n);});});
-    /* Tagesgrenze: bestellte Termine immer, übrige Hinweise höchstens e.hoechstens je Tag */
-    o.sort(function(a,b){return a.um-b.um;});var z={};o=o.filter(function(x){if(x.rang<2)return true;z[x.datum]=(z[x.datum]||0)+1;return z[x.datum]<=e.hoechstens;});
-    var S={};return o.filter(function(x){if(S[x.id])return false;S[x.id]=1;return true;}).slice(0,48);          /* iOS hält höchstens 64 offene Hinweise je App */
+      var w=um(t,n?600:Math.max(hm(e.ruheBis,420),390));if(p[0]==='wettkampf'&&n&&!(w>j)){var sp=um(t,1080);if(sp>j)w=sp;}      /* App erst mittags geöffnet: die Vorabend-Erinnerung kommt um 18 Uhr statt gar nicht */
+      dazu(p[0],w,r.id+'|'+r.datum+'|'+n,n?(n===1?'Morgen: ':'Noch '+n+' Tage: ')+r.name:'Heute: '+r.name,n?'Deine Vorbereitung findest du im Plan.':'Dein Rennplan liegt bereit.',{art:'plan',datum:r.datum},{frei:p[0]==='wettkampf'&&!n,nachholen:p[0]==='wettkampf'});});});
+    var S={};o=o.filter(function(x){if(S[x.id])return false;S[x.id]=1;return true;});
+    /* Tagesgrenze: Gezeigtes und Geplantes zählen zusammen. Wettkampf und Training kommen immer, zählen aber mit. Übrige Hinweise füllen nur den Rest. */
+    o.sort(function(a,b){return (a.rang<2?0:1)-(b.rang<2?0:1)||a.um-b.um;});var z={};Object.keys(verbraucht).forEach(function(d){z[d]=verbraucht[d];});
+    o=o.filter(function(x){if(x.rang<2){z[x.datum]=(z[x.datum]||0)+1;return true;}if((z[x.datum]||0)>=e.hoechstens)return false;z[x.datum]=(z[x.datum]||0)+1;return true;});
+    /* iOS hält höchstens 64 offene Hinweise je App. Wird es eng, fallen zuerst übrige Hinweise weg, nie der Wettkampf. */
+    o.sort(function(a,b){return a.rang-b.rang||a.um-b.um;});return o.slice(0,48).sort(function(a,b){return a.um-b.um;});
   }
+  /* Buch über Gezeigtes. Was geplant war und dessen Zeit vorbei ist, gilt als gezeigt, auch nach einem Neustart. Neu geplant wird nur in die Zukunft. */
+  function buche(buch,geplant,jetzt,fern){var B={},t=tag(jetzt),ab=plus(t,-2),o=[];(buch||[]).concat((geplant||[]).filter(function(x){return x&&x.um<=+jetzt;}),(fern||[])).forEach(function(x){if(!x||!x.id||!x.datum||x.datum<ab||B[x.id+x.datum])return;B[x.id+x.datum]=1;o.push({id:x.id,datum:x.datum,zeit:x.zeit||'',rang:x.rang==null?2:x.rang});});return o.slice(-120);}
+  /* Je Sportart gelten so viele Einheiten als erledigt, wie Aktivitäten vorliegen: Eine Radfahrt morgens hakt die Radfahrt am Abend nicht mit ab */
+  function hakeAb(einheiten,anzahl){var n={},o=(einheiten||[]).map(function(u,i){return {u:u,i:i};});o.forEach(function(x){if(x.u.erledigt)n[x.u.sport]=(n[x.u.sport]||0)+1;});o.slice().sort(function(a,b){return String(a.u.zeit||'').localeCompare(String(b.u.zeit||''))||a.i-b.i;}).forEach(function(x){var u=x.u;if(u.erledigt)return;var h=(anzahl||{})[u.sport]||0;if((n[u.sport]||0)<h){u.erledigt=true;n[u.sport]=(n[u.sport]||0)+1;}});return einheiten;}
   /* gewünschte gegen vorhandene Planung. Nur eigene Kennungen, Testhinweise bleiben unberührt */
   function abgleich(soll,ist){var I={},S={},r={neu:[],weg:[],gleich:0};(ist||[]).forEach(function(x){if(x&&x.id&&x.id.indexOf('test-')!==0)I[x.id]=x;});
     (soll||[]).forEach(function(x){S[x.id]=1;var y=I[x.id];if(y&&y.datum===x.datum&&y.zeit===x.zeit&&y.titel===x.titel&&y.text===x.text&&!!y.ton===!!x.ton)r.gleich++;else r.neu.push(x);});Object.keys(I).forEach(function(i){if(!S[i])r.weg.push(i);});return r;}
@@ -98,6 +119,6 @@
   /* Ziel aus einer Mitteilung prüfen. Nur bekannte Arten und einfache Felder, nie Adressen oder Programmtext */
   var ARTEN={heute:1,plan:1,checkin:1,abend:1,einheit:1,medaillen:1,rekorde:1,vo2lauf:1,vo2rad:1,leistung:1,last:1,analyse:1,erholung:1,schlaf:1,hrv:1,ruhepuls:1,batterie:1,stress:1,ernaehrung:1,garmin:1,konto:1,mitteilungen:1,zentrale:1,aktivitaeten:1};
   function pruefeZiel(z){if(!z||typeof z!=='object'||!ARTEN[z.art])return null;var o={art:z.art};if(/^\d{4}-\d\d-\d\d$/.test(z.datum||''))o.datum=z.datum;['einheit','aktivitaet'].forEach(function(k){if(typeof z[k]==='string'&&/^[\w:.\-]{1,120}$/.test(z[k]))o[k]=z[k];});return o;}
-  var api={KAT:KAT,NACH:NACH,STUFEN:STUFEN,vorgabe:vorgabe,einst:einst,kennung:kennung,plane:plane,abgleich:abgleich,entscheide:entscheide,buendle:buendle,neueEinheiten:neueEinheiten,neueErfolge:neueErfolge,planBild:planBild,planWechsel:planWechsel,pruefeZiel:pruefeZiel,inRuhe:inRuhe,nachRuhe:nachRuhe,tag:tag,plus:plus,um:um,hm:hm,streu:streu};
+  var api={KAT:KAT,NACH:NACH,STUFEN:STUFEN,vorgabe:vorgabe,einst:einst,kennung:kennung,plane:plane,zeitFuer:zeitFuer,ausSchluessel:ausSchluessel,buche:buche,hakeAb:hakeAb,abgleich:abgleich,entscheide:entscheide,buendle:buendle,neueEinheiten:neueEinheiten,neueErfolge:neueErfolge,planBild:planBild,planWechsel:planWechsel,pruefeZiel:pruefeZiel,inRuhe:inRuhe,nachRuhe:nachRuhe,tag:tag,plus:plus,um:um,hm:hm,streu:streu};
   root.ORVIA.mitRegeln=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);

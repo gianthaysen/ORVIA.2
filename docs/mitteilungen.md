@@ -54,3 +54,25 @@ Stand: v8-541 (Entwicklungsstand).
 
 Nötig sind ein bezahltes Apple-Entwicklerkonto, die Push-Berechtigung im Projekt und ein Dienst mit dem Schlüssel.
 `tools/push/anbieter.mjs` legt Nachricht, Geräteverzeichnis, Wiederholung und Ausmusterung fest. `node tools/push/vertrag.test.mjs` prüft das mit einem Testanbieter, der nichts zustellt.
+
+
+## Stand v8-544
+
+**Behobene Fehler**
+
+1. Das Tageslimit zählt gezeigte und geplante Hinweise gemeinsam. Gezeigtes steht je Konto in `merk.buch` und übersteht einen Neustart; iOS meldet zusätzlich, was noch in der Mitteilungszentrale liegt.
+2. Wettkampferinnerungen haben den höchsten Rang. Weder das Tageslimit noch die Obergrenze von 48 geplanten Hinweisen verdrängt sie.
+3. Jede Einheit mit eigener Uhrzeit bekommt eine eigene Erinnerung. Einheiten ohne Uhrzeit teilen sich eine zur üblichen Trainingszeit. Uhrzeiten trägst du auf der Einheitenseite oder in den Mitteilungseinstellungen ein, für einen Tag oder für jeden Wochentag.
+4. „Heute auslassen" wird je Tag, Konto und Einheit gespeichert, in der App und auf der iPhone-Seite. Neuplanung und Abgleich ändern daran nichts. Auf der Einheitenseite lässt es sich zurücknehmen.
+
+**Grenze:** Uhrzeiten und Auslassungen liegen je Konto auf diesem Gerät. Ein Abgleich zwischen Geräten braucht ein zusätzliches Feld auf dem Server und damit eine Datenbankänderung.
+
+**Was nur mit externen Voraussetzungen geht**
+
+| Funktion | Voraussetzung |
+|---|---|
+| Push vom Server (neue Garmin-Daten bei geschlossener App, Verbindungsfehler) | bezahltes Apple-Entwicklerkonto, APNs-Schlüssel (.p8), Push-Berechtigung im App-Target |
+| Versand | Serverfunktion mit geheimem Schlüssel, Tabelle für Gerätekennungen mit Zugriffsregeln je Konto |
+| Zustellung auf dem Gerät belegen | echtes iPhone |
+
+Vorbereitet und mit Vertragstests geprüft ist die Serverseite in `tools/push/`. Sie wurde nie mit Apple verbunden.

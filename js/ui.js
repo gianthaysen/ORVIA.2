@@ -3920,7 +3920,7 @@ function renderWeekPlan(){
       const adaptBadge=isAdapt?'<span class="pl-adapt">angepasst</span> ':(it.race?'<span class="pl-adapt pl-race">' + _uiT('ui.renntag') + '</span> ':(it.absenceAdjusted?'<span class="pl-adapt">' + (it.absenceReason==='injury'&&it.absenceLabel?_uiT('ui.angepasst_beschwerde',{label:it.absenceLabel}):_uiT('ui.angepasst_ausfall')) + '</span> ':(it.phaseAdjusted?'<span class="pl-adapt">' + _uiT('ui.angepasst_phase') + '</span> ':'')));
       // Anfänger: Titel + wichtigste vorhandene Angabe; Fortgeschritten/Profi: + Sportart + Prioritätsbadge.
       const sub=(mode==='anfaenger')?(det?esc(det):''):(esc(it.t)+(det?' · '+esc(det):''));
-      return `<button type="button" class="sess5${isAdapt?' sess5-adapt':''}${_isDone?' done':''}" data-sid="${esc(it.id||'')}" data-done="${_isDone?'1':'0'}" onclick="try{_pqLastFocus=this}catch(e){};planEntryClick(${i},${idx},'${k}')"><span class="sess5-ico">${(TYPES[it.t]||TYPES.Mobilität).ic}</span><span class="sess5-main"><b>${adaptBadge}${esc(lbl)}</b>${sub?'<p>'+sub+'</p>':''}</span>${(pri&&mode!=='anfaenger')?'<span class="sess5-pri ppri-'+pri+'">'+pri+'</span>':''}<span class="sess5-state${_isDone?' done':''}">${_isDone?'' + _uiT('ui.erledigt') + '':'›'}</span></button>`;
+      return `<button type="button" class="sess5${isAdapt?' sess5-adapt':''}${_isDone?' done':''}" data-sid="${esc(it.id||'')}" data-done="${_isDone?'1':'0'}" onclick="try{_pqLastFocus=this}catch(e){};planEntryClick(${i},${idx},'${k}')"><span class="sess5-ico">${(TYPES[it.t]||TYPES.Mobilität).ic}</span><span class="sess5-main"><b>${adaptBadge}${esc(lbl)}</b>${(gmUnitTime(renderItems,idx,k)||sub)?'<p>'+gmUnitTime(renderItems,idx,k)+sub+'</p>':''}</span>${(pri&&mode!=='anfaenger')?'<span class="sess5-pri ppri-'+pri+'">'+pri+'</span>':''}<span class="sess5-state${_isDone?' done':''}">${_isDone?'' + _uiT('ui.erledigt') + '':'›'}</span></button>`;
     }).join('')
     :(function(){var _s5=(typeof gmDayStateFor==='function')?gmDayStateFor(i,(function(){try{return (window.ORVIA&&ORVIA.profileModel&&ORVIA.profileModel.effectiveTrainingConfig)?ORVIA.profileModel.effectiveTrainingConfig(typeof PROFILE!=='undefined'?PROFILE:null):null;}catch(_){return null;}})()):'rest';
       return _s5==='rest'?'<div class="sess5-rest"><span aria-hidden="true">☾</span>' + _uiT('ui.ruhetag') + '</div>'
@@ -9617,7 +9617,7 @@ function renderGMPlan(){
          Ohne Engine (Regex-Rueckfall) gibt es keinen Marker — nichts erfinden. */
       var isKeyU=gmPlanIsKeyUnit(it);if(isKeyU)_keyDays.push(dLbl);
       cards+='<div class="session-card'+(done?' done':'')+(pSkip?' pvar-skip':'')+(isKeyU?' key':'')+'" data-sid="'+gmEsc(it.id||'')+'" role="button" tabindex="0" onclick="planEntryClick('+di+','+ii+',\''+gmEsc(k)+'\')" onkeydown="if(event.key===\'Enter\')planEntryClick('+di+','+ii+',\''+gmEsc(k)+'\')">'+
-        '<span class="session-ico">'+icon(ic2)+'</span><span class="session-main"><b>'+gmEsc(dLbl)+' · '+gmEsc(_unitTitle(it,_uk))+prioBadge+'</b><p>'+subP+'</p>'+
+        '<span class="session-ico">'+icon(ic2)+'</span><span class="session-main"><b>'+gmEsc(dLbl)+' · '+gmEsc(_unitTitle(it,_uk))+prioBadge+'</b><p>'+gmUnitTime(items,ii,k)+subP+'</p>'+
         /* v8-323 (K2): die geplanten Kraftuebungen stehen jetzt AUF der Karte.
            Ohne Vorgaben liefert der Helfer '' — Altbestand sieht unveraendert
            aus, kein leerer Kasten. */
@@ -9827,6 +9827,7 @@ function gmOpenSessionPage(di,ii,dateIso){
   var _undoPd=_pd2?'<button class="cta wide-ghost" style="margin:10px 18px 0;width:calc(100% - 36px)" onclick="confirmUndoPlanDone(\''+gmEsc(it.t)+'\',\''+gmEsc(dIso)+'\',\''+gmEsc(_occ2)+'\')">' + _uiT('ui.erledigt_') + '-Markierung zurücknehmen</button>':'';
   pg.innerHTML='<div class="page-head"><div class="page-head-row"><button class="backbtn" onclick="gmCloseSessionPage()" aria-label="' + _uiT('ui.zurueck') + '">'+icon('chev')+'</button><div><h2>'+gmEsc(DAYNAMES[di])+_dLbl2+'</h2><p>Planvorgabe</p></div></div></div>'+   /* siehe GM7.9h-Notiz unter dieser Funktion */
     gmUnitDetailHTML(it,dIso)+
+    (window.ORVIA&&ORVIA.mitteilungen&&ORVIA.mitteilungen.zeitBlock?ORVIA.mitteilungen.zeitBlock(dIso,ii,row):'')+
     _linkBlock+cta+_undoPd+'<div class="tabspacer"></div>';
   pg.classList.add('on');
   try{pg.scrollTop=0;}catch(_){ }
@@ -9847,6 +9848,8 @@ function gmOpenSessionPage(di,ii,dateIso){
       Aktivitaetsdetail — diese Seite zeigt daher ausschliesslich die Planvorgabe. Der
       GM-Untertitel waere hier ein Versprechen, das die Seite nicht einloest; „Planvorgabe"
       ist der praezisere Text und bleibt bewusst stehen. */
+/* v8-544: selbst eingetragene Uhrzeit der Einheit (js/mitteilungen.js). Ohne Eintrag steht hier nichts. */
+function gmUnitTime(row,ii,k){try{var it=row[ii],n=0;for(var q=0;q<ii;q++)if(row[q]&&row[q].t===it.t)n++;var z=ORVIA.mitteilungen.zeitFuer(k,it.t,n);return z?'<span class="unit-zeit">'+z+' Uhr</span> · ':'';}catch(_){return '';}}
 function gmSessInThisWeek(iso){try{var dw=(new Date(todayStr()+'T12:00').getDay()+6)%7,x=daysTo(iso);return x>=-dw&&x<=6-dw;}catch(_){return false;}}
 function gmCloseSessionPage(){var pg=document.getElementById('gmPage');if(pg)pg.classList.remove('on');}
 /* Bestehende Session-Aktion bleibt der Einstieg: openUnit zeigt jetzt die GM-Vollseite. */
