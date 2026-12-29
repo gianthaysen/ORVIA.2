@@ -14,3 +14,10 @@ input[aria-invalid=true]{border-color:#ff8f7e!important;outline-color:#ff8f7e!im
 .hm-rueck{position:fixed;z-index:9999;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 104px);display:flex;align-items:center;gap:8px;padding:6px 8px 6px 20px;border-radius:28px;background:#1a1f28f2;border:1px solid #ffffff33;color:#fff;font:560 15px Inter,system-ui;white-space:nowrap}.hm-rueck button{min-height:44px;padding:0 14px;border:0;background:none;color:var(--gold);font:640 15px Inter,system-ui}
 /* Ausgeblendete Karten bleiben ausgeblendet. Die Formulare öffnen weiter über Eintragen und die Küche. Vergangene Tage unverändert. */
 #tab-heute.hm-seite.hm-heutig :is(#eveCard,#routinesCard,#nutritionBox):not(.gm-co-open){display:none!important}
+/* Kopf der Karten: Platz für den Schließen-Knopf, lange Wörter trennen statt abschneiden, auf schmalen Geräten etwas kleiner */
+html[data-orbit] body .sheet .karte-zu~.sh-head{padding-right:52px}
+html[data-orbit] body .sheet .karte-zu~.sh-head>div:last-child{min-width:0;flex:1}
+html[data-orbit] body .sheet .sh-head h3{hyphens:auto;-webkit-hyphens:auto;overflow-wrap:anywhere;hyphenate-limit-chars:12 5 5}
+@media (max-width:359px){html[data-orbit] body .sheet .sh-head h3{font-size:25px!important;line-height:1.1!important}
+html[data-orbit] body :is(.seg-nav,.kz-zeit,.period4,.v3seg,.seg3) button{font-size:12.5px!important;letter-spacing:-.01em!important;padding-inline:4px!important}}
+html[data-orbit] body #gmAna :is(.mile-d,.mile-t){white-space:normal!important;overflow:visible!important}

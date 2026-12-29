@@ -263,7 +263,7 @@ export class Raum{
   an(){if(this.aktiv)return;this.aktiv=true;this.letzt=0;this.wecke()}
   aus(){this.aktiv=false;cancelAnimationFrame(this.raf);this.raf=0}
   /** Verlassen mitten im Flug: am letzten festen Standpunkt stehen bleiben, statt den Flug offen zu halten */
-  halt(){const w=this.weg;if(!w)return;this.weg=null;this.zoom=null;this.pos=this.welt.orte[this.ort].pos;const A=this.ankunft(this.ort);[this.yaw,this.pitch,this.fov]=A;this.ruhF=A[2];this.misch=1;this.schmutz=true;w.auf?.(false)}
+  halt(){this.nr++;const w=this.weg;if(!w)return;this.weg=null;this.zoom=null;this.pos=this.welt.orte[this.ort].pos;const A=this.ankunft(this.ort);[this.yaw,this.pitch,this.fov]=A;this.ruhF=A[2];this.misch=1;this.schmutz=true;w.auf?.(false)}
   /** Grafikspeicher freigeben. Beim nächsten Öffnen wird neu geladen. */
   leeren(){this.aus();const gl=this.gl,q=this.weg;this.haus?.leeren();this.richt=null;this.weg=null;this.zoom=null;this.bilder.length=0;this.nr++;q?.auf?.(false);if(this.standT){gl.deleteTexture(this.standT);this.standT=null}for(const e of this.lager.values())for(const t of [e.bild,e.vor,e.tiefe])if(t)gl.deleteTexture(t);for(const e of this.lager.values())e.weg=true;this.lager.clear();const n=this.ort,l=this.licht;this.jetzt=null;this.frei=null;this.schlaf={n,l};this.c.width=this.c.height=1}
   /** Nach einer Pause sind alle Bilder freigegeben. Wer währenddessen ein Ziel wählt, wartet auf dieses Laden. */
