@@ -316,9 +316,9 @@
   /* Eine Handbewegung auf der Hotbar beendet offene Zielfahrten */
   wrap.addEventListener('pointerdown',function(){lauf++;herkunft=null;if(app)app.rueckweg('');},true);
   /* Profil liegt als eigene Ebene über der Seite: solange es offen ist, ruht die Raumansicht */
-  function profilstand(){if(!offen||!app||fahrt)return;var p=document.body.classList.contains('profile-open');if(pane.classList.contains('verdeckt')===p)return;pane.classList.toggle('verdeckt',p);pane.inert=p;document.body.classList.toggle('basecamp-an',!p);if(p){app.schliesse();app.aus();}else app.an().catch(melde);markiere();}
+  function profilstand(){if(!offen||!app||fahrt)return;var p=document.body.classList.contains('profile-open');if(pane.classList.contains('verdeckt')===p)return;pane.classList.toggle('verdeckt',p);pane.inert=p;document.body.classList.toggle('basecamp-an',!p);if(p){app.schliesse();app.aus(true);}else app.an().catch(melde);markiere();}
   try{new MutationObserver(profilstand).observe(document.body,{attributes:true,attributeFilter:['class']});}catch(e){}
-  document.addEventListener('visibilitychange',function(){if(!app||!offen)return;if(document.hidden)app.aus();else if(!document.body.classList.contains('profile-open'))app.an().catch(melde);});
+  document.addEventListener('visibilitychange',function(){if(!app||!offen)return;if(document.hidden)app.aus(true);else if(!document.body.classList.contains('profile-open'))app.an().catch(melde);});
   /* Kontowechsel oder Abmelden: keine fremden Erfolge, keine alten Ziele */
   var konto=null;function werIst(){return (ORVIA.user&&ORVIA.user.id)||null;}konto=werIst();
   function pruefeKonto(){var k=werIst();if(k!==konto){konto=k;lauf++;herkunft=null;wartet=null;if(ORVIA.raumwerte)ORVIA.raumwerte.leere();if(app){app.rueckweg('');app.schliesse();app.medaillenNeu();app.kontoNeu();}try{window.dispatchEvent(new CustomEvent('orvia:konto',{detail:{an:!!k}}));}catch(e){}}}

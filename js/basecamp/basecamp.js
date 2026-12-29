@@ -173,6 +173,7 @@ export async function erstelle(host,{pfad='assets/basecamp/',licht=()=>'gold',zi
     motiv(ziel_){const n=raum.ort,q=welt.draussen?.[n]?.[{heute:0,plan:1,akt:2}[ziel_]],m=q&&welt.motive?.[n]?.[q[0]];if(!m)return null;const P=m.map(d=>raum.anteil(d)),k=innerHeight/innerWidth;if(P.some(p=>!p))return {ms:q[1]};const a=P[0],z=P[P.length-1],x=(a.x+z.x)/2,y=(a.y+z.y)/2,dx=z.x-a.x,dy=(z.y-a.y)*k;return x<0||x>1||y<0||y>1?{ms:q[1]}:{ms:q[1],x,y,linie:P.length>1,w:Math.atan2(dy,dx),l:Math.hypot(dx,dy)}},
     rueckweg(t){zk.hidden=!t;if(t)zk.textContent=t},
     async an(){clearTimeout(ruhe);await raum.wach();raum.an();const l=lichtName();if(raum.ort&&l!==raum.licht&&!raum.weg)await raum.licht_(l);raum.wecke()},
-    aus(){schliesse();listeAn(false);wahlAn(false);raum.aus();clearTimeout(ruhe);ruhe=setTimeout(()=>{if(!raum.aktiv&&raum.jetzt){schliesse();raum.leeren()}},45000)}}
+    aus(pause){schliesse();listeAn(false);wahlAn(false);raum.aus();if(!pause)raum.halt();   /* App im Hintergrund oder Profil offen: der Flug geht danach weiter */
+      clearTimeout(ruhe);ruhe=setTimeout(()=>{if(!raum.aktiv&&raum.jetzt){schliesse();raum.leeren()}},45000)}}
   return api
 }
