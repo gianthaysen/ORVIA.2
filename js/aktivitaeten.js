@@ -16,7 +16,7 @@
     var w=[];try{w=gmActCardKpis(a,vm).filter(function(c){return c[0]!=='—';}).slice(0,3);}catch(e){}
     var tag='';try{tag=vm.date?(typeof fmtDate==='function'?fmtDate(vm.date):vm.date):'';}catch(e){}
     k.innerHTML='<button type="button" class="see-pfeil" data-see="1" aria-label="Ältere Einheit"'+(i>=l.length-1?' disabled':'')+'><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6 8.5 12l6 6"/></svg></button>'+
-      '<button type="button" class="see-einheit" aria-label="'+esc((vm.title||vm.sportLabel||'Einheit')+' öffnen')+'"><b>'+esc(vm.title||vm.sportLabel||'Einheit')+'</b><span>'+esc(tag)+'</span><span class="see-werte">'+w.map(function(c){return '<i>'+esc(c[0])+'</i>';}).join('')+'</span></button>'+
+      '<button type="button" class="see-einheit" aria-description="Öffnet die Einheit"><b>'+esc(vm.title||vm.sportLabel||'Einheit')+'</b><span>'+esc(tag)+'</span><span class="see-werte">'+w.map(function(c){return '<i>'+esc(c[0])+'</i>';}).join('')+'</span></button>'+
       '<button type="button" class="see-pfeil" data-see="-1" aria-label="Neuere Einheit"'+(i<=0?' disabled':'')+'><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg></button>';
     var key=id(a)+'|'+(ORVIA.user&&ORVIA.user.id||'');if(key!==gezeigt||neu){gezeigt=key;var r=strecke(a),n=SEE.waehle({route:r,puls:+(vm.avgHr||(a.summary||{}).avgHr)||0});k.dataset.gps=n?'1':'0';}
   }

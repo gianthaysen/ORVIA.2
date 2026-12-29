@@ -4329,7 +4329,7 @@ const C = 'orvia-v8-541';   /* CACHE-INTEGRITAET (2026-10-16) · eingefuehrt mit
    Stelle. Neu: supabase/tests/run-all.mjs wertet den Exit-Code aus statt Text zu durchsuchen.
    Zuvor v8-251: Wochenplan-Projektion (Phase 8.1/8.2). */
 /* v8-450 · Inhaltskennung der ausgelieferten Dateien — NICHT von Hand aendern: node app/tools/gen-sw-rev.mjs */
-const REV = 'ac9e59cf1395';
+const REV = '82cfe0418eef';
 const CACHE = C + '-' + REV;
 try { console.log('[ORVIA SW]', CACHE); } catch (e) {}
 const ASSETS = ['./','./index.html','./styles.css','./assets/vista/vista.css','./js/vista.js','./assets/orvia-541.css','./js/karten.js','./js/see.js','./js/kennzahl.js','./js/heute.js','./js/aktivitaeten.js','./js/weg.js','./js/nativ.js','./js/mitteilungen-regeln.js','./js/mitteilungen.js','./js/basecamp/basecamp.js','./js/basecamp/raum.js','./js/basecamp/medaillen.js','./assets/see/maske-winter.webp','./assets/see/maske-sommer.webp','./assets/basecamp/welt.json','./js/summit.js','./js/gipfelweg.js','./js/gipfelpfad.js','./assets/summit/forest.webp','./assets/summit/route.json','./assets/summit/sommer-abend.webp','./assets/summit/sommer-morgen.webp','./assets/summit/sommer-nacht.webp','./assets/summit/sommer-tag.webp','./assets/summit/winter-abend.webp','./assets/summit/winter-morgen.webp','./assets/summit/winter-nacht.webp','./assets/summit/winter-tag.webp','./assets/vista/summit.webp','./assets/vista/0.webp','./assets/vista/1.webp','./assets/vista/2.webp','./assets/vista/3.webp','./assets/vista/4.png','./assets/vista/5.webp','./assets/vista/6.png','./assets/vista/7.png','./assets/vista/8.png','./assets/vista/9.png','./assets/vista/10.png','./assets/vista/11.png','./assets/vista/12.png','./assets/vista/13.png','./assets/vista/14.png','./manifest.webmanifest',
