@@ -108,7 +108,7 @@
     function zeigeNeu(){if(da)return;da=true;if(neu){neu.style.opacity='';blende(neu,0,1,460);}if(nach==='basis'&&!mit)pane.classList.remove('los');}
     function bild(k,p,T){
       if(fahrt!==t)return;
-      if(T>0){var s=Math.max(0,Math.min(1,(T-.34)/.5));s=s*s*(3-2*s);hausAn(true);if(app)app.fremd(k);if(FL.el._bl){FL.el._bl.cancel();FL.el._bl=null;}FL.el.style.opacity=1-s;voll=true;}
+      if(T>0){var s=Math.max(0,Math.min(1,(T-.38)/.26));s=s*s*(3-2*s);hausAn(true);if(app)app.fremd(k);if(FL.el._bl){FL.el._bl.cancel();FL.el._bl=null;}FL.el.style.opacity=1-s;voll=true;}
       else{if(hausDa&&nach!=='basis')hausAn(false);if(!voll){voll=true;flugblende(1,100);setTimeout(function(){if(fahrt===t)x.an(false);},150);}}
       if(nach!=='basis'){if(p>.62&&!t.y){t.y=true;ruhe(y.el,endlage(nach));y.an(true);}if(p>.80)zeigeNeu();}
       else if(p>.86&&app&&app.bereit&&T>0)zeigeNeu();
@@ -349,5 +349,5 @@
   setTimeout(flugbilder,2600);setInterval(flugbilder,30000);window.addEventListener('orvia:welt-bereit',function(){setTimeout(flugbilder,1200);});
   /* Haus im Leerlauf in den Zwischenspeicher holen, nicht bei Sparmodus oder langsamem Netz */
   setTimeout(function(){var c=navigator.connection;if(app||modul||document.hidden||!navigator.onLine||(c&&(c.saveData||/2g|3g/.test(c.effectiveType||''))))return;var u=function(x){return new URL(x,document.baseURI).href;};import(u('js/basecamp/basecamp.js')).catch(function(){});
-    fetch(u('assets/basecamp/welt.json')).then(function(r){return r.json();}).then(function(w){var l=w.licht[licht()]||w.licht.standard;(w.ankunft||[]).forEach(function(n){['raum.bin',l+'/klein.webp'].forEach(function(f){fetch(u('assets/basecamp/'+w.ordner+n+'/'+f)).catch(function(){});});});}).catch(function(){});},12000);
+    fetch(u('assets/basecamp/welt.json')).then(function(r){return r.json();}).then(function(w){var l=w.licht[licht()]||w.licht.standard;(w.ankunft||[]).forEach(function(n){['raum.bin',l+'/klein.webp'].forEach(function(f){fetch(u('assets/basecamp/'+w.ordner+(w.bilder&&w.bilder[n]||n)+'/'+f)).catch(function(){});});});}).catch(function(){});},12000);
 })();

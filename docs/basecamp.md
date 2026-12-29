@@ -56,7 +56,7 @@ Quelle ist `basecamp.blend`. Die Skripte liegen im Quellpaket, nicht in diesem R
 1. Szene ändern, Standpunkt in `raum.json` eintragen.
 2. `ids.py raum`, danach `nacht4.sh raum`. Vorhandene Ergebnisse werden übersprungen.
 3. `bake.py assets/basecamp/v3 gold,tag,nacht raum 6144`, `kacheln.py`, `mkwelt2.py assets/basecamp`, `mkwelt3.py assets/basecamp`.
-4. Geänderte Raumbilder brauchen einen neuen Ordner (`v3` → `v4`), `ordner` in `welt.json` und `RAUM` in `sw.js`. Sonst zeigt der Zwischenspeicher das alte Bild.
+4. Geänderte Raumbilder brauchen einen neuen Ordnernamen, sonst zeigt der Zwischenspeicher das alte Bild. Für einen einzelnen Raum genügt ein Eintrag in `bilder` in `welt.json` (zum Beispiel `terrasse` → `terrasse-2`). Für alle Räume: `ordner` in `welt.json` und `RAUM` in `sw.js`.
 5. Neues Ziel: eine Zeile in `ZIELE` in `js/weg.js`.
 6. `REV` in `sw.js` neu berechnen, sonst sehen Nutzer den alten Stand.
 

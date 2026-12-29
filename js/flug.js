@@ -47,7 +47,7 @@
     'float z=dot(k,b1);gl_Position=vec4((dot(k,r1)*linse.x+(linse.z*2.-1.)*z),(dot(k,h1)*linse.y+(1.-linse.w*2.)*z),z*(1.-1e-4)-.3-vor,z);}';
   var FS='#version 300 es\nprecision highp float;in vec2 q;in float w;out vec4 aus;uniform sampler2D bild,tiefe;uniform float deck,echt;'+
     'float lies(vec2 u){vec4 c=textureLod(tiefe,u,0.);float v=(c.r*65280.+c.g*255.)/65535.;return v<2e-5?5200.:min(5200.,.03/v/.0145);}'+
-    'void main(){if(echt>.5){vec2 r=min(q,1.-q);if(r.x<.0045||r.y<.0032)discard;float k=lies(q);if(abs(k-w)>.05*w+.4)discard;}aus=vec4(texture(bild,q).rgb,1.)*deck;}';
+    'void main(){if(echt>.1){vec2 r=min(q,1.-q);if(r.x<.0045||r.y<.0032)discard;}if(echt>.5){float k=lies(q);if(abs(k-w)>.03*w+.3)discard;}aus=vec4(texture(bild,q).rgb,1.)*deck;}';
   function start(){
     if(gl||fehl)return !!gl;cv=document.createElement('canvas');cv.id='flug';cv.setAttribute('aria-hidden','true');document.body.appendChild(cv);
     gl=cv.getContext('webgl2',{alpha:true,premultipliedAlpha:true,antialias:true,depth:true,powerPreference:'high-performance'});if(!gl){fehl=true;return false;}
@@ -78,10 +78,10 @@
   function zeichne(k,L){
     if(!gl)return;groesse();var B=cv.clientWidth||1,H=cv.clientHeight||1,a=achsen(k.g,k.n);gl.viewport(0,0,cv.width,cv.height);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);
     gl.uniform3fv(U.auge,k.p);gl.uniform3fv(U.r1,a.r);gl.uniform3fv(U.h1,a.h);gl.uniform3fv(U.b1,a.b);gl.uniform3fv(U.r0,A0.r);gl.uniform3fv(U.h0,A0.h);gl.uniform3fv(U.b0,A0.b);gl.uniform4f(U.linse,2*k.f,2*k.f*B/H,k.m[0],k.m[1]*B/H);gl.uniform1i(U.bild,0);gl.uniform1i(U.tiefe,1);
-    function lege(n,deck,echt,auf){var s=SICHT[n],e=lager[n];if(!e)return;gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,e.bild);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,e.tiefe);gl.uniform4fv(U.feld,s.tan);gl.uniform3fv(U.ort,s.pos);gl.uniform1f(U.deck,deck);gl.uniform1f(U.echt,echt?1:0);gl.uniform1f(U.vor,auf?.03:0);if(!auf)gl.clear(gl.DEPTH_BUFFER_BIT);
+    function lege(n,deck,echt,auf){var s=SICHT[n],e=lager[n];if(!e)return;gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,e.bild);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,e.tiefe);gl.uniform4fv(U.feld,s.tan);gl.uniform3fv(U.ort,s.pos);gl.uniform1f(U.deck,deck);gl.uniform1f(U.echt,echt===true?1:+echt);gl.uniform1f(U.vor,auf?.03:0);if(!auf)gl.clear(gl.DEPTH_BUFFER_BIT);
       if(deck<1){gl.colorMask(false,false,false,false);gl.drawElements(gl.TRIANGLES,U.n,gl.UNSIGNED_INT,0);gl.colorMask(true,true,true,true);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);}gl.drawElements(gl.TRIANGLES,U.n,gl.UNSIGNED_INT,0);gl.disable(gl.BLEND);}
     if(L.length===1){lege(L[0][0],1,false);return;}
-    var u=L[0][0],v=L[1][0],f=L[1][1],r=/[BC]/.test(u+v)?.36:.18,g=weich(Math.max(0,Math.min(1,(f-r)/(1-2*r))));var x=f<.5?u:v,y=f<.5?v:u,c=f<.5?g:1-g;lege(x,1,false);lege(y,1,true);lege(x,1,true);if(c>0)lege(y,c,true,true);   /* was die nähere Ansicht davor zeigt, bleibt davor */
+    var u=L[0][0],v=L[1][0],f=L[1][1],r=/[BC]/.test(u+v)?.36:.18,g=weich(Math.max(0,Math.min(1,(f-r)/(1-2*r))));var x=f<.5?u:v,y=f<.5?v:u,c=f<.5?g:1-g;lege(y,1,false);lege(x,1,.3,true);lege(y,1,true);lege(x,1,true,true);if(c>0)lege(y,c,true,true);   /* was die nähere Ansicht davor zeigt, bleibt davor */
   }
   /** Ist für das aktuelle Licht alles da? */
   function bereit(){return !!gl&&!fehl&&look===umwelt()&&!ruhig.matches&&!document.hidden;}
