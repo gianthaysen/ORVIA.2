@@ -50,7 +50,7 @@
     'float r=distance(w,welle.xy),s=zeit-welle.z,ring=0.;if(s>0.&&s<4.5){ring=sin((r-s*.11)*130.)*exp(-pow((r-s*.11)*17.,2.))*exp(-s*.75);o.y+=ring*.006;}'+
     'if(puls>0.){float z=mod(zeit,puls),e=(r-z*.20)*22.;float q2=exp(-e*e)*exp(-z*1.1);ring+=q2*.5;o.y+=q2*.002;}'+
     'float ml=texture(maske,u+o).r;c=mix(c,texture(bild,u+o*step(.5,ml)).rgb,m);c+=(ring*.10+.02*(b-.5)*g)*mix(vec3(1.),vec3(1.,.85,.6),.4)*m*mix(.8,.35,dunkel);'+
-    'vec2 l=(w+o*vec2(3.,9.)-lage.xy)/lage.z*.5+.5;l.y=1.-l.y;if(zeig>0.&&l.x>0.&&l.y>0.&&l.x<1.&&l.y<1.){vec4 L=texture(linie,l);float da=smoothstep(0.,.015,zeig*1.02-L.g);'+   /* nur der Lichtschein liegt auf den Wellen, die Strecke selbst nicht */
+    'vec2 l=(w-lage.xy)/lage.z*.5+.5;l.y=1.-l.y;if(zeig>0.&&l.x>0.&&l.y>0.&&l.x<1.&&l.y<1.){vec4 L=texture(linie,l);float da=smoothstep(0.,.015,zeig*1.02-L.g);'+   /* der Lichtschein liegt deckungsgleich unter der Strecke, sonst entsteht eine zweite, versetzte Spur */
     'c+=da*vec3(1.,.66,.26)*L.b*.62*(.80+.40*n(w*vec2(90.,160.)+zeit*vec2(.6,1.7)));}}'+
     'aus=vec4((c+(h(gl_FragCoord.xy)-.5)/255.)*m,m);}';
   function start(){
@@ -90,7 +90,7 @@
     strecke.setAttribute('viewBox','0 0 '+W+' '+B.toFixed(1));strecke.style.height=B.toFixed(1)+'px';
     var X=lage.teile.map(function(t){return t.map(function(p){return [p[0]*W,p[1]*B];});}),L=X.map(function(t){var s=0;for(var i=1;i<t.length;i++)s+=Math.hypot(t[i][0]-t[i-1][0],t[i][1]-t[i-1][1]);return s;}),ges=L.reduce(function(a,b){return a+b;},0)||1,d=X.map(function(t){return 'M'+t.map(function(p){return p[0].toFixed(1)+' '+p[1].toFixed(1);}).join('L');});
     strecke.innerHTML=d.map(function(q){return '<path class="k" pathLength="1" d="'+q+'"/>';}).join('')+d.map(function(q){return '<path class="l" pathLength="1" d="'+q+'"/>';}).join('')+'<circle class="s" r="4.6" cx="'+X[0][0][0].toFixed(1)+'" cy="'+X[0][0][1].toFixed(1)+'"/>';
-    if(html.dataset.fahrt){wartend=true;return;}
+    if(html.dataset.fahrt){wartend=true;strecke.style.visibility='hidden';return;}strecke.style.visibility='';   /* die Strecke zeichnet sich erst am Ziel ein */
     if(!neu||ruhig.matches||document.hidden)return;var P=strecke.querySelectorAll('path'),n=X.length,ab=0;
     X.forEach(function(_,i){var ms=1700*L[i]/ges;[P[i],P[i+n]].forEach(function(p){zieht.push(p.animate([{strokeDasharray:'0 1',opacity:0},{strokeDasharray:'.002 1',opacity:1,offset:.002},{strokeDasharray:'1 1',opacity:1}],{duration:Math.max(30,ms),delay:ab,fill:'backwards',easing:n===1?'cubic-bezier(.4,0,.3,1)':'linear'}));});ab+=ms;});
   }

@@ -86,7 +86,7 @@ export function bahn(P,d0,d1){const D=(a,b)=>b.map((v,i)=>v-a[i]),B=v=>Math.hypo
   for(let i=0;i<n-1;i++){const a=P[i],b=P[i+1],l=B(D(a,b)),N=28;for(let k=1;k<=N;k++){const t=k/N,u=t*t,v=u*t,p=a.map((x,j)=>(2*v-3*u+1)*x+(v-2*u+t)*m[i][j]*l+(3*u-2*v)*b[j]+(v-u)*m[i+1][j]*l),o=T[T.length-1],z=D(o.p,p);s+=B(z);T.push({s,p,d:B(z)>1e-6?E(z):o.d})}an.push(s)}
   return {lang:s,an,wo(x){x=klemm(x,0,s);let a=0,b=T.length-1;while(b-a>1){const c=a+b>>1;if(T[c].s<=x)a=c;else b=c}const A=T[a],C=T[b],k=C.s>A.s?(x-A.s)/(C.s-A.s):1;return {p:A.p.map((v,i)=>v+(C.p[i]-v)*k),d:C.d}}}}
 const alleOrte=w=>w.alle||(Object.defineProperty(w,'alle',{value:{...w.orte,...w.stationen}}),w.alle)
-export function kurz(welt,von,nach,ohne){const O=alleOrte(welt),K=n=>[...(O[n]?.wege||[]),...Object.keys(welt.stationen||{}).filter(s=>welt.stationen[s].wege.includes(n))].filter(z=>z!==ohne),D={[von]:0},V={},offen=new Set([von])
+export function kurz(welt,von,nach,ohne){const O=alleOrte(welt),K=n=>[...(O[n]?.wege||[]),...Object.keys(welt.stationen||{}).filter(s=>welt.stationen[s].wege.includes(n))].filter(z=>z!==ohne&&!(Object.keys(welt.stationen||{}).some(s=>s!==ohne)&&(welt.umweg||[]).some(k=>k===n+'>'+z||k===z+'>'+n))),D={[von]:0},V={},offen=new Set([von])
   while(offen.size){const u=[...offen].reduce((a,b)=>D[a]<=D[b]?a:b);offen.delete(u);if(u===nach)break;for(const z of K(u)){const P=strecke(welt,[u,z],[O[u].pos],[]);let l=D[u];for(let j=1;j<P.length;j++)l+=Math.hypot(...P[j].map((v,k)=>v-P[j-1][k]));if(D[z]===undefined||l<D[z]){D[z]=l;V[z]=u;offen.add(z)}}}
   if(D[nach]===undefined)return [nach];const R=[nach];while(V[R[0]]!==undefined&&V[R[0]]!==von)R.unshift(V[R[0]]);return R}
 /** Punkte und Teilstrecken einer Raumfolge. Durchflogene Räume dürfen seitlich passiert werden (welt.durch), Türen und Treppen haben eigene Punkte. */
@@ -174,7 +174,7 @@ export class Raum{
     const Z=opt.lage||this.ankunft(n),w=this.weg={flug:true,direkt:true,nr,von:this.ort,zeigt:alt?(alt.e<.2?alt.zeigt:alt.n):this.ort,n,L,H,A,s:0,v:A.v,t:0,hinaus:!!opt.hinaus,rate:A.rate,S0:[this.yaw,this.pitch,this.fov],Z}
     this.#bahn(w,P,opt.d1);this.vy=this.vp=0;this.zGlut=0;this.zoom=null
     // Dauer nach Länge. Übernommenes Tempo verkürzt, kurze Strecken behalten genug Zeit für die Drehung.
-    const dy=Math.abs(wickel(Z[0]-this.yaw));w.v1=opt.v1||0;w.ms=opt.ms||klemm(Math.max(600+48*w.lang,520+dy*330),700,1620)
+    const dy=Math.abs(wickel(Z[0]-this.yaw));w.v1=opt.v1||0;w.ms=opt.ms||klemm(Math.max(600+48*w.lang,520+dy*330),700,1540)
     const vm=w.lang/w.ms;if(w.v>vm*3.2)w.ms=Math.max(520,w.lang/w.v*3.2)
     this.#blickplan(w);if(!alt)this.blicke.set(this.ort,[wickel(this.yaw),klemm(this.pitch,-1,1),klemm(this.fov,.5,1.18)])
     w.e0=alt?this.rueck.offen?.()??.2:A.herein?.2:0;this.#voll(ziel).catch(x=>this.rueck.fehler?.(x));this.rueck.weg?.(n,w.zeigt);w.ende=new Promise(ok=>w.auf=ok);this.wecke();return w.ende}

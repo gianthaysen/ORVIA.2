@@ -182,7 +182,7 @@
     ['berg','see','haus'].forEach(function(k){var hier=BUEHNE[seite]===k;B[k].an(hier);ruhe(B[k].el,hier?endlage(seite):null);});if(funke&&funke._a){funke._a.forEach(function(x){x.cancel();});funke._a=null;}
     ['heute','plan','akt','dash'].forEach(function(n){var e=$('tab-'+n);if(!e)return;e.style.opacity='';if(e._bl&&!(n===seite&&e._bl.playState==='running')){e._bl.cancel();e._bl=null;}});
     if(!offen&&app)app.aus();if(S&&S.layer&&BUEHNE[seite]!=='berg')S.layer.classList.remove('halten');
-    if(!offen&&pane.classList.contains('verdeckt')){pane.classList.remove('verdeckt');pane.inert=false;}profilstand();hausknopf();
+    if(!offen&&pane.classList.contains('verdeckt')){pane.classList.remove('verdeckt');pane.inert=false;}profilstand();hausknopf();if(seite==='akt'&&SEE&&SEE.angekommen)SEE.angekommen();
   }
   window.showTab=function(n,glatt){
     try{if(typeof gmCloseSheets==='function'&&document.querySelector('.sheet.on')&&!behalte)gmCloseSheets();}catch(e){}
