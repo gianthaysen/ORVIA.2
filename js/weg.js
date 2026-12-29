@@ -23,7 +23,7 @@
   var modul=null,app=null,offen=false,seite='heute';
   function licht(){try{return ORVIA.summit.state.env.period;}catch(e){var h=new Date().getHours();return h<6||h>=20?'nacht':h<9?'morgen':h<16?'tag':'abend';}}
   function markiere(){                                       /* Analyse und Profil gehören in der Hotbar zum Basecamp */
-    var d=knopf('dash'),m=knopf('mehr'),hier=offen||(d&&d.classList.contains('on'))||(m&&m.classList.contains('on'));
+    var d=knopf('dash'),m=knopf('mehr'),hier=fahrt?fahrt.nach==='basis'||fahrt.nach==='dash':offen||(d&&d.classList.contains('on'))||(m&&m.classList.contains('on'));
     if(b.classList.contains('on')!==!!hier){b.classList.toggle('on',!!hier);if(hier)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');window.dispatchEvent(new Event('resize'));}
     try{window.dispatchEvent(new CustomEvent('orvia:seite',{detail:{seite:seite,leiste:hier?'basis':seite}}));}catch(e){}
   }
@@ -70,7 +70,7 @@
   function tauscheSeite(n,glatt,args){                       /* genau ein Seitentausch, auch bei Abbruch und Umkehr */
     if(n==='basis'){alt.call(window,'basis',false);offen=true;}
     else{offen=false;alt.apply(window,args||[n,glatt]);}
-    seite=n==='mehr'?seite:n;markiere();
+    seite=n==='mehr'?seite:n;if(seite!=='heute')html.classList.remove('ohne-auftritt');markiere();
   }
   function bereit(){return (modul||Promise.resolve()).then(function(x){return x&&x.erst;}).catch(function(){});}
   function markiereVorab(n){[].forEach.call(wrap.querySelectorAll('button[data-tab]'),function(k){k.classList.toggle('on',k.dataset.tab===n);});if(window._orviaTabSync&&n!=='basis')window._orviaTabSync();window.dispatchEvent(new Event('resize'));}
@@ -138,7 +138,7 @@
       LEER.forEach(function(n){var f=window[n];if(typeof f!=='function')return;alt[n]=f;window[n]=function(){W={};return f.apply(this,arguments);};});
       try{return echt.apply(d,a);}finally{tief--;Object.keys(alt).forEach(function(n){window[n]=alt[n];});}
     }
-    function nachholen(){if(faehrt()){wartet=setTimeout(nachholen,60);return;}wartet=0;if(seite==='heute')window.renderDay();else schon='';}
+    function nachholen(){if(faehrt()){wartet=setTimeout(nachholen,60);return;}wartet=0;if(seite==='heute'){html.classList.add('ohne-auftritt');window.renderDay();}else schon='';}
     window.renderDay=function(){var t='';try{t=todayStr()+(ORVIA.user&&ORVIA.user.id||'');}catch(e){}
       if(faehrt()&&schon===t){if(!wartet)wartet=setTimeout(nachholen,60);return;}
       if(wartet){clearTimeout(wartet);wartet=0;}schon=t;return einmal(this,arguments);};})();

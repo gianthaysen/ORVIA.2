@@ -10,7 +10,7 @@ export function supported(){try{const c=document.createElement('canvas');return 
 const KOPF=`#version 300 es
 precision highp float;precision highp sampler2D;
 const float PI=3.14159265359;
-uniform sampler2D bild,tiefe,tafel;uniform vec2 gr;uniform float zeit,glut,deck,heben,tafelAn;uniform vec3 tE,tR,tU;uniform vec4 fokus;uniform vec4 feuer[2];uniform vec3 auge,ort;
+uniform sampler2D bild,tiefe,tafel,davor;uniform float alt;uniform vec2 gr;uniform float zeit,glut,deck,heben,tafelAn;uniform vec3 tE,tR,tU;uniform vec4 fokus;uniform vec4 feuer[2];uniform vec3 auge,ort;
 vec2 ab(vec3 d){return vec2(atan(d.x,d.y)/(2.*PI)+.5,acos(clamp(d.z,-1.,1.))/PI);}
 vec3 kub(vec2 u){vec2 s=u*gr-.5,f=fract(s);s=floor(s)+.5;vec2 a=f*(-.5+f*(1.-.5*f)),b=1.+f*f*(-2.5+1.5*f),c=f*(.5+f*(2.-1.5*f)),e=f*f*(-.5+.5*f),w=b+c,m=(s+c/w)/gr,l=(s-1.)/gr,r=(s+2.)/gr;
  vec4 q=vec4(texture(bild,vec2(m.x,l.y)).rgb,1.)*w.x*a.y+vec4(texture(bild,vec2(l.x,m.y)).rgb,1.)*a.x*w.y+vec4(texture(bild,m).rgb,1.)*w.x*w.y+vec4(texture(bild,vec2(r.x,m.y)).rgb,1.)*e.x*w.y+vec4(texture(bild,vec2(m.x,r.y)).rgb,1.)*w.x*e.y;return q.rgb/q.a;}
@@ -32,7 +32,8 @@ vec4 wand(vec3 o,vec3 d,float weit){vec3 n=cross(tR,tU);float t=dot(tE-o,n)/dot(
 // Schatten anheben, helle Flächen bleiben unverändert. Feines Rauschen gegen Farbstufen.
 vec3 hebe(vec3 c){float L=max(c.r,max(c.g,c.b));c*=1.+heben*(1.-smoothstep(0.,.62,L));return c+(hash(gl_FragCoord.xy*.013)-.5)/255.;}
 vec3 farbe(vec3 d,float scharf){
- vec2 u=ab(d);vec3 c=scharf>.5?kub(u):texture(bild,u).rgb;float w=texture(tiefe,u).r;
+ vec2 u=ab(d);vec3 c=scharf>.5?kub(u):texture(bild,u).rgb;if(alt>0.)c=mix(c,texture(davor,u).rgb,alt);   /* Vorschau weicht dem scharfen Bild, Feuer und Medaillen bleiben */
+float w=texture(tiefe,u).r;
  vec3 g=brand(ort,d,feuer[0],w)+brand(ort,d,feuer[1],w);c=1.-(1.-c)*(1.-clamp(g,0.,1.));
  if(tafelAn>0.){vec4 m=wand(ort,d,w);c=c*(1.-m.a)+m.rgb*tafelAn;}
  // Auswahl: der Gegenstand bekommt ruhiges, warmes Licht, die Umgebung tritt leicht zurück. Keine Umrisslinie.
@@ -41,8 +42,8 @@ vec3 farbe(vec3 d,float scharf){
 `
 const V1=`#version 300 es
 in vec2 p;out vec2 q;void main(){q=p;gl_Position=vec4(p,0,1);}`
-const F1=KOPF+`in vec2 q;out vec4 aus;uniform vec3 rechts,hoch,vor;uniform vec2 linse;uniform sampler2D davor;uniform float misch;
-void main(){vec3 d=normalize(vor+rechts*q.x*linse.x+hoch*q.y*linse.y);vec3 c=farbe(d,1.);if(misch<1.)c=mix(texture(davor,ab(d)).rgb,c,misch);
+const F1=KOPF+`in vec2 q;out vec4 aus;uniform vec3 rechts,hoch,vor;uniform vec2 linse;
+void main(){vec3 d=normalize(vor+rechts*q.x*linse.x+hoch*q.y*linse.y);vec3 c=farbe(d,1.);
  c=hebe(c);c*=1.-.10*dot(q,q)*.5;aus=vec4(c*deck,1);}`
 const V2=`#version 300 es
 precision highp float;in vec2 g;uniform sampler2D tiefe;uniform vec3 auge,ort,rechts,hoch,vor;uniform vec2 linse;out vec3 r;
@@ -98,12 +99,12 @@ export class Raum{
   /** Nachbarräume leise vorladen, damit der nächste Weg sofort beginnt */
   vorladen(){const c=navigator.connection;if(c?.saveData||/2g/.test(c?.effectiveType||''))return;const n=this.ort,l=this.licht;setTimeout(async()=>{for(const z of this.welt.orte[n]?.wege||[]){if(this.ort!==n||!this.aktiv||this.weg||this.jetzt?.laedt)return;try{await this.#grund(z,l)}catch{}}},900)}
   async oeffne(n,l,blick){const e=await this.#grund(n,l);if(this.weg){const w=this.weg;this.weg=null;this.auftrag?.absage(false);this.auftrag=null;w.nein?.()}this.jetzt=e;this.ort=n;this.licht=l;this.pos=this.welt.orte[n].pos;if(blick!==false){this.yaw=(blick??this.welt.orte[n].blick)*Math.PI/180;this.pitch=GRUND}this.misch=1;this.#raeume([e]);this.wecke();this.rueck.ort?.(n);this.#voll(e).then(()=>this.vorladen()).catch(x=>this.rueck.fehler?.(x));return e}
-  async licht_(l){if(l===this.licht)return;const n=this.ort;if(!n){this.licht=l;return}await this.oeffne(n,l,false)}
+  async licht_(l){if(l===this.licht)return;const n=this.ort;if(!n){this.licht=l;return}await this.#grund(n,l);if(this.weg||this.faehrt||this.ort!==n)return;await this.oeffne(n,l,false)}
   /** Kürzeste Folge von Standpunkten. Ohne Verbindung: direkte Blende. */
   route(von,nach){const Q=[[von]],S=new Set([von]);while(Q.length){const r=Q.shift(),k=r[r.length-1];if(k===nach)return r.slice(1);for(const z of this.welt.orte[k]?.wege||[])if(!S.has(z)){S.add(z);Q.push([...r,z])}}return [nach]}
   #blende(a,b){return (this.welt.blende||[]).some(p=>p.includes(a)&&p.includes(b))}
   /** Zu einem beliebigen Ort. Ein neues Ziel während der Fahrt lenkt aus der aktuellen Lage um. */
-  geh(n,opt={}){if(!this.welt.orte[n]||!this.jetzt)return Promise.resolve(false);if(this.auftrag?.n===n)return this.auftrag.ende
+  geh(n,opt={}){if(!this.welt.orte[n])return Promise.resolve(false);if(!this.jetzt||this.wacht)return this.schlaf||this.wacht?this.wach().then(()=>this.jetzt?this.geh(n,opt):false):Promise.resolve(false);if(this.auftrag?.n===n)return this.auftrag.ende
     this.auftrag?.absage(false);const A=this.auftrag={n,opt};A.ende=new Promise(ok=>{A.absage=v=>{ok(v);A.fertig=true}})
     if(!this.faehrt){this.faehrt=true;this.#fahre().finally(()=>{this.faehrt=false})}else if(this.weg){const w=this.weg;if(n===w.a.n&&!w.sprung)w.um=true;else w.eile=1.9}
     return A.ende}
@@ -115,9 +116,9 @@ export class Raum{
   async #etappe(n,opt,fliegt,weiter,sprung){const a=this.jetzt,b=await this.#grund(n,this.licht);if(this.jetzt!==a)return false;const Z=this.welt.orte[n],P=this.welt.orte;if(!weiter)this.#voll(b).catch(x=>this.rueck.fehler?.(x))
     if(!fliegt)this.waehle(0);this.vy=this.vp=0;const p=P[this.ort].pos,q=Z.pos,m=Math.hypot(q[0]-p[0],q[1]-p[1],(q[2]-p[2])*1.3),lauf=(u,v)=>Math.atan2(v[0]-u[0],v[1]-u[1])
     // Weite Wege und Etagen: ein Stück auf dem echten Weg los, weich überblenden, das letzte Stück auf dem echten Weg an.
-    let s=null;if(sprung){const e=sprung[0]?P[sprung[0]].pos:p,f=sprung[1]?P[sprung[1]].pos:q,k=(u,v,t)=>u.map((x,i)=>x+(v[i]-x)*t),lang=(u,v)=>Math.min(.42,1.9/Math.max(.1,Math.hypot(v[0]-u[0],v[1]-u[1])));s={ab:k(p,e,sprung[0]?lang(p,e):0),an:k(q,f,sprung[1]?lang(q,f):0),ya:sprung[0]?lauf(p,e):this.yaw,yb:0}}
+    let s=null;if(sprung&&!sprung[0]&&!sprung[1]){const t=Math.min(.25,.9/Math.max(.1,Math.hypot(q[0]-p[0],q[1]-p[1]))),k=(u,v)=>[u[0]+(v[0]-u[0])*t,u[1]+(v[1]-u[1])*t,u[2]];s={ab:k(p,q),an:k(q,p),ya:this.yaw,yb:0}}else if(sprung){const e=sprung[0]?P[sprung[0]].pos:p,f=sprung[1]?P[sprung[1]].pos:q,k=(u,v,t)=>u.map((x,i)=>x+(v[i]-x)*t),lang=(u,v)=>Math.min(.42,1.9/Math.max(.1,Math.hypot(v[0]-u[0],v[1]-u[1])));s={ab:k(p,e,sprung[0]?lang(p,e):0),an:k(q,f,sprung[1]?lang(q,f):0),ya:sprung[0]?lauf(p,e):this.yaw,yb:0}}
     const y1=opt.blick!=null?opt.blick*Math.PI/180:opt.halte?this.yaw:weiter||!s?lauf(p,q):Z.blick*Math.PI/180
-    if(s){s.yb=sprung[1]?lauf(P[sprung[1]].pos,q):y1;const d=wickel(s.yb-y1);if(Math.abs(d)>1)s.yb=y1+Math.sign(d)*.55;s.ya=this.yaw+klemm(wickel(s.ya-this.yaw),-.8,.8)}
+    if(s){s.yb=sprung[1]?lauf(P[sprung[1]].pos,q):y1;const d=wickel(s.yb-y1);if(Math.abs(d)>1)s.yb=y1+Math.sign(d)*.55;const g=klemm(wickel(y1-this.yaw)*.35,-.5,.5);if(!sprung[0]&&!sprung[1])s.yb=y1-g;s.ya=this.yaw+(sprung[0]?klemm(wickel(s.ya-this.yaw),-.8,.8):g)}
     this.weg={a,b,n,p,q,sprung:s,y0:this.yaw,dy:wickel(y1-this.yaw),y1,p0:this.pitch,p1:opt.neigung??GRUND,f0:this.fov,t:0,eile:1,ein:!fliegt,aus:!weiter,ms:this.ruhig.matches?260:s?1250:klemm(620+m*170,900,1700)*(fliegt||weiter?.82:1)};this.rueck.weg?.(n);this.wecke();return new Promise(r=>{this.weg.fertig=()=>r(true);this.weg.nein=()=>r(false)})}
   /** Blick ruhig in eine Richtung drehen */
   dreh(y,neigung=GRUND){this.zoom={y0:this.yaw,dy:wickel(y-this.yaw),p0:this.pitch,p1:neigung,f0:this.fov,f1:1,t:0,ms:this.ruhig.matches?1:620};this.wecke()}
@@ -150,7 +151,8 @@ export class Raum{
   aus(){this.aktiv=false;cancelAnimationFrame(this.raf);this.raf=0}
   /** Grafikspeicher freigeben. Beim nächsten Öffnen wird neu geladen. */
   leeren(){this.aus();const gl=this.gl,q=this.weg;this.weg=null;this.zoom=null;this.bilder.length=0;q?.nein();for(const e of this.lager.values())for(const t of [e.bild,e.vor,e.tiefe])if(t)gl.deleteTexture(t);for(const e of this.lager.values())e.weg=true;this.lager.clear();const n=this.ort,l=this.licht;this.jetzt=null;this.auftrag?.absage(false);this.auftrag=null;this.schlaf={n,l};this.c.width=this.c.height=1}
-  async wach(){if(!this.schlaf)return;const {n,l}=this.schlaf;this.schlaf=null;await this.oeffne(n,this.licht||l,false)}
+  /** Nach einer Pause sind alle Bilder freigegeben. Wer währenddessen ein Ziel wählt, wartet auf dieses Laden. */
+  wach(){if(this.schlaf){const {n,l}=this.schlaf;this.schlaf=null;this.wacht=this.oeffne(n,this.licht||l,false).finally(()=>{this.wacht=null})}return this.wacht||Promise.resolve()}
   wecke(){this.schmutz=true;if(this.aktiv&&!this.raf)this.raf=requestAnimationFrame(t=>this.#takt(t))}
   #groesse(){const s=this.hoechst*this.stufe,w=Math.max(2,Math.round(this.c.clientWidth*s)),h=Math.max(2,Math.round(this.c.clientHeight*s));if(this.c.width!==w||this.c.height!==h){this.c.width=w;this.c.height=h;this.schmutz=true}}
   // Nur wenn Fahrten wirklich zu langsam sind, sinkt die Auflösung für diese Sitzung in kleinen Stufen
@@ -177,7 +179,7 @@ export class Raum{
     const an=T&&this.tafelT;bind(2,an?this.tafelT:e.vor,'tafel');gl.uniform1f(u.tafelAn,an?T.licht?.[e.l]??.8:0);if(an){gl.uniform3fv(u.tE,T.ecke);gl.uniform3fv(u.tR,T.rechts);gl.uniform3fv(u.tU,T.runter)}
     const F=new Float32Array(8);(this.welt.feuer||[]).slice(0,2).forEach((f,i)=>F.set((f[4]||[]).includes(e.n)?f.slice(0,4):[0,0,0,0],i*4));gl.uniform4fv(u.feuer,F);gl.uniform3fv(u.ort,ort);gl.uniform3fv(u.rechts,A.rechts);gl.uniform3fv(u.hoch,A.hoch);gl.uniform3fv(u.vor,A.vor);gl.uniform2fv(u.linse,this.linse());return bind}
   #zeichne(t){const gl=this.gl;gl.viewport(0,0,this.c.width,this.c.height)
-    if(!this.weg){const e=this.jetzt;gl.disable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.bindVertexArray(this.vF);const b=this.#setz(this.flach,e,this.pos,t,true);b(3,e.vor,'davor');gl.uniform1f(this.flach.u.misch,e.bild?this.misch:1);gl.drawArrays(gl.TRIANGLES,0,3);return}
+    if(!this.weg){const e=this.jetzt;gl.disable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.bindVertexArray(this.vF);const b=this.#setz(this.flach,e,this.pos,t,true);b(3,e.vor,'davor');gl.uniform1f(this.flach.u.alt,e.bild?1-this.misch:0);gl.drawArrays(gl.TRIANGLES,0,3);return}
     const w=this.weg,e=gang(w),mix=(u,v,k)=>u.map((x,i)=>x+(v[i]-x)*k);gl.bindVertexArray(this.vG);gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.clearColor(.02,.02,.025,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
     const mal=(k,ort,auge,a,echt,yaw,pitch)=>{this.#setz(this.gang,k,ort,t,true,yaw,pitch);const u=this.gang.u,L=this.#spalten(k,ort,auge,yaw,pitch)||[[0,64]],n=this.nB;gl.uniform3fv(u.auge,auge);gl.uniform2f(u.schirm,this.c.width,this.c.height);gl.uniform1f(u.deck,a);gl.uniform1f(u.echt,echt);gl.uniform1f(u.scharf,echt);gl.clear(gl.DEPTH_BUFFER_BIT);const zug=()=>{for(const [i,z] of L)gl.drawElements(gl.TRIANGLES,z*n,gl.UNSIGNED_INT,i*n*4)}
       if(a<1){gl.colorMask(false,false,false,false);zug();gl.colorMask(true,true,true,true);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA)}zug();gl.disable(gl.BLEND)}

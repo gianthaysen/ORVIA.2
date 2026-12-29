@@ -15,6 +15,8 @@ html[data-fahrt*=basis] #see>.see-rand{display:none!important}#see canvas{opacit
 .see-schleier{background:#070b10;opacity:0}
 #see::after{content:"";position:absolute;inset:0;background:linear-gradient(#040c1a73,#040c1a1f 13%,#0000 24%,#0000 52%,#05090eb0 74%,#070a0ef2 92%)}
 html[data-orbit="0"]:not([data-theme=light]) body .screen:has(:is(#tab-akt,#tab-dash):not(.hide))::before{content:none!important}
+html[data-orbit="0"]:not([data-theme=light]) body .screen:not(:has(:is(#tab-heute,#tab-plan):not(.hide)))::before{content:none!important}   /* sonst blitzt beim Weg ins Haus der alte Hintergrund auf */
+#gipfelweg{transition:opacity .4s}html[data-fahrt*=plan] #gipfelweg{opacity:0!important;transition:none}   /* Weg erst zeigen, wenn der Berg steht */
 body.basecamp-an{overflow:hidden}body.basecamp-an>:is(.summit-object,#see){visibility:hidden}
 #tab-basis{position:fixed;inset:0;z-index:30;background:#0b0c0f;transform-origin:0 0}#tab-basis.hide{display:none}#tab-basis .bc{transition:opacity .2s}#tab-basis.geht .bc{opacity:0}
 html[data-fahrt]{overflow-x:hidden}html[data-fahrt] #tab-basis{pointer-events:none}
@@ -161,3 +163,7 @@ html[data-orbit][data-theme=light] #tab-heute .hm:has(.batt),html[data-orbit][da
 html[data-orbit][data-theme=light] body #gmProfPage.gm-page:not(#_) :is(.setting-group,.setting-row,.setting-group *,input,.setting-search){color:#102033}html[data-orbit][data-theme=light] body #gmProfPage.gm-page:not(#_) .setting-group :is(small,.sub,p){color:#526276!important}
 html[data-orbit][data-theme=light] body #gmActPage:not(#_):not(#_){--text:#f5f3ed;--muted:#c5c6ca;--faint:#a5a7ad;--card-1:#ffffff14;--card-2:#ffffff0b;--border:#ffffff1c;--gold:#ecc98c;--ax-bg:#101012;--ax-surface:#ffffff0a;--ax-surface-2:#ffffff12;--ax-line:#ffffff14;--ax-line-2:#ffffff21;--ax-text:#f5f3ed;--ax-text-2:#c5c6ca;--ax-text-3:#a5a7ad;--ax-gold:#ecc98c;--ax-gold-line:#ecc98c42;--ax-gold-soft:#ecc98c1f;--ax-accent:var(--activity-primary,#ecc98c);--ax-accent-ink:#071019;--ax-warn:#f1b75a;--ax-grid:#ffffff10;background:#101012!important;color:#f5f3ed}html[data-orbit][data-theme=light] body #gmActPage :is(.sectlabel,.setting-title,h1,h2,h3){color:#f5f3ed!important}
 html[data-orbit][data-theme=light] body .tabbar .tabwrap button:not(.on) :is(.tl,svg){color:#39485a!important;opacity:1!important}
+/* Nach der Ankunft wird Heute still aufgefrischt. Die Auftrittsbewegung lief schon. */
+html.ohne-auftritt #tab-heute :is(.ring-wrap,.hero-right,.focus-tags,.hero-top){animation:none!important}
+/* Angehobene Karte: ruhige Fläche, damit beim Ziehen kein Text durcheinanderläuft */
+html[data-orbit]:not([data-theme=light]) #tab-heute .hm-hebt{background:#161a22eb!important;border-radius:24px;outline:1px solid #ffffff26}
