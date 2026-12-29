@@ -13944,7 +13944,7 @@ function gmProfSettings(){
     gmPRow('link','' + _uiT('ui.geraete_amp_datenquellen') + '','' + _uiT('ui.cloud_sync_import_manuelle_daten') + '',gmEsc(gmProfSyncLabel()),"gmOpenProfPage('connections')")+
     gmPRow('gauge','' + _uiT('ui.einheiten_amp_berechnungen') + '','' + _uiT('ui.metrisch_wochenbeginn_herzfrequenzzonen') + '','km · kg',"gmOpenProfPage('units')")+'</div>'+
     '<div class="setting-title">' + _uiT('ui.kommunikation') + '</div><div class="setting-group">'+
-    gmPRow('bell','Benachrichtigungen','' + _uiT('ui.training_erholung_planaenderungen') + '','—',"gmOpenProfPage('notifications')")+'</div>'+
+    gmPRow('bell','Mitteilungen','' + _uiT('ui.training_erholung_planaenderungen') + '','',"gmOpenProfPage('notifications')")+'</div>'+
     '<div class="setting-title">' + _uiT('ui.konto_amp_kontrolle') + '</div><div class="setting-group">'+
     gmPRow('lock','' + _uiT('ui.datenschutz_amp_ki') + '','' + _uiT('ui.profil_einwilligungen_datenverwendung_und_consent') + '','—',"gmOpenProfPage('privacy')")+
     gmPRow('db','' + _uiT('ui.daten_verwalten') + '','' + _uiT('ui.export_sicherung_loeschen') + '','',"gmOpenProfPage('data')")+
