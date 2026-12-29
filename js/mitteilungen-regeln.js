@@ -85,7 +85,7 @@
   function buendle(l){
     var o=[],nach={};(l||[]).forEach(function(x){var g=x.einheit||x.gruppe;if(!g){o.push(x);return;}(nach[g]=nach[g]||[]).push(x);});
     Object.keys(nach).forEach(function(g){var a=nach[g];if(a.length===1){o.push(a[0]);return;}var R=['erfolg','leistung','aktivitaet','nachbericht'];a.sort(function(p,q){return R.indexOf(p.kat)-R.indexOf(q.kat);});var h=a[0],t=a.filter(function(x){return x.kat==='erfolg';}).map(function(x){return x.kurz||x.titel;});
-      o.push(Object.assign({},h,{id:h.kat+'-'+streu(a.map(function(x){return x.id;}).sort().join()),titel:h.kat==='erfolg'?(t.length>1?t.length+' neue Erfolge':h.titel):h.titel,text:h.kat==='erfolg'?(t.length>1?t.join(' · ')+'. ':'')+'Deine Einheit ist ausgewertet.':h.text,teile:a.map(function(x){return x.id;})}));});return o;
+      o.push(Object.assign({},h,{id:h.kat+'-'+streu(a.map(function(x){return x.id;}).sort().join()),titel:h.kat==='erfolg'?(t.length>1?t.length+' neue Erfolge':h.titel):h.titel,text:h.kat==='erfolg'?(t.length?t.join(' · ')+'. ':'')+'Deine Einheit ist ausgewertet.':h.text,teile:a.map(function(x){return x.id;})}));});return o;
   }
   /* Neue Einheiten seit dem letzten Stand. Erster Abgleich merkt nur: keine Flut alter Erfolge */
   function neueEinheiten(bekannt,liste,heute){var ids=(liste||[]).map(function(a){return a.id;});if(!Array.isArray(bekannt))return {bekannt:ids.slice(0,4000),neu:[]};var B={};bekannt.forEach(function(i){B[i]=1;});var ab=plus(heute,-3);

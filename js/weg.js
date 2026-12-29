@@ -191,10 +191,15 @@
     var Z={objekt:objekt,ort:o.ort||null},neu=!app;if(neu)wartet=Z;
     if(!offen)tab('basis');
     return oeffne(Z).then(function(x){if(nr!==lauf||!x)return false;x.rueckweg(herkunft?herkunft.name:'');return Promise.resolve(x.erst).then(function(){if(nr!==lauf||!offen&&!fahrt)return false;return x.bringe({objekt:objekt,ort:o.ort});});}).then(function(da){return da&&angekommen(nr);})
-      .then(function(da){if(!da||nr!==lauf||!offen)return false;if(id==='medaillen'&&o.von)return true;if(z&&!o.nurOrt){if(z.karte)starte(id,o);else return new Promise(function(r){setTimeout(function(){if(nr===lauf&&offen)starte(id,o);r(true);},ruhig.matches?0:360);});}return true;}).catch(function(e){melde(e);if(nr===lauf&&z)z.auf(o);return false;});
+      .then(function(da){if(!da||nr!==lauf||!offen)return false;if(id==='medaillen'&&o.von){neueMedaille(o.von==='mitteilung',nr);return true;}if(z&&!o.nurOrt){if(z.karte)starte(id,o);else return new Promise(function(r){setTimeout(function(){if(nr===lauf&&offen)starte(id,o);r(true);},ruhig.matches?0:360);});}return true;}).catch(function(e){melde(e);if(nr===lauf&&z)z.auf(o);return false;});
   }
   /* Steht die Kamera schon am Ziel, ist der Weg im Haus sofort fertig. Die Karte wartet trotzdem, bis die Seite gewechselt hat. */
   function angekommen(nr){return new Promise(function(r){(function pruefe(){if(nr!==lauf)r(false);else if(offen&&!fahrt)r(true);else if(!fahrt)r(false);else setTimeout(pruefe,40);})();});}
+  /* Ein neuer Erfolg wird an der Wand einmal ins Licht gerückt, danach nie wieder. Antippen beendet es. */
+  function neueMedaille(gemeldet,nr){try{
+    var k='orvia_medaillen_gezeigt_'+(konto||'lokal'),S=JSON.parse(localStorage.getItem(k)||'null'),A=(app.medaillen||[]).filter(function(f){return f.m;}).map(function(f){return f.m;}),ab=new Date(Date.now()-14*864e5).toISOString().slice(0,10);
+    var n=A.filter(function(m){return m.date>=ab&&(S?S.indexOf(m.id)<0:gemeldet);}).sort(function(p,q){return String(q.date).localeCompare(String(p.date))||q.step-p.step;})[0];localStorage.setItem(k,JSON.stringify(A.map(function(m){return m.id;}).concat(S||[]).filter(function(x,i,l){return l.indexOf(x)===i;}).slice(0,300)));
+    if(n)setTimeout(function(){if(nr===lauf&&offen&&app&&!app.raum.weg)app.zeigeMedaille(n.id);},ruhig.matches?0:420);}catch(e){melde(e);}}
   function zurueck(){lauf++;var h=herkunft;herkunft=null;if(app){app.rueckweg('');app.schliesse();}if(!h)return tab('heute');tab(h.seite);setTimeout(function(){if(seite===h.seite)window.scrollTo({top:h.y,behavior:'auto'});},ruhig.matches?120:180);}
   function gehe(id){return zu(id,{von:offen?'basis':seite});}
   /* Eine Handbewegung auf der Hotbar beendet offene Zielfahrten */

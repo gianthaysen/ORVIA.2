@@ -109,6 +109,8 @@ export async function erstelle(host,{pfad='assets/basecamp/',licht=()=>'gold',zi
     oeffne(Z){return api.erst=start(Z)},
     /** Zu einem Gegenstand oder Raum fahren. Liefert true, sobald die Kamera dort steht. */
     async bringe({objekt=0,ort=null,karte:k=false}={}){if(!bereit)await api.erst;const nr=++wunsch;const r=objekt?await waehle(objekt,{karte:k}):await geh(ort);return r&&nr===wunsch},
+    /** Eine bestimmte Medaille ins Licht rücken */
+    zeigeMedaille(id){const f=feld.find(f=>f.m&&f.m.id===id);if(!f||!welt.tafel?.orte.includes(raum.ort))return false;zeigeMedaille(f);return true},
     rueckweg(text){zk.hidden=!text;if(text)zk.textContent=text},
     async an(){clearTimeout(ruhe);await raum.wach();raum.an();const l=lichtName();if(raum.ort&&l!==raum.licht&&!raum.weg&&!raum.faehrt)await raum.licht_(l);raum.wecke()},
     aus(){raum.aus();clearTimeout(ruhe);ruhe=setTimeout(()=>{if(!raum.aktiv&&raum.jetzt){schliesse();raum.leeren()}},45000)}}
