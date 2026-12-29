@@ -30,7 +30,7 @@ export const CSS=`
 .bw-bogen{position:relative;width:min(68vw,264px);margin:0 auto}.bw-bogen .bw-leit{position:absolute;left:0;right:0;top:33%;justify-content:center;margin:0 auto!important}.bw-phasen{display:flex;gap:2px;height:9px;margin-top:14px}.bw-phasen i{border-radius:2px}.bw-leg{display:flex;justify-content:center;flex-wrap:wrap;gap:3px 14px;font-size:12.5px;color:#e6dbc9;margin-top:7px}.bw-leg i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px}
 .bw-orte{display:flex;gap:20px;align-items:center;flex-wrap:wrap}.bw-orte button{min-width:44px;font:400 20px/1 var(--schrift-kursiv);color:#f6d79f;padding:0!important}.bw-orte span{font-size:13.5px;color:#ddd2c1}
 .bw-laedt .bw-leit strong{opacity:.4}
-@media(max-height:600px){.bw-leit strong{font-size:38px!important}.bw svg{max-height:74px}.bw-los button{min-height:44px;margin-top:-4px}}
+@media(max-height:600px){.bw-gname{display:none}.bw-bild{margin-top:4px}.bw-leit strong{font-size:38px!important}.bw svg{max-height:74px}.bw-los button{min-height:44px;margin-top:-4px}}
 @media(max-height:700px){.bw-leit strong{font-size:50px}.bw-neben{margin-top:2px}.bw-delta{font-size:15.5px}.bw-zeile{margin-top:8px}}
 @media(min-aspect-ratio:1/1){.bw{left:auto;right:0;width:400px;margin:0}.bw.mitte{margin:0}}
 @media(prefers-contrast:more){.bc-schatten{background:linear-gradient(#0b080600,#0b0806eb 70px,#0b0806)}.bw :is(small,span,.bw-hinweis,.bw-rand){color:#fff!important}}
