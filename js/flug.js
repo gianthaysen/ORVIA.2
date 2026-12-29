@@ -40,6 +40,12 @@
   if(typeof document==='undefined')return;
 
   var DA={winter:1};   /* Jahreszeiten mit fertigen Ansichten. Fehlt eine, gelten die kurzen Übergänge. */
+  /* v8-544: Das Haus ist echte Geometrie (js/basecamp/haus.js). Die Landschaft liegt ohne Haus darunter, die Farben des Hauses stammen aus dem
+     Ausschnitt der fertigen Ansicht. Fehlt etwas davon, gelten die bisherigen Ansichten aus v1. Ausschnitte in denselben Tangenten wie SICHT. */
+  var HAUS={H:[-.43,.03358,.01009,-.22264],M:[-.62,.56,-.00984,-1.02],A:[-.62,.56,-.10173,-1.34],C:[-1,.56,.72,-1.12],B:[-.66,.9,.98,-1.18]},haus=null,hausWeg=false,vA_=null,ebene='v1';
+  function mitHaus(){if(hausWeg||root.ORVIA_HAUS===false)return Promise.resolve(false);if(haus)return haus.bereit?Promise.resolve(true):haus.lade();
+    if(!(gl.getExtension('EXT_color_buffer_half_float')||gl.getExtension('EXT_color_buffer_float'))){hausWeg=true;return Promise.resolve(false);}
+    return import(new URL('js/basecamp/haus.js',document.baseURI).href).then(function(m){haus=new m.HausAussen(gl,new URL('assets/basecamp/v3/haus-1/',document.baseURI).href);return haus.lade();}).catch(function(e){hausWeg=true;haus=null;console.warn('[Flug] Haus',e.message||e);return false;});}
   var cv=null,gl=null,U={},fehl=false,lager={},look='',laedt=null,lauft=null,ruhig=root.matchMedia('(prefers-reduced-motion: reduce)'),schaerfe=Math.min(2,root.devicePixelRatio||1),mess=[0,0];
   var VS='#version 300 es\nprecision highp float;in vec2 g;uniform sampler2D tiefe;uniform vec4 feld;uniform vec3 ort,auge,r0,h0,b0,r1,h1,b1;uniform vec4 linse;uniform float vor;out vec2 q;out float w;'+
     'float lies(vec2 u){vec4 c=textureLod(tiefe,u,0.);float v=(c.r*65280.+c.g*255.)/65535.;return v<2e-5?5200.:min(5200.,.03/v/.0145);}'+
@@ -52,10 +58,10 @@
     if(gl||fehl)return !!gl;cv=document.createElement('canvas');cv.id='flug';cv.setAttribute('aria-hidden','true');document.body.appendChild(cv);
     gl=cv.getContext('webgl2',{alpha:true,premultipliedAlpha:true,antialias:true,depth:true,powerPreference:'high-performance'});if(!gl){fehl=true;return false;}
     var p=gl.createProgram();[[gl.VERTEX_SHADER,VS],[gl.FRAGMENT_SHADER,FS]].forEach(function(x){var s=gl.createShader(x[0]);gl.shaderSource(s,x[1]);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)&&!gl.isContextLost()){console.warn('[Flug]',gl.getShaderInfoLog(s));fehl=true;}gl.attachShader(p,s);});
-    gl.bindAttribLocation(p,0,'g');gl.linkProgram(p);if(fehl){gl=null;return false;}gl.useProgram(p);['tiefe','bild','feld','ort','auge','r0','h0','b0','r1','h1','b1','linse','deck','echt','vor'].forEach(function(k){U[k]=gl.getUniformLocation(p,k);});
+    gl.bindAttribLocation(p,0,'g');gl.linkProgram(p);if(fehl){gl=null;return false;}gl.useProgram(p);U.p=p;['tiefe','bild','feld','ort','auge','r0','h0','b0','r1','h1','b1','linse','deck','echt','vor'].forEach(function(k){U[k]=gl.getUniformLocation(p,k);});
     var W=240,H=340,P=new Float32Array((W+1)*(H+1)*2),I=new Uint32Array(W*H*6),k=0;for(var j=0;j<=H;j++)for(var i=0;i<=W;i++){P[k++]=i/W;P[k++]=j/H;}k=0;for(j=0;j<H;j++)for(i=0;i<W;i++){var a=j*(W+1)+i,b=a+W+1;I.set([a,b,a+1,a+1,b,b+1],k);k+=6;}
-    var b1=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b1);gl.bufferData(gl.ARRAY_BUFFER,P,gl.STATIC_DRAW);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);var b2=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,b2);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,I,gl.STATIC_DRAW);U.n=I.length;
-    cv.addEventListener('webglcontextlost',function(e){e.preventDefault();gl=null;lager={};look='';if(lauft)lauft.ab(false);cv.remove();});
+    vA_=gl.createVertexArray();gl.bindVertexArray(vA_);var b1=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b1);gl.bufferData(gl.ARRAY_BUFFER,P,gl.STATIC_DRAW);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);var b2=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,b2);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,I,gl.STATIC_DRAW);U.n=I.length;
+    cv.addEventListener('webglcontextlost',function(e){e.preventDefault();gl=null;lager={};look='';haus=null;if(lauft)lauft.ab(false);cv.remove();});
     return true;
   }
   function tex(b,filter){var t=gl.createTexture();gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,t);[[gl.TEXTURE_MIN_FILTER,filter],[gl.TEXTURE_MAG_FILTER,filter],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]].forEach(function(a){gl.texParameteri(gl.TEXTURE_2D,a[0],a[1]);});gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,b);if(filter===gl.LINEAR_MIPMAP_LINEAR){gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.generateMipmap(gl.TEXTURE_2D);}if(b.close)b.close();return t;}
@@ -66,8 +72,9 @@
   function lade(){
     var n=umwelt();if(!n||!DA[n.split('-')[0]])return Promise.resolve(false);if(look===n&&!laedt)return Promise.resolve(look===n);if(laedt&&laedt.n===n)return laedt.p;if(!start())return Promise.resolve(false);
     var j=n.split('-')[0],neu={},auftrag={n:n};laedt=auftrag;
-    auftrag.p=Object.keys(SICHT).reduce(function(v,k){return v.then(function(){if(laedt!==auftrag)throw 0;return Promise.all([hol(k==='S'?'assets/see/'+n+'.webp':'assets/flug/v1/'+k+'-'+n+'.webp'),lager[k]&&lager[k].j===j?null:hol('assets/flug/v1/'+k+'-'+j+'.png',{premultiplyAlpha:'none',colorSpaceConversion:'none'})]);}).then(function(b){return ruhepause().then(function(){
-        if(laedt!==auftrag||!gl)throw 0;gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL,gl.NONE);neu[k]={j:j,bild:tex(b[0],gl.LINEAR_MIPMAP_LINEAR),tiefe:b[1]?tex(b[1],gl.NEAREST):lager[k].tiefe};if(b[1]&&lager[k])gl.deleteTexture(lager[k].tiefe);if(lager[k])gl.deleteTexture(lager[k].bild);lager[k]=neu[k];});});},Promise.resolve())
+    var e='v1',L={abend:'gold',morgen:'gold',tag:'tag',nacht:'nacht'}[n.split('-')[1]];
+    auftrag.p=Object.keys(SICHT).reduce(function(v,k){return v.then(function(){if(laedt!==auftrag)throw 0;var o=k==='S'?'v1':e;return Promise.all([hol(k==='S'?'assets/see/'+n+'.webp':'assets/flug/'+o+'/'+k+'-'+n+'.webp'),lager[k]&&lager[k].j===j&&lager[k].e===o?null:hol('assets/flug/'+o+'/'+k+'-'+j+'.png',{premultiplyAlpha:'none',colorSpaceConversion:'none'}),o==='v2'?hol('assets/flug/v2/'+k+'-haus-'+n+'.webp'):null]);}).then(function(b){return ruhepause().then(function(){
+        if(laedt!==auftrag||!gl)throw 0;if(b[2]&&haus)haus.richte(k,{ort:SICHT[k].pos,feld:HAUS[k],r:A0.r,h:A0.h,b:A0.b});gl.useProgram(U.p);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL,gl.NONE);neu[k]={j:j,e:k==='S'?'v1':e,haus:b[2]?tex(b[2],gl.LINEAR_MIPMAP_LINEAR):null,bild:tex(b[0],gl.LINEAR_MIPMAP_LINEAR),tiefe:b[1]?tex(b[1],gl.NEAREST):lager[k].tiefe};if(b[1]&&lager[k])gl.deleteTexture(lager[k].tiefe);if(lager[k]){gl.deleteTexture(lager[k].bild);if(lager[k].haus)gl.deleteTexture(lager[k].haus);}lager[k]=neu[k];});});},mitHaus().then(function(ok){return ok?haus.stimmung(L).then(function(q){if(q)e='v2';}).catch(function(x){hausWeg=true;console.warn('[Flug] Haus',x.message||x);}):0;}).then(ruhepause))
       .then(function(){look=n;laedt=null;zeichne({p:SICHT.M.pos,g:BLICK,n:0,f:1.3,m:[.5,.8]},[['M',1]]);return true;}).catch(function(e){if(laedt===auftrag)laedt=null;if(e)console.warn('[Flug]',e.message||e);return false;});
     return auftrag.p;
   }
@@ -76,12 +83,14 @@
   function groesse(){var w=Math.round(cv.clientWidth*schaerfe),h=Math.round(cv.clientHeight*schaerfe);if(w&&h&&(cv.width!==w||cv.height!==h)){cv.width=w;cv.height=h;}}
   /* L: [[Ansicht, Gewicht]] · Grund ist die nähere Ansicht samt gedehnter Stellen, die andere füllt diese Lücken mit echten Flächen, danach der weiche Übergang */
   function zeichne(k,L){
-    if(!gl)return;groesse();var B=cv.clientWidth||1,H=cv.clientHeight||1,a=achsen(k.g,k.n);gl.viewport(0,0,cv.width,cv.height);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);
+    if(!gl)return;groesse();var B=cv.clientWidth||1,H=cv.clientHeight||1,a=achsen(k.g,k.n);gl.useProgram(U.p);gl.bindVertexArray(vA_);gl.viewport(0,0,cv.width,cv.height);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);
     gl.uniform3fv(U.auge,k.p);gl.uniform3fv(U.r1,a.r);gl.uniform3fv(U.h1,a.h);gl.uniform3fv(U.b1,a.b);gl.uniform3fv(U.r0,A0.r);gl.uniform3fv(U.h0,A0.h);gl.uniform3fv(U.b0,A0.b);gl.uniform4f(U.linse,2*k.f,2*k.f*B/H,k.m[0],k.m[1]*B/H);gl.uniform1i(U.bild,0);gl.uniform1i(U.tiefe,1);
     function lege(n,deck,echt,auf){var s=SICHT[n],e=lager[n];if(!e)return;gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,e.bild);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,e.tiefe);gl.uniform4fv(U.feld,s.tan);gl.uniform3fv(U.ort,s.pos);gl.uniform1f(U.deck,deck);gl.uniform1f(U.echt,echt===true?1:+echt);gl.uniform1f(U.vor,auf?.03:0);if(!auf)gl.clear(gl.DEPTH_BUFFER_BIT);
       if(deck<1){gl.colorMask(false,false,false,false);gl.drawElements(gl.TRIANGLES,U.n,gl.UNSIGNED_INT,0);gl.colorMask(true,true,true,true);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);}gl.drawElements(gl.TRIANGLES,U.n,gl.UNSIGNED_INT,0);gl.disable(gl.BLEND);}
-    if(L.length===1){lege(L[0][0],1,false);return;}
-    var u=L[0][0],v=L[1][0],f=L[1][1],r=/[BC]/.test(u+v)?.36:.18,g=weich(Math.max(0,Math.min(1,(f-r)/(1-2*r))));var x=f<.5?u:v,y=f<.5?v:u,c=f<.5?g:1-g;lege(y,1,false);lege(x,1,.3,true);lege(y,1,true);lege(x,1,true,true);if(c>0)lege(y,c,true,true);   /* was die nähere Ansicht davor zeigt, bleibt davor */
+    /* Haus zuletzt: es verdeckt Bäume dahinter und wird von Bäumen davor verdeckt */
+    function dazu(){if(!haus||!haus.bereit)return;var Q=L.map(function(x){var e=lager[x[0]];return e&&e.haus?{n:x[0],ort:SICHT[x[0]].pos,feld:HAUS[x[0]],bild:e.haus,ein:1}:null;}).filter(Boolean);if(!Q.length)return;haus.zeichne({p:k.p,r:a.r,h:a.h,b:a.b,linse:[2*k.f,2*k.f*B/H,k.m[0],k.m[1]*B/H]},Q[0],Q[1]||null,A0);}
+    if(L.length===1){lege(L[0][0],1,false);dazu();return;}
+    var u=L[0][0],v=L[1][0],f=L[1][1],r=/[BC]/.test(u+v)?.36:.18,g=weich(Math.max(0,Math.min(1,(f-r)/(1-2*r))));var x=f<.5?u:v,y=f<.5?v:u,c=f<.5?g:1-g;lege(y,1,false);lege(x,1,.3,true);lege(y,1,true);lege(x,1,true,true);if(c>0)lege(y,c,true,true);dazu();   /* was die nähere Ansicht davor zeigt, bleibt davor */
   }
   /** Ist für das aktuelle Licht alles da? */
   function bereit(){return !!gl&&!fehl&&look===umwelt()&&!ruhig.matches&&!document.hidden;}

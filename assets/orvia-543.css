@@ -35,7 +35,7 @@ html[data-theme=light] #wertSheet :is(.wert-zeile input,.wert-liste span,input[t
 html[data-orbit]:not([data-theme=light]){--flaeche:#ffffff1a;--kante:#ffffff1f}
 html[data-orbit]:not([data-theme=light]) body :is(#gmAnaPage,#gmProfPage,#gmPage).gm-page:not(#_){background:linear-gradient(#0d1016c9,#0d1016ea 60%,#0d1016f4),var(--weltbild,none) center top/cover no-repeat #0d1016!important}
 html[data-orbit]:not([data-theme=light]) body :is(#gmAnaPage,#gmProfPage,#gmPage):not(#_) :is(.page-head,.page-head-row){background:none!important}
-html[data-orbit]:not([data-theme=light]) body :is(#gmAnaPage,#gmProfPage,#gmPage):not(#_)>.page-head{background:linear-gradient(#0d1016e6 62%,#0d101600)!important;padding-bottom:16px}
+html[data-orbit]:not([data-theme=light]) body :is(#gmAnaPage,#gmProfPage,#gmPage):not(#_)>.page-head{background:linear-gradient(#0d1016f7 80%,#0d101600)!important;padding-bottom:18px}
 html[data-orbit] body :is(#gmAnaPage,#gmProfPage,#gmPage) .page-head :is(h1,h2){font:380 34px/1.08 var(--anzeige)!important;letter-spacing:-.015em!important}
 html[data-orbit] body :is(#gmAnaPage,#gmProfPage,#gmPage) .page-head p{font-size:14px!important;color:#cfc9be;margin-top:3px}
 html[data-orbit] body #gmProf>.hdr h1{font-family:var(--anzeige)!important;font-weight:380!important;letter-spacing:-.012em!important}

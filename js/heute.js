@@ -92,7 +92,7 @@
     if(x.hole){var o={};try{o=x.hole()||{};}catch(e){}return '<button type="button" class="hk hk-wert" data-kachel="'+k+'"><b>'+esc(x.t)+'</b>'+(o.w?'<strong>'+o.w+'</strong>':'<em>'+esc(o.leer||'Keine Angabe')+'</em>')+'<div class="hk-lauf">'+(o.kurve?kurve(o.kurve):o.anteil!=null?'<i class="hk-balken"><i style="width:'+Math.round(Math.min(1,o.anteil)*100)+'%"></i></i>':'')+'</div><small>'+esc(o.stand||x.d)+'</small></button>';}
     var r=null,s=null;try{r=gmMetric(x.m);s=gmMetricSeries(x.m,x.n)||gmMetricSeries(x.m,14);}catch(e){}
     var def=(typeof GM_METRIC_DEFS!=='undefined'&&GM_METRIC_DEFS[x.m])||{},w=wert(x.m,r&&r.value,x.e!=null?x.e:(def.unit||'')),stand='';
-    if(r&&r.metricDate){stand=r.metricDate===todayStr()?'heute':'Stand '+new Date(r.metricDate+'T12:00').toLocaleDateString('de-DE',{day:'numeric',month:'short'});}
+    if(r&&r.metricDate){stand=r.metricDate===todayStr()?'heute':new Date(r.metricDate+'T12:00').toLocaleDateString('de-DE',{day:'numeric',month:'short'});var hk=ORVIA.kennzahl&&ORVIA.kennzahl.herkunft?ORVIA.kennzahl.herkunft(r):'';if(hk)stand+=' · '+hk;}
     return '<button type="button" class="hk hk-wert" data-kachel="'+k+'"><b>'+esc(x.t)+'</b>'+(w?'<strong>'+w+'</strong>':'<em>Noch keine Messung</em>')+'<div class="hk-lauf">'+(s?kurve(s.values.slice(-30)):'')+'</div><small>'+esc(stand||x.d)+'</small></button>';
   }
   /* ---------------------------------------------------------------- Reihenfolge als Stil */
@@ -103,7 +103,7 @@
     css+='#tab-heute #command .orb-training{--da:1}';st.textContent=css;
   }
   var malen=root.renderModules;
-  root.renderModules=function(){var r=malen.apply(this,arguments);beschrifte();return r;};
+  root.renderModules=function(){var r=malen.apply(this,arguments);tab.classList.toggle('hm-heutig',typeof cur==='undefined'||cur===todayStr());beschrifte();return r;};
   function beschrifte(){                                    /* fest eingebaute Karten bekommen dieselbe Kennung wie Module */
     Object.keys(STELLE).forEach(function(k){tab.querySelectorAll(STELLE[k].split(',').map(function(s){return '#tab-heute '+s;}).join(',')).forEach(function(e){if(e.dataset.mod!==k){e.dataset.mod=k;e.classList.add('hm-fest');}});});
     var a=tab.querySelector('#modules>.addmod');if(a&&!a.dataset.neu){a.dataset.neu='1';a.removeAttribute('onclick');a.setAttribute('role','button');a.tabIndex=0;a.innerHTML='<span>Startseite anpassen</span>';

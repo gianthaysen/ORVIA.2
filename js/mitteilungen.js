@@ -198,6 +198,6 @@
     if(k.dataset.tz==='woche'){var an=k.getAttribute('aria-checked')==='true';if(an){setzeZeit(d.datum,d.sport,+d.nr,'',true);setzeZeit(d.datum,d.sport,+d.nr,z,false);}else setzeZeit(d.datum,d.sport,+d.nr,z,true);}
     if(k.dataset.tz==='erinnern'){var a=k.getAttribute('aria-checked')==='true';lasseAus(d.datum,'training',[d.einheit],a);planeBald();}
     if(N&&N.haptik)N.haptik('wahl');tzNeu(b);});
-  O.mitteilungen={zeitBlock:zeitBlock,setzeZeit:setzeZeit,zeitFuer:function(datum,sport,nr){var z=R.zeitFuer(lies().einst,datum,sport,nr);return z.art==='ueblich'?null:z.zeit;},lasseAus:lasseAus,plane:plane,buch:buch,zentrale:zentrale,einstellungen:einstellungen,melde:melde,kurz:kurz,wunsch:wunsch,sammle:sammle,gehe:gehe,get stand(){var d=lies();return {ungelesen:zahl(),anzahl:d.liste.length,wartet:warte.length,einst:d.einst};},_neu:function(){D=null;}};
+  O.mitteilungen={planTage:planTage,zeitBlock:zeitBlock,setzeZeit:setzeZeit,zeitFuer:function(datum,sport,nr){var z=R.zeitFuer(lies().einst,datum,sport,nr);return z.art==='ueblich'?null:z.zeit;},lasseAus:lasseAus,plane:plane,buch:buch,zentrale:zentrale,einstellungen:einstellungen,melde:melde,kurz:kurz,wunsch:wunsch,sammle:sammle,gehe:gehe,get stand(){var d=lies();return {ungelesen:zahl(),anzahl:d.liste.length,wartet:warte.length,einst:d.einst};},_neu:function(){D=null;}};
   start();
 })();

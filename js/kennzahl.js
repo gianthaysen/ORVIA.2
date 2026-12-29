@@ -12,7 +12,10 @@
   function achse(a,b){                                       /* runde Teilstriche, Wertebereich mit etwas Luft, nie künstlich ab null */
     if(a===b){a-=Math.max(1,Math.abs(a)*.03);b+=Math.max(1,Math.abs(b)*.03);}var l=(b-a)*.12;a-=l;b+=l;var r=(b-a)/3,e=Math.pow(10,Math.floor(Math.log10(r))),s=[1,2,2.5,5,10].filter(function(x){return x*e>=r*.8;})[0]*e,o=[];for(var v=Math.ceil(a/s)*s;v<=b+1e-9;v+=s)o.push(+v.toFixed(6));return {von:a,bis:b,striche:o};}
   function bilanz(p){if(!p.length)return null;var w=p.map(function(x){return x[1];}),s=w.reduce(function(a,b){return a+b;},0);return {n:w.length,mittel:s/w.length,min:Math.min.apply(null,w),max:Math.max.apply(null,w),erster:p[0],letzter:p[p.length-1]};}
-  root.ORVIA.kennzahl={stuecke:stuecke,achse:achse,bilanz:bilanz,tagzahl:tagzahl};
+  /* Woher ein Wert kommt, in einem Wort. Unbekanntes bleibt unbenannt, nie wird eine Messung behauptet. */
+  var HERKUNFT={device_measurement:'gemessen',lab_test:'im Labor gemessen',provider_calculation:'berechnet',calculated:'berechnet',orvia_estimate:'geschätzt',estimate:'geschätzt',manual_entry:'eingetragen',manual_override:'eingetragen'};
+  function herkunft(r){return r&&HERKUNFT[r.sourceType]||'';}
+  root.ORVIA.kennzahl={stuecke:stuecke,achse:achse,bilanz:bilanz,tagzahl:tagzahl,herkunft:herkunft};
   if(typeof document==='undefined'||typeof root.openMetric!=='function')return;
   function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
   var EINHEIT={vo2max_running:'ml/kg/min',vo2max_cycling:'ml/kg/min',cycling_ftp:'W',stress_avg:'von 100',stress_max:'von 100',body_battery:'von 100',training_readiness:'von 100'};
