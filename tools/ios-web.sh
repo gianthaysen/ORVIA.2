@@ -8,5 +8,5 @@ rm -rf "$ziel"; mkdir -p "$ziel/assets"
 cp "$quelle"/{index.html,styles.css,env.js,manifest.webmanifest} "$ziel/"
 cp -R "$quelle/js" "$quelle/locales" "$ziel/"
 for f in "$quelle"/assets/*; do [ "$(basename "$f")" = basecamp ] || cp -R "$f" "$ziel/assets/"; done
-mkdir -p "$ziel/assets/basecamp"; cp -R "$quelle"/assets/basecamp/{welt.json,v2} "$ziel/assets/basecamp/"
+mkdir -p "$ziel/assets/basecamp"; cp -R "$quelle"/assets/basecamp/{welt.json,v3} "$ziel/assets/basecamp/"
 grep -o 'orvia-v[0-9A-Za-z-]*' "$ziel/index.html" | head -1; du -sh "$ziel" | cut -f1

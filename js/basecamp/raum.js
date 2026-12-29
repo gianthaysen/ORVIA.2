@@ -186,10 +186,12 @@ export class Raum{
     this.zGlut=1;const z=ziel||this.mitte(id);if(z)this.licht1=[z.yaw,z.pitch,Math.max(.16,z.breite*.62),Math.max(.16,z.hoehe*.72)];if(z)this.zoom={y0:this.yaw,dy:wickel(z.yaw-this.yaw),p0:this.pitch,p1:klemm(z.pitch-Math.atan(klemm(verdeckt,0,.7)*this.linse()[1]/this.fov*klemm(z.breite*1.35/1.05,.55,.95)),-1,.9),f0:this.fov,f1:klemm(z.breite*1.35/1.05,.55,.95),t:0,ms:this.ruhig.matches?1:460};this.wecke()}
   mitte(id){return this.welt.orte[this.ort]?.gegenstaende?.[id]||null}
   linse(){return this.linseF(this.fov)}
-  linseF(f){const a=this.c.width/this.c.height;return a<1?[.56*f,.56*f/a]:[.62*f*a/Math.max(a,1.2)*Math.min(a,1.9)/1.2,.62*f*a/Math.max(a,1.2)*Math.min(a,1.9)/1.2/a]}
+  linseF(f,a=this.c.width/this.c.height){return a<1?[.56*f,.56*f/a]:[.62*f*a/Math.max(a,1.2)*Math.min(a,1.9)/1.2,.62*f*a/Math.max(a,1.2)*Math.min(a,1.9)/1.2/a]}
   achsen(y=this.yaw,p=this.pitch){const cy=Math.cos(y),sy=Math.sin(y),cp=Math.cos(p),sp=Math.sin(p);return {vor:[sy*cp,cy*cp,sp],rechts:[cy,-sy,0],hoch:[-sy*sp,-cy*sp,cp]}}
   /** Richtung oder Raumpunkt → Bildschirm in CSS-Pixeln */
   projiziere(d){const {vor,rechts,hoch}=this.achsen(),l=this.linse(),s=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],z=s(d,vor);if(z<=.05)return null;const b=this.c.getBoundingClientRect();return {x:(s(d,rechts)/z/l[0]*.5+.5)*b.width,y:(.5-s(d,hoch)/z/l[1]*.5)*b.height}}
+  /** Richtung → Bildanteile (0…1). Gilt auch, solange die Ansicht noch verborgen ist und keine Größe hat. */
+  anteil(d){const {vor,rechts,hoch}=this.achsen(),l=this.linseF(this.fov,innerWidth/innerHeight),s=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],z=s(d,vor);return z<=.05?null:{x:s(d,rechts)/z/l[0]*.5+.5,y:.5-s(d,hoch)/z/l[1]*.5}}
   strahl(x,y){const b=this.c.getBoundingClientRect(),l=this.linse(),{vor,rechts,hoch}=this.achsen(),u=((x-b.left)/b.width*2-1)*l[0],v=(1-(y-b.top)/b.height*2)*l[1],d=[0,1,2].map(i=>vor[i]+rechts[i]*u+hoch[i]*v),n=Math.hypot(...d);return d.map(q=>q/n)}
   // Kleine Gegenstände sollen auch neben dem Finger treffen: nächster Treffer im Umkreis
   treffer(x,y){const e=this.jetzt;if(!e?.m)return 0;const d=this.strahl(x,y),u=Math.floor((Math.atan2(d[0],d[1])/TAU+.5)*e.mw),v=Math.floor(Math.acos(klemm(d[2],-1,1))/Math.PI*e.mh),R=Math.round(22/this.c.clientWidth*2*this.linse()[0]/TAU*e.mw);let g=0,w=1e9

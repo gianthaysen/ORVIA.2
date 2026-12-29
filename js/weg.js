@@ -54,7 +54,7 @@
     if(!m||m.x==null||!o||ruhig.matches)return;if(!funke){funke=document.createElement('i');funke.id='funke';funke.setAttribute('aria-hidden','true');document.body.appendChild(funke);}
     var W=innerWidth,H=innerHeight,linie=m.linie||!o.punkt,L=100,a={x:m.x*W,y:m.y*H,w:m.linie?m.w:(o.w||0),l:m.linie?Math.max(.08,Math.min(.6,m.l)):.02},b={x:o.x*W,y:o.y*W,w:o.punkt?a.w:o.w,l:o.punkt?.02:o.l};
     if(Math.cos(a.w)<0)a.w+=a.w>0?-Math.PI:Math.PI;if(b.w-a.w>Math.PI/2)b.w-=Math.PI;if(a.w-b.w>Math.PI/2)b.w+=Math.PI;
-    var t=function(p){return 'translate('+(p.x-L/2).toFixed(1)+'px,'+(p.y-1).toFixed(1)+'px) rotate('+p.w.toFixed(4)+'rad) scaleX('+(p.l*W/L).toFixed(4)+')';},k=raus?[a,b]:[b,a];funke.className=linie?'linie':'punkt';
+    var t=function(p){return 'translate('+(p.x-L/2).toFixed(1)+'px,'+(p.y-1).toFixed(1)+'px) rotate('+p.w.toFixed(4)+'rad) '+(linie?'scaleX('+(p.l*W/L).toFixed(4)+')':'scale(.42)');},k=raus?[a,b]:[b,a];funke.className=linie?'linie':'punkt';
     if(funke._a)funke._a.forEach(function(x){x.cancel();});funke._a=[funke.animate([{transform:t(k[0])},{transform:t(k[1])}],{duration:ms,easing:'cubic-bezier(.5,0,.2,1)',fill:'both'}),funke.animate([{opacity:0},{opacity:.95,offset:.2},{opacity:.95,offset:.7},{opacity:0}],{duration:ms,fill:'both'})];
   }
   /* Lage, bei der Punkt p (Bildanteile) an Stelle q steht. Der Bildrand bleibt immer bedeckt. */

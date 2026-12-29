@@ -111,7 +111,7 @@
      Jetzt stammen alle Bilder aus js/gipfelpfad.js, und das letzte fertige Bild liegt in voller
      Auflösung in IndexedDB. */
   let stageId=0,saved=''
-  const LOOK='gipfelpfad-05'
+  const LOOK='gipfelpfad-06'
   const previewKey=e=>LOOK+'-'+Math.floor(e.month)+'-'+e.period
   try{for(const k of Object.keys(localStorage))if(k.startsWith('orvia.landscape.'))localStorage.removeItem(k)}catch{}
   const shelf=(mode,run)=>new Promise((ok,no)=>{
