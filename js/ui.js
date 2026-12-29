@@ -8254,7 +8254,7 @@ function openScore(){
        Schwellen aus calc.dayStateEngine (70/55/40) und Peak (>= 85, calc peakOK). */
     '<div class="source">'+icon('info','xs')+' '+gmEsc(_uiT('ui.score_basis',{conf:(d.conf&&d.conf.levelLabel)||GM_NA}))+'</div>'+
     '<div class="sh-block score-not"><div class="bh">' + _uiT('ui.score_not_title') + '</div><p style="margin:0;color:var(--muted);font-size:12px;line-height:1.6">' + _uiT('ui.score_not_body') + '</p></div>'+
-    '<div class="source">'+icon('db','xs')+' ORVIA-Engine · Anzeige ohne Neuberechnung</div>';
+    '<div class="source">'+icon('db','xs')+' Aus deinen gespeicherten Daten berechnet</div>';
   gmOpenSheet('detailSheet');
 }
 function openMetric(key,selection){
@@ -14518,7 +14518,7 @@ function gmRxPreviewSection(){
     }
   }
   return '<div class="setting-title">' + _uiT('ui.trainingsplan_vorschau_engine') + '</div><div class="setting-group">'+rows+'</div>'+
-    '<div class="source">'+icon('info','xs')+' Reine Vorschau: dein Wochenplan wird nicht verändert, nichts wird aktiviert, es entsteht kein Rückweg-Schnappschuss. Die Engine schreibt dabei nur ihren üblichen Schatten-Eintrag für die laufende ' + _uiT('ui.woche__') + '— der wird ersetzt, nicht vermehrt. Angezeigt wird ausschließlich, was die Engine tatsächlich ausgerechnet hat; fehlende Angaben werden nicht ergänzt.</div>';
+    '<div class="source">'+icon('info','xs')+' Nur eine Vorschau. Dein Wochenplan bleibt, wie er ist. Fehlende Angaben werden nicht ergänzt.</div>';
 }
 try{window.ORVIA=window.ORVIA||{};ORVIA.enginePlanPreview=gmRxPreviewBuild;}catch(_){ }
 /* Phase 3 · Block 2 (2026-08-05): Equipment-Sheet — identische Quelle wie der

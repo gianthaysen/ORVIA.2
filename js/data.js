@@ -140,7 +140,7 @@ function importData(ev){
   const r=new FileReader();
   r.onload=()=>{
     let d;
-    try{d=JSON.parse(r.result);}catch(e){toast('Import fehlgeschlagen: ungültiges JSON');return;}
+    try{d=JSON.parse(r.result);}catch(e){toast('Import fehlgeschlagen. Die Datei ist beschädigt oder keine ORVIA-Sicherung.');return;}
     if(typeof d!=='object'||d===null||Array.isArray(d)){toast('Import abgelehnt: falsches Format');return;}
     if(d._v&&d._v>SCHEMA_V){toast('Backup stammt aus neuerer App-Version');return;}
     d=migrate(d);

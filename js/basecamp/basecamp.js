@@ -59,7 +59,7 @@ export async function erstelle(host,{pfad='assets/basecamp/',licht=()=>'gold',zi
   kopf.querySelector('.bc-alle').onclick=()=>listeAn(true)
   const zk=kopf.querySelector('.bc-zurueck');zk.onclick=()=>{zk.hidden=true;zurueck()}
   if(!supported()){laden.remove();blende.style.opacity=.35;orte.hidden=true;w.style.background=`#0b0c0f url("${pfad}${welt.ordner}wohnen/gold/klein.webp") 42% 50%/auto 100%`;listeAn(true);liste.querySelector('.bc-zu').remove();liste.querySelector('.bc-raeume').previousElementSibling.remove();liste.querySelector('.bc-raeume').remove();liste.onclick=e=>{const z=e.target.closest('[data-ziel]');if(z)ziel(z.dataset.ziel,null)}
-    return {an(){},aus(){},raum:null,welt,w,bringe:async()=>true,geh:async()=>true,schliesse(){},medaillenNeu(){},rueckweg(){},erst:Promise.resolve()}}
+    return {async an(){},aus(){},raum:null,welt,w,bereit:true,gewaehlt:0,waehle:async()=>true,listeAn(){},oeffne:async()=>true,bringe:async()=>true,geh:async()=>true,schliesse(){},medaillenNeu(){},rueckweg(){},erst:Promise.resolve()}}
   let S=[],W=[],gewaehlt=0,getippt=false,feld=[],medaille=null
   try{getippt=!!localStorage.getItem(TIPP)}catch{}
   const raum=new Raum(c,welt,pfad,{

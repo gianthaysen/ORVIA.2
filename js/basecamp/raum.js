@@ -106,8 +106,9 @@ export class Raum{
     if(!this.faehrt){this.faehrt=true;this.#fahre().finally(()=>{this.faehrt=false})}else if(this.weg){const w=this.weg;if(n===w.a.n&&!w.sprung)w.um=true;else w.eile=1.9}
     return A.ende}
   async #fahre(){let fliegt=false;for(let schutz=0;schutz<24;schutz++){const A=this.auftrag;if(!A)return;if(this.ort===A.n){if(A.opt.blick!=null&&!fliegt)this.dreh(A.opt.blick*Math.PI/180);A.absage(true);this.auftrag=null;return}
-      const R=this.route(this.ort,A.n),weit=R.length>2,ziel=weit?A.n:R[0],letzt=ziel===A.n;let gut=false
-      try{gut=await this.#etappe(ziel,letzt?A.opt:{},fliegt,!letzt,weit?[R[0],R[R.length-2]]:this.#blende(this.ort,ziel)?[null,null]:null)}catch(x){this.rueck.fehler?.(x);if(this.auftrag===A){A.absage(false);this.auftrag=null;this.rueck.ort?.(this.ort)}return}
+      const R=A.direkt?[A.n]:this.route(this.ort,A.n),weit=R.length>2,ziel=weit?A.n:R[0],letzt=ziel===A.n;let gut=false
+      try{gut=await this.#etappe(ziel,letzt?A.opt:{},fliegt,!letzt,weit?[R[0],R[R.length-2]]:A.direkt||this.#blende(this.ort,ziel)?[null,null]:null)}catch(x){this.rueck.fehler?.(x);if(!letzt&&!A.direkt&&this.auftrag===A){A.direkt=true;continue}   /* Zwischenraum lädt nicht: direkt überblenden */
+        if(this.auftrag===A){A.absage(false);this.auftrag=null;this.rueck.ort?.(this.ort)}return}
       if(!gut&&!this.aktiv&&!this.jetzt){this.auftrag?.absage(false);this.auftrag=null;return}fliegt=true}}
   async #etappe(n,opt,fliegt,weiter,sprung){const a=this.jetzt,b=await this.#grund(n,this.licht);if(this.jetzt!==a)return false;const Z=this.welt.orte[n],P=this.welt.orte;if(!weiter)this.#voll(b).catch(x=>this.rueck.fehler?.(x))
     if(!fliegt)this.waehle(0);this.vy=this.vp=0;const p=P[this.ort].pos,q=Z.pos,m=Math.hypot(q[0]-p[0],q[1]-p[1],(q[2]-p[2])*1.3),lauf=(u,v)=>Math.atan2(v[0]-u[0],v[1]-u[1])
