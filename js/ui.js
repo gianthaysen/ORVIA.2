@@ -13932,7 +13932,7 @@ function gmProfSettings(){
     '<div class="setting-title">' + _uiT('ui.darstellung') + '</div><div class="setting-group">'+
     gmPRow('sun','Erscheinungsbild','' + _uiT('ui.dunkel_hell_oder_automatisch') + '',gmEsc(({dark:'Dunkel',light:'Hell',auto:'Automatisch'})[(typeof orviaThemePref==='function')?orviaThemePref():'dark']||'Dunkel'),"gmOpenProfPage('appearance')")+
     gmPRow('activity','' + _uiT('ui.ansicht_amp_detailtiefe') + '','' + _uiT('ui.aendert_erklaerungen_und_informationsdichte') + '',gmEsc(gmProfModeLabel()),"gmOpenProfPage('appearance')")+
-    gmPToggleNA('activity','' + _uiT('ui.bewegung_reduzieren') + '',GM_NA)+'</div>'+
+    gmPToggleNA('activity','' + _uiT('ui.bewegung_reduzieren') + '',(window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches?'Ein':'Aus')+' · folgt deiner iPhone-Einstellung')+'</div>'+
     '<div class="setting-title">' + _uiT('ui.training_amp_gesundheit') + '</div><div class="setting-group">'+
     gmPRow('calendar','' + _uiT('ui.plan_amp_wochenstruktur') + '','' + _uiT('ui.ruhetage_zeitfenster_struktur_und_doppel') + '',(function(){
       try{var M2=window.ORVIA&&ORVIA.profileModel;if(M2&&M2.availabilitySummary&&typeof PROFILE!=='undefined'&&PROFILE){

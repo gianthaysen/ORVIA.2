@@ -125,6 +125,23 @@
       var q=fahrt;fahrt=null;var e=inhalt(n);if(e&&e._bl){e._bl.cancel();e._bl=null;}seite=q.nach;fahre(q.nach,n);return;}
     return fahre(von,n);
   };
+  /* Heute wird bei jedem Öffnen neu berechnet. Das kostet Rechenzeit mitten in der Fahrt und lief teils doppelt.
+     Während der Fahrt bleibt der letzte Stand stehen, direkt nach der Ankunft wird genau einmal frisch gezeichnet. */
+  (function(){var echt=window.renderDay,schon='',wartet=0;if(typeof echt!=='function')return;
+    function faehrt(){return !!fahrt||!!(S&&S.travelling);}
+    /* Beim Zeichnen werden Lastreihe und Wochenplan je rund zwanzigmal mit gleichem Ergebnis berechnet. Innerhalb eines Durchlaufs
+       reicht einmal. Jeder Aufrufer bekommt eine eigene Kopie, jedes Speichern verwirft den Merker. Die Rechenwege bleiben unberührt. */
+    var MERK=['allLoads','activeWeekPlan'],LEER=['save','saveProfile'],tief=0;
+    function einmal(d,a){
+      if(tief||typeof structuredClone!=='function')return echt.apply(d,a);tief++;var alt={},W={};
+      MERK.forEach(function(n){var f=window[n];if(typeof f!=='function')return;alt[n]=f;window[n]=function(){if(arguments.length)return f.apply(this,arguments);if(!(n in W)){var r=f.apply(this,arguments);try{W[n]=structuredClone(r);}catch(e){}return r;}return structuredClone(W[n]);};});
+      LEER.forEach(function(n){var f=window[n];if(typeof f!=='function')return;alt[n]=f;window[n]=function(){W={};return f.apply(this,arguments);};});
+      try{return echt.apply(d,a);}finally{tief--;Object.keys(alt).forEach(function(n){window[n]=alt[n];});}
+    }
+    function nachholen(){if(faehrt()){wartet=setTimeout(nachholen,60);return;}wartet=0;if(seite==='heute')window.renderDay();else schon='';}
+    window.renderDay=function(){var t='';try{t=todayStr()+(ORVIA.user&&ORVIA.user.id||'');}catch(e){}
+      if(faehrt()&&schon===t){if(!wartet)wartet=setTimeout(nachholen,60);return;}
+      if(wartet){clearTimeout(wartet);wartet=0;}schon=t;return einmal(this,arguments);};})();
   var behalte=false;
   function tab(n){if(typeof window._orviaGoTab==='function')window._orviaGoTab(n);else window.showTab(n,true);markiere();}
   /* ---------------------------------------------------------------- Basecamp laden */

@@ -92,7 +92,7 @@ export async function erstelle(host,{pfad='assets/basecamp/',licht=()=>'gold',zi
   w.addEventListener('click',e=>{const o=e.target.closest('[data-ort]');if(o){if(liste.classList.contains('an'))listeAn(false);geh(o.dataset.ort,{blick:O[o.dataset.ort].blick})}})
   liste.onclick=e=>{if(e.target.closest('.bc-zu'))return listeAn(false);const z=e.target.closest('[data-ziel]');if(z){const g=+z.closest('[data-gegenstand]').dataset.gegenstand;listeAn(false);ziel(z.dataset.ziel,g,true)}}
   w.addEventListener('keydown',e=>{if(e.key==='Escape'){if(liste.classList.contains('an'))listeAn(false);else schliesse()}})
-  function medaillenNeu(){try{const d=medaillen()||{},r=zeichne(d.medaillen||[],{leitern:d.leitern||[]});feld=r.feld;raum.tafel(r.c);return r.anzahl}catch(e){console.warn('[Basecamp] Medaillen',e);feld=[];raum.tafel(null);return 0}}
+  let wandBild='';function medaillenNeu(){try{const d=medaillen()||{},sig=JSON.stringify((d.medaillen||[]).map(m=>[m.ladderId||m.label,m.step,m.date]));if(sig===wandBild&&raum.tafelB)return feld.length;wandBild=sig;const r=zeichne(d.medaillen||[],{leitern:d.leitern||[]});feld=r.feld;raum.tafel(r.c);return r.anzahl}catch(e){wandBild='';console.warn('[Basecamp] Medaillen',e);feld=[];raum.tafel(null);return 0}}
   // Ein ausdrückliches Ziel hat Vorrang vor der Ankunftsfahrt. Später eintreffende Fahrten dürfen es nicht überholen.
   let wunsch=0,bereit=false
   const start=async(Z=null)=>{const nr=++wunsch;laden.style.visibility='visible';laden.style.opacity=1;laden.innerHTML='<span>Basecamp wird geöffnet</span><div class="bc-balken"></div>';try{
