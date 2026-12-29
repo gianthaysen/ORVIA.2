@@ -87,3 +87,4 @@ html[data-orbit] body #gmAna .cta.wide-ghost{display:flex!important;flex-directi
 .see-werte{flex-wrap:nowrap!important;gap:clamp(12px,6vw,26px)!important}.see-werte b{font-size:clamp(17px,min(1.5rem,6.2vw),32px)!important;white-space:nowrap}.see-werte span{font-size:clamp(11px,min(.8rem,3.4vw),16px)!important;white-space:nowrap}
 @media(max-height:620px){.see-held{height:calc(100dvh - 268px)!important;min-height:300px!important}.see-einheit b{font-size:22px!important}.see-werte{margin-top:2px!important}}
 @media(max-width:345px){html[data-orbit] #tab-heute select{max-width:84px!important}}
+html[data-orbit] body #gmProfPage button.medal{font:inherit;color:inherit;cursor:pointer;width:100%;-webkit-tap-highlight-color:transparent}html[data-orbit] body #gmProfPage button.medal:active{transform:scale(.98)}html[data-orbit] body #gmProfPage .medal.gewaehlt{outline:1.5px solid var(--gold,#f0cb8c)!important;outline-offset:2px}

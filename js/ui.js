@@ -14874,7 +14874,8 @@ function gmProfMedals(){
   var slots=[];
   ach.medals.forEach(function(m){
     var dt=m.date?((typeof fmtDate==='function')?fmtDate(m.date):m.date):'—';
-    slots.push('<div class="medal earned"><div class="m-badge">'+icon(m.icon||'shield')+'</div><b>'+gmEsc(gmAchFmtVal(m.step,m.unit))+'</b><span>'+gmEsc(m.label)+' · '+gmEsc(dt)+'</span><div class="m-prog"><i style="width:100%"></i></div></div>');
+    var mid=(m.ladderId||m.label)+'|'+m.step,gw=mid===window._medailleGewaehlt;   /* gleiche Kennung wie an der Medaillenwand */
+    slots.push('<button type="button" class="medal earned'+(gw?' gewaehlt':'')+'"'+(gw?' aria-current="true"':'')+' data-medaille="'+gmEsc(mid)+'" aria-label="'+gmEsc(gmAchFmtVal(m.step,m.unit)+', '+m.label+', '+dt)+'. An der Wand zeigen" onclick="if(this.dataset.medaille&&ORVIA.weg&&ORVIA.weg.medaille)ORVIA.weg.medaille(this.dataset.medaille)"><div class="m-badge">'+icon(m.icon||'shield')+'</div><b>'+gmEsc(gmAchFmtVal(m.step,m.unit))+'</b><span>'+gmEsc(m.label)+' · '+gmEsc(dt)+'</span></button>');
   });
   var earnedN=slots.length,lockedCap=earnedN+6;
   /* Naechste erreichbare Stufen als gesperrte Slots mit ECHTEM, gemessenem Fortschritt. */

@@ -92,7 +92,7 @@
   function bereit(){return (modul||Promise.resolve()).then(function(x){return x&&x.erst;}).catch(function(){});}
   function markiereVorab(n){[].forEach.call(wrap.querySelectorAll('button[data-tab]'),function(k){k.classList.toggle('on',k.dataset.tab===n);});if(window._orviaTabSync&&n!=='basis')window._orviaTabSync();window.dispatchEvent(new Event('resize'));}
   /* ---------------------------------------------------------------- Kameraflug */
-  var FL=ORVIA.flug,PUNKT={heute:'H',plan:'P',dash:'D',akt:'S',basis:'T'},SCHWUNG=.85,RAUS=[1.2,-5.5,.5],REIN=[-1.2,5.5,-.5],naechster=null,landung=null;
+  var FL=ORVIA.flug,PUNKT={heute:'H',plan:'P',dash:'D',akt:'S',basis:'T'},SCHWUNG=.85,HINAUS=1.15,RAUS=[1.2,-5.5,.5],REIN=[-1.2,5.5,-.5],naechster=null,landung=null;
   function kannFliegen(){return !!(FL&&FL.bereit()&&welt());}
   function meter(v){return v*.0113;}                         /* Tempo der Bahn an der Terrasse in Metern je ms */
   function flugblende(z,ms){var e=FL.el;if(e._bl)e._bl.cancel();var v=+getComputedStyle(e).opacity;e.style.opacity=z;if(ms&&Math.abs(v-z)>.02)e._bl=e.animate([{opacity:v},{opacity:z}],{duration:ms,easing:'linear'});}
@@ -113,7 +113,7 @@
       if(nach!=='basis'){if(p>.62&&!t.y){t.y=true;ruhe(y.el,endlage(nach));y.an(true);}if(p>.80)zeigeNeu();}
       else if(p>.86&&app&&app.bereit&&T>0)zeigeNeu();
     }
-    function los(ab,zu,v0){rast='';var o={bild:bild,v0:v0||0,v1:zu==='T'?mit:0};if(nach==='heute'||von==='heute')o.x=kamera('heute').x;var z=FL.fliege(ab,zu,o);return z?z.ende.then(function(g){if(g&&fahrt===t&&zu==='B')rast='B';return g;}):Promise.resolve(false);}
+    function los(ab,zu,v0,zeit){rast='';var o={bild:bild,v0:v0||0,zeit:zeit||1,v1:zu==='T'?mit:0};if(nach==='heute'||von==='heute')o.x=kamera('heute').x;var z=FL.fliege(ab,zu,o);return z?z.ende.then(function(g){if(g&&fahrt===t&&zu==='B')rast='B';return g;}):Promise.resolve(false);}
     function schluss(gut){
       if(fahrt!==t)return false;if(seite!==nach)tauscheSeite(nach,false);zeigeNeu();rast='';
       if(nach==='basis'){B.haus.an(true);hausDa=false;if(app){app.fremd(null);app.gelandet(gut?meter(mit):0,REIN);}}else{y.an(true);hausAn(false);}
@@ -130,7 +130,7 @@
         clearTimeout(hu);hin.remove();if(fahrt!==t)return false;return ok?los('B','T').then(schluss):schluss(false);});
     }
     if(von==='basis'&&!weiter&&app&&app.bereit&&app.raum.jetzt){   /* erst rückwärts aus dem Raum, dann ohne Halt hinaus in die Landschaft */
-      t.innen=true;t.raum=app.raum.weg?app.raum.weg.von:app.raum.ort;return app.hinaus(meter(SCHWUNG),RAUS).then(function(v){if(fahrt!==t)return false;t.innen=false;if(v===false)return schluss(false);hausDa=true;return los('T',PUNKT[nach],v?SCHWUNG:0).then(schluss);});
+      t.innen=true;t.raum=app.raum.weg?app.raum.weg.von:app.raum.ort;return app.hinaus(meter(HINAUS),RAUS).then(function(v){if(fahrt!==t)return false;t.innen=false;if(v===false)return schluss(false);hausDa=true;return los('T',PUNKT[nach],v?HINAUS:0,v?.78:1).then(schluss);});
     }
     return los(ab,PUNKT[nach]).then(schluss);
   }
@@ -260,7 +260,7 @@
     energie:K('Energie','Erholung',3,'raum',null,{worte:'body battery akku stress bereitschaft tagesform',ersatz:metrik('body_battery')}),erholung:K('Erholung','Erholung',8,'raum',null,{worte:'regeneration hrv sauna recovery',ersatz:function(){analyse('recovery');}}),
     hrv:K('Herzfrequenzvariabilität','Erholung',8,'karte',metrik('hrv_ms'),{worte:'hrv puls nacht'}),ruhepuls:K('Ruhepuls','Erholung',7,'karte',metrik('resting_hr'),{worte:'puls herzfrequenz rhr'}),batterie:K('Body Battery','Erholung',3,'karte',metrik('body_battery'),{worte:'energie akku garmin'}),stress:K('Stress','Erholung',3,'karte',metrik('stress_avg'),{worte:'belastung anspannung'}),bereitschaft:K('Trainingsbereitschaft','Erholung',3,'karte',metrik('training_readiness'),{worte:'readiness garmin'}),
     'batterie-raum':{name:'Energie',objekt:3,modus:'raum',ersatz:metrik('body_battery')},
-    medaillen:K('Medaillen','Erfolge',10,'profil',function(){profil('medals');},{worte:'erfolge auszeichnungen wand'}),rekorde:K('Bestzeiten','Erfolge',10,'profil',function(){profil('bestTimes');},{oft:5,worte:'erfolge rekorde pb bestleistung zeiten personal best'}),meilensteine:K('Meilensteine','Erfolge',10,'profil',function(){profil('milestones');},{worte:'erfolge fortschritt stufen ziele'}),
+    medaillen:K('Medaillen','Erfolge',10,'profil',function(){profil('medals');setTimeout(function(){var m=document.querySelector('#gmProfPage .medal.gewaehlt');if(m)m.scrollIntoView({block:'center'});},80);},{worte:'erfolge auszeichnungen wand'}),rekorde:K('Bestzeiten','Erfolge',10,'profil',function(){profil('bestTimes');},{oft:5,worte:'erfolge rekorde pb bestleistung zeiten personal best'}),meilensteine:K('Meilensteine','Erfolge',10,'profil',function(){profil('milestones');},{worte:'erfolge fortschritt stufen ziele'}),
     analyse:K('Gesamtanalyse','Archiv und Analyse',2,'seite',function(){analyse('overview');},{worte:'auswertung trends zusammenhaenge statistik'}),'gesamt-ausdauer':{name:'Gesamtanalyse Ausdauer',modus:'seite',auf:function(){analyse('endurance');}},'gesamt-koerper':{name:'Gesamtanalyse Körper',modus:'seite',auf:function(){analyse('body');}},'gesamt-erholung':{name:'Gesamtanalyse Erholung',modus:'seite',auf:function(){analyse('recovery');}},
     archiv:K('Wochenarchiv','Archiv und Analyse',5,'raum',null,{worte:'wochenvergleich historie rueckblick bibliothek statistik',ersatz:function(){tab('akt');}}),kennzahlen:K('Alle Kennzahlen','Archiv und Analyse',5,'seite',function(){tab('dash');gmOpenMetricsLibrary();},{worte:'werte messwerte statistik bibliothek'}),verlauf:K('Alle Aktivitäten','Archiv und Analyse',5,'seite',function(){tab('akt');},{worte:'trainingshistorie einheiten laeufe fahrten'}),
     checkin:K('Morgen-Check-in','Eintragen',9,'karte',formular('morning'),{worte:'morgenbericht befinden beschwerden schlafqualitaet'}),abend:K('Abend-Check-in','Eintragen',6,'karte',formular('eve'),{worte:'abendwerte stimmung notiz'}),abendwerte:{name:'Abendwerte',objekt:6,modus:'karte',auf:formular('eve')},
@@ -310,6 +310,8 @@
     var n=A.filter(function(m){return m.date>=ab&&(S?S.indexOf(m.id)<0:gemeldet);}).sort(function(p,q){return String(q.date).localeCompare(String(p.date))||q.step-p.step;})[0];localStorage.setItem(k,JSON.stringify(A.map(function(m){return m.id;}).concat(S||[]).filter(function(x,i,l){return l.indexOf(x)===i;}).slice(0,300)));
     if(n)setTimeout(function(){if(nr===lauf&&offen&&app&&!app.raum.weg)app.zeigeMedaille(n.id);},ruhig.matches?0:420);}catch(e){melde(e);}}
   function zurueck(){lauf++;var h=herkunft;herkunft=null;if(app){app.rueckweg('');app.schliesse();}if(!h)return tab('heute');tab(h.seite);setTimeout(function(){if(seite===h.seite)window.scrollTo({top:h.y,behavior:'auto'});},ruhig.matches?120:180);}
+  /* Liste und Wand gehören zusammen: dieselbe Medaille in der Galerie hervorheben */
+  function medaille(id){window._medailleGewaehlt=id;return zu('',{ort:'galerie',nurOrt:true,von:offen?'basis':seite}).then(function(da){return !!(da&&offen&&app&&app.zeigeMedaille&&app.zeigeMedaille(id));});}
   function gehe(id){return zu(id,{von:offen?'basis':seite});}
   /* Eine Handbewegung auf der Hotbar beendet offene Zielfahrten */
   wrap.addEventListener('pointerdown',function(){lauf++;herkunft=null;if(app)app.rueckweg('');},true);
@@ -336,7 +338,7 @@
   new MutationObserver(function(){pruefeKonto();hausbald();}).observe(html,{attributes:true,attributeFilter:['class','data-theme','data-orbit']});setTimeout(hausbald,300);
   html.style.setProperty('--haus-y',Math.round(1.115*Math.min(innerWidth,480))+'px');
   ORVIA.basecamp360={ziele:Object.keys(ZIELE).filter(function(k){return ZIELE[k].objekt;}),gehe:gehe,licht:licht,app:null,get offen(){return offen;}};
-  ORVIA.weg={zu:zu,zurueck:zurueck,ziele:ZIELE,planTag:planTag,get seite(){return offen?'basis':seite;},get faehrt(){return fahrt?fahrt.von+'>'+fahrt.nach:'';},get herkunft(){return herkunft;}};
+  ORVIA.weg={zu:zu,medaille:medaille,zurueck:zurueck,ziele:ZIELE,planTag:planTag,get seite(){return offen?'basis':seite;},get faehrt(){return fahrt?fahrt.von+'>'+fahrt.nach:'';},get herkunft(){return herkunft;}};
   window.addEventListener('orvia:tab-changed',markiere);
   setTimeout(function(){if(SEE&&SEE.vorladen)SEE.vorladen();},6000);
   /* Flugbilder (rund 1,5 MB je Licht) im Leerlauf laden. Bis dahin gelten die kurzen Übergänge. */

@@ -174,7 +174,7 @@ export class Raum{
     const Z=opt.lage||this.ankunft(n),w=this.weg={flug:true,direkt:true,nr,von:this.ort,zeigt:alt?(alt.e<.2?alt.zeigt:alt.n):this.ort,n,L,H,A,s:0,v:A.v,t:0,hinaus:!!opt.hinaus,rate:A.rate,S0:[this.yaw,this.pitch,this.fov],Z}
     this.#bahn(w,P,opt.d1);this.vy=this.vp=0;this.zGlut=0;this.zoom=null
     // Dauer nach Länge. Übernommenes Tempo verkürzt, kurze Strecken behalten genug Zeit für die Drehung.
-    const dy=Math.abs(wickel(Z[0]-this.yaw));w.v1=opt.v1||0;w.ms=opt.ms||klemm(Math.max(600+48*w.lang,520+dy*330),700,1540)
+    const dy=Math.abs(wickel(Z[0]-this.yaw));w.v1=opt.v1||0;w.ms=opt.ms||klemm(Math.max(600+48*w.lang,520+dy*330)*(opt.v1&&opt.hinaus?.68:1),opt.hinaus?560:700,opt.hinaus?900:1540)
     const vm=w.lang/w.ms;if(w.v>vm*3.2)w.ms=Math.max(520,w.lang/w.v*3.2)
     this.#blickplan(w);if(!alt)this.blicke.set(this.ort,[wickel(this.yaw),klemm(this.pitch,-1,1),klemm(this.fov,.5,1.18)])
     w.e0=alt?this.rueck.offen?.()??.2:A.herein?.2:0;this.#voll(ziel).catch(x=>this.rueck.fehler?.(x));this.rueck.weg?.(n,w.zeigt);w.ende=new Promise(ok=>w.auf=ok);this.wecke();return w.ende}

@@ -3,7 +3,7 @@
 // Zustände: frei (detail=null) oder genau eine Ansicht (detail=Raum). Jede Wahl zählt folge hoch, ältere Vorgänge öffnen danach nichts mehr.
 // Räume, Gegenstände und Ziele stehen in assets/basecamp/welt.json. Ein neuer Raum braucht nur Bilder und einen Eintrag dort.
 import {Raum,supported} from './raum.js'
-import {zeichne,triff} from './medaillen.js'
+import {zeichne,triff,ordne} from './medaillen.js'
 import {Anzeige,CSS as WERTE} from './werte.js'
 const el=(t,k,h)=>{const e=document.createElement(t);if(k)e.className=k;if(h!=null)e.innerHTML=h;return e},esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))
 const KREUZ='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M7 7l10 10M17 7L7 17"/></svg>'
@@ -123,7 +123,7 @@ export async function erstelle(host,{pfad='assets/basecamp/',licht=()=>'gold',zi
     const m=O[n].gegenstaende[id];if(raum.ort!==n&&!await geh(n,{lage:m?[m.yaw,m.pitch-.25,O[n].ankunft?.[2]||1]:undefined,sofort}))return false
     gewaehlt=id;medaille=null;if(zeig)karteAn(g.name,g.text,g.ziele.map(zeile).join(''));raum.waehle(id,m?wahlLage(id,m):null,zeig?verdeckt():undefined);if(!zeig){kopf.style.opacity=1;kopf.inert=false;stelle()}return true}
   const verdeckt=()=>karte.offsetHeight?Math.max(0,1-karte.offsetTop/Math.max(1,w.clientHeight)):.4
-  function zeigeMedaille(f){const m=f.m,T=welt.tafel,o=raum.pos,p=T.ecke.map((v,i)=>v+T.rechts[i]*f.x+T.runter[i]*f.y-o[i]),r=Math.hypot(p[0],p[1]);gewaehlt=10;medaille=m;const a=einheit(m),v=(m.step%1?m.step.toFixed(1).replace('.',','):m.step)+(m.unit||''),Z=[['Leistung',v],m.date?['Datum',new Date(m.date+'T12:00').toLocaleDateString('de-DE',{day:'numeric',month:'long',year:'numeric'})]:null,a?.sport?['Sportart',a.sport]:null,a?.titel?['Einheit',a.titel]:null].filter(Boolean)
+  function zeigeMedaille(f){const m=f.m,T=welt.tafel,o=raum.pos,p=T.ecke.map((v,i)=>v+T.rechts[i]*f.x+T.runter[i]*f.y-o[i]),r=Math.hypot(p[0],p[1]);gewaehlt=10;medaille=m;globalThis._medailleGewaehlt=m.id;const a=einheit(m),v=(m.step%1?m.step.toFixed(1).replace('.',','):m.step)+(m.unit||''),Z=[['Leistung',v],m.date?['Datum',new Date(m.date+'T12:00').toLocaleDateString('de-DE',{day:'numeric',month:'long',year:'numeric'})]:null,a?.sport?['Sportart',a.sport]:null,a?.titel?['Einheit',a.titel]:null].filter(Boolean)
     karteAn(m.label,'',`<dl>${Z.map(z=>`<dt>${esc(z[0])}</dt><dd>${esc(z[1])}</dd>`).join('')}</dl>`+(a?.id?`<button type="button" class="bc-ziel" data-einheit="${esc(a.id)}">Zugehörige Einheit öffnen</button>`:'')+zeile({id:'medaillen',text:'Alle Medaillen'}));raum.waehle(10,{yaw:Math.atan2(p[0],p[1]),pitch:Math.atan2(p[2],r),breite:.30,hoehe:.30},verdeckt())}
   /** Freie Raumansicht: keine Werte, keine Überschrift, nur der Raum mit seinen Marken */
   function frei(){detail=null;H.zu();raumzu.hidden=true;h1.hidden=true;h1.textContent='';sichten.hidden=true;sichten.replaceChildren();kopf.classList.add('frei');oben(1);feld_.classList.remove('kommt')}
@@ -166,7 +166,7 @@ export async function erstelle(host,{pfad='assets/basecamp/',licht=()=>'gold',zi
     /** Zu einem Gegenstand oder Raum fahren. Liefert true, sobald die Kamera dort steht. */
     async bringe({objekt=0,ort=null,sicht,karte:k=false,offen:auf=true}={}){if(!bereit)await api.erst;const nr=++wunsch,wo=ort||(G[objekt]?.von||[]).find(n=>O[n]);const r=objekt&&auf?await waehle(objekt,{karte:k,sicht}):await geh(wo);return r&&nr===wunsch},
     /** Eine bestimmte Medaille ins Licht rücken */
-    zeigeMedaille(id){const f=feld.find(f=>f.m&&f.m.id===id);if(!f||!welt.tafel?.orte.includes(raum.ort))return false;zeigeMedaille(f);return true},
+    zeigeMedaille(id){let f=feld.find(f=>f.m&&f.m.id===id);if(!f){const p=feld.find(f=>f.mehr),m=p&&ordne((medaillen()||{}).medaillen).find(m=>m.id===id);if(m)f={...p,m,mehr:false}}/* ältere hängen gesammelt unter „weitere“ */if(!f||!welt.tafel?.orte.includes(raum.ort))return false;zeigeMedaille(f);return true},
     /** Bildlage eines Motivs für den Weg nach draußen: Punkt und Neigung in Bildanteilen */
     motiv(ziel_){const n=raum.ort,q=welt.draussen?.[n]?.[{heute:0,plan:1,akt:2}[ziel_]],m=q&&welt.motive?.[n]?.[q[0]];if(!m)return null;const P=m.map(d=>raum.anteil(d)),k=innerHeight/innerWidth;if(P.some(p=>!p))return {ms:q[1]};const a=P[0],z=P[P.length-1],x=(a.x+z.x)/2,y=(a.y+z.y)/2,dx=z.x-a.x,dy=(z.y-a.y)*k;return x<0||x>1||y<0||y>1?{ms:q[1]}:{ms:q[1],x,y,linie:P.length>1,w:Math.atan2(dy,dx),l:Math.hypot(dx,dy)}},
     rueckweg(t){zk.hidden=!t;if(t)zk.textContent=t},
