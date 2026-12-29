@@ -47,7 +47,7 @@
     'float z=dot(k,b1);gl_Position=vec4((dot(k,r1)*linse.x+(linse.z*2.-1.)*z),(dot(k,h1)*linse.y+(1.-linse.w*2.)*z),z*(1.-1e-4)-.3-vor,z);}';
   var FS='#version 300 es\nprecision highp float;in vec2 q;in float w;out vec4 aus;uniform sampler2D bild,tiefe;uniform float deck,echt;'+
     'float lies(vec2 u){vec4 c=textureLod(tiefe,u,0.);float v=(c.r*65280.+c.g*255.)/65535.;return v<2e-5?5200.:min(5200.,.03/v/.0145);}'+
-    'void main(){if(echt>.1){vec2 r=min(q,1.-q);if(r.x<.0045||r.y<.0032)discard;}if(echt>.5){float k=lies(q);if(abs(k-w)>.03*w+.3)discard;}aus=vec4(texture(bild,q).rgb,1.)*deck;}';
+    'void main(){if(echt>.1){vec2 r=min(q,1.-q);if(r.x<.004138||r.y<.002914)discard;}if(echt>.5){float k=lies(q);if(abs(k-w)>.03*w+.3)discard;}aus=vec4(texture(bild,q).rgb,1.)*deck;}';
   function start(){
     if(gl||fehl)return !!gl;cv=document.createElement('canvas');cv.id='flug';cv.setAttribute('aria-hidden','true');document.body.appendChild(cv);
     gl=cv.getContext('webgl2',{alpha:true,premultipliedAlpha:true,antialias:true,depth:true,powerPreference:'high-performance'});if(!gl){fehl=true;return false;}
