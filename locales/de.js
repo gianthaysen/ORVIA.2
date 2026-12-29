@@ -3087,7 +3087,7 @@
     'ui.keiner_festgelegt': 'Keiner festgelegt',
     'ui.kennzahlen': 'Kennzahlen ',
     'ui.kennzahlen_konnten_nicht_geladen_werden': 'Kennzahlen konnten nicht geladen werden.',
-    'ui.kennzahlenbibliothek': 'Kennzahlenbibliothek',
+    'ui.kennzahlenbibliothek': 'Alle Kennzahlen',
     'ui.kernreize_bleiben_entfallende_sind_unten': ' Kernreize bleiben. Entfallende sind unten markiert, dein gespeicherter Plan bleibt unverändert.',
     'ui.kg_bewegtes_volumen': ' kg bewegtes Volumen',
     'ui.kg_gesamtvolumen_summe_aus_gewicht': ' kg Gesamtvolumen — Summe aus Gewicht × Wiederholungen',

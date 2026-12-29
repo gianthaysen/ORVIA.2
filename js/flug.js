@@ -46,13 +46,13 @@
     'float z=dot(k,b1);gl_Position=vec4((dot(k,r1)*linse.x+(linse.z*2.-1.)*z),(dot(k,h1)*linse.y+(1.-linse.w*2.)*z),z*(1.-1e-4)-.3,z);}';
   var FS='#version 300 es\nprecision highp float;in vec2 q;in float w;out vec4 aus;uniform sampler2D bild,tiefe;uniform float deck,echt;'+
     'float lies(vec2 u){vec4 c=textureLod(tiefe,u,0.);float v=(c.r*65280.+c.g*255.)/65535.;return v<2e-5?5200.:min(5200.,.03/v/.0145);}'+
-    'void main(){if(echt>.5){float k=lies(q);if(abs(k-w)>.05*w+.4)discard;}aus=vec4(texture(bild,q).rgb,1.)*deck;}';
+    'void main(){if(echt>.5){vec2 r=min(q,1.-q);if(r.x<.0045||r.y<.0032)discard;float k=lies(q);if(abs(k-w)>.05*w+.4)discard;}aus=vec4(texture(bild,q).rgb,1.)*deck;}';
   function start(){
     if(gl||fehl)return !!gl;cv=document.createElement('canvas');cv.id='flug';cv.setAttribute('aria-hidden','true');document.body.appendChild(cv);
     gl=cv.getContext('webgl2',{alpha:true,premultipliedAlpha:true,antialias:true,depth:true,powerPreference:'high-performance'});if(!gl){fehl=true;return false;}
     var p=gl.createProgram();[[gl.VERTEX_SHADER,VS],[gl.FRAGMENT_SHADER,FS]].forEach(function(x){var s=gl.createShader(x[0]);gl.shaderSource(s,x[1]);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)&&!gl.isContextLost()){console.warn('[Flug]',gl.getShaderInfoLog(s));fehl=true;}gl.attachShader(p,s);});
     gl.bindAttribLocation(p,0,'g');gl.linkProgram(p);if(fehl){gl=null;return false;}gl.useProgram(p);['tiefe','bild','feld','ort','auge','r0','h0','b0','r1','h1','b1','linse','deck','echt'].forEach(function(k){U[k]=gl.getUniformLocation(p,k);});
-    var W=210,H=300,P=new Float32Array((W+1)*(H+1)*2),I=new Uint32Array(W*H*6),k=0;for(var j=0;j<=H;j++)for(var i=0;i<=W;i++){P[k++]=i/W;P[k++]=j/H;}k=0;for(j=0;j<H;j++)for(i=0;i<W;i++){var a=j*(W+1)+i,b=a+W+1;I.set([a,b,a+1,a+1,b,b+1],k);k+=6;}
+    var W=240,H=340,P=new Float32Array((W+1)*(H+1)*2),I=new Uint32Array(W*H*6),k=0;for(var j=0;j<=H;j++)for(var i=0;i<=W;i++){P[k++]=i/W;P[k++]=j/H;}k=0;for(j=0;j<H;j++)for(i=0;i<W;i++){var a=j*(W+1)+i,b=a+W+1;I.set([a,b,a+1,a+1,b,b+1],k);k+=6;}
     var b1=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b1);gl.bufferData(gl.ARRAY_BUFFER,P,gl.STATIC_DRAW);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);var b2=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,b2);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,I,gl.STATIC_DRAW);U.n=I.length;
     cv.addEventListener('webglcontextlost',function(e){e.preventDefault();gl=null;lager={};look='';if(lauft)lauft.ab(false);cv.remove();});
     return true;

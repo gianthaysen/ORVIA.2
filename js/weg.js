@@ -340,6 +340,9 @@
   window.addEventListener('orvia:tab-changed',markiere);
   setTimeout(function(){if(SEE&&SEE.vorladen)SEE.vorladen();},6000);
   /* Flugbilder (rund 1,5 MB je Licht) im Leerlauf laden. Bis dahin gelten die kurzen Übergänge. */
+  /* Ruhiger Hintergrund der Datenseiten: dieselbe Welt, dasselbe Licht, stark verkleinert (rund 1 KB) */
+  function weltbild(){try{var e=S.state.env;html.style.setProperty('--weltbild','url("'+new URL('assets/welt/'+(e.season.winter>.5?'winter':'sommer')+'-'+e.period+'.webp',document.baseURI).href+'")');}catch(x){}}
+  weltbild();window.addEventListener('orvia:welt-bereit',weltbild);setInterval(weltbild,60000);
   function flugbilder(){var c=navigator.connection;if(!FL||document.hidden||ruhig.matches||!welt()||fahrt||(c&&(c.saveData||/2g/.test(c.effectiveType||''))))return;FL.lade();}
   setTimeout(flugbilder,2600);setInterval(flugbilder,30000);window.addEventListener('orvia:welt-bereit',function(){setTimeout(flugbilder,1200);});
   /* Haus im Leerlauf in den Zwischenspeicher holen, nicht bei Sparmodus oder langsamem Netz */

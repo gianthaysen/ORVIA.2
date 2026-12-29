@@ -13300,7 +13300,7 @@ function gmAnaRecovery(){
     h+='<div class="kgrid">';
     GM_RCV_TILES.forEach(function(t){
       var r=gmAnaMetric(res,t.id);
-      var val=r?((typeof _rcvVal==='function')?_rcvVal(r):String(r.value)):'—';
+      var val=r?gmMinTxt(t.id,(typeof _rcvVal==='function')?_rcvVal(r):String(r.value),r.value):'—';
       var stale=(r&&r.stale)?'<span class="rcv-stale">veraltet</span>':'';
       /* GM7.4-2: generisches Detail-Sheet (openMetric) — Quelle/Stand/Stale, funktioniert
          für alle Registry-IDs (auch recovery_time_h + neue load_recovery-Werte). */
@@ -13627,7 +13627,8 @@ function gmOpenMetricsLibrary(){
         var have=0;
         var tiles=ms.map(function(m){
           var r=gmAnaMetric(res,m.id);if(r)have++;
-          var val=r?_rcvVal(r):'—';
+          var val=r?gmMinTxt(m.id,_rcvVal(r),r.value):'—';
+          if(!r&&/^(weight|weight_kg|body_weight)$/.test(m.id)){var _gw=null;try{var _gr=ORVIA.gewicht.reihe();_gw=_gr[_gr.length-1];}catch(_){ }if(_gw){have++;return '<div class="mtile tap" role="button" tabindex="0" onclick="ORVIA.gewicht.verlauf()" onkeydown="if(event.key===\'Enter\')ORVIA.gewicht.verlauf()"><div class="mt-h"><span class="mt-l">'+gmEsc(m.label)+'</span></div><div class="mt-v">'+gmEsc(fmtDe(_gw.kg))+' kg</div><div class="mt-d">'+gmEsc(_gw.date.split('-').reverse().join('.'))+'</div></div>';}}
           var stale=(r&&r.stale)?' <span class="rcv-stale">veraltet</span>':'';
           var sp='';try{var ser=gmMetricSeries(m.id,14);if(ser&&ser.values.length>=3)sp='<div class="mt-spark">'+sparkline(ser.values,'var(--ready)')+'</div>';}catch(_){ }
           var tap=r?' tap" role="button" tabindex="0" onclick="openMetric(\''+m.id+'\')" onkeydown="if(event.key===\'Enter\')openMetric(\''+m.id+'\')':'"';
@@ -14630,10 +14631,14 @@ function _btDist(rec,sport){
   return null;
 }
 function _btPauseTxt(s){var t=Math.round(s),m=Math.floor(t/60),x=t%60;return m?(m+' min'+(x?' '+x+' s':'')):(x+' s');}
+/* v8-543: kurze Namen für die Meilensteinliste. Stufen und Werte kommen unverändert aus js/achievements.js */
+var _GM_MILE_NAME={run_week_km:'Laufumfang pro Woche',ride_week_km:'Radumfang pro Woche',week_streak:'Wochen in Folge mit 3 Einheiten'};
 var _BT_PZ='<svg class="ic bt-pz-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6.5v11M15 6.5v11"/></svg>';
 var _gmBtActs=null;
 var _BT_NAME={k1:'bt.name_k1',k5:'bt.name_k5',k10:'bt.name_k10',k21:'bt.name_k21',k42:'bt.name_k42',m400:'bt.name_m400',k20:'bt.name_k20'};
 var _BT_SPORT={running:'bt.sport_running',swimming:'bt.sport_swimming',cycling:'bt.sport_cycling'};
+/* v8-543: Schlafzeiten stehen überall als Stunden und Minuten, nicht als Minutenzahl */
+function gmMinTxt(id,txt,v){return /^sleep_.*_min$/.test(id)&&isFinite(v)?(Math.floor(v/60)?Math.floor(v/60)+' h ':'')+Math.round(v%60)+' min':txt;}
 function gmProfBestTimes(){
   var b=null;try{b=(typeof bestTimes==='function')?bestTimes():null;}catch(_){ }
   /* S1/E1 (12.09.2026): Rad- und Schwimm-Bestzeiten aus denselben gemessenen Fenstern (run-bests.measuredAllBests). */
@@ -14695,6 +14700,7 @@ function gmProfBestTimes(){
       ((r.ms?'<span class="bt-sport">'+gmEsc(_uiT(_BT_SPORT[r.sp]))+'</span>':'')+(dShort?'<span class="bt-date">'+gmEsc(dShort)+'</span>':'')+(shown==='estimate'?'<span class="bt-tag">'+gmEsc(_uiT('bt.est_tag'))+'</span>':'')+
        (rec&&rec.method==='manual_best'?'<span class="bt-tag">'+gmEsc(_uiT('bt.manual_tag'))+'</span>':'')+
        (paused?'<span class="bt-pz" title="'+gmEsc(_uiT('bt.pause_icon'))+'">'+_BT_PZ+'</span>':''));
+    if(!i||rows[i-1].sp!==r.sp)h+='<h3 class="bt-gruppe">'+gmEsc(_uiT(_BT_SPORT[r.sp]))+'</h3>';   /* v8-543: ruhige Liste nach Sportart */
     h+='<button type="button" class="bt-row'+(shown==null?' bt-empty':'')+'" data-activity="'+r.sp+'"'+(shown==='estimate'?' data-est="1"':'')+' onclick="gmOpenBtRowSheet('+i+')" aria-label="'+gmEsc(aria)+'">'+
        '<span class="bt-dist" aria-hidden="true"><b>'+r.d+'</b><span>'+r.u+'</span></span>'+
        '<span class="bt-b" aria-hidden="true"><span class="bt-time">'+gmEsc(timeTxt)+'</span><span class="bt-meta">'+meta+'</span></span>'+
@@ -14924,6 +14930,7 @@ function gmProfMilestones(){
         current:gmAchFmtVal(mm.current,mm.unit),
         status:mm.done?'achieved':'in_progress',
         date:last&&last.date?((typeof fmtDate==='function')?fmtDate(last.date):last.date):null},
+      name:_GM_MILE_NAME[mm.id]||mm.label,ist:gmAchFmtVal(mm.current,mm.unit),ziel:mm.next!=null?gmAchFmtVal(mm.next,mm.unit):'',
       meta:['' + _uiT('ui.stufe') + ''+(last?gmAchFmtVal(last.step,mm.unit):'—'),gmAchFmtVal(mm.current,mm.unit),(mm.next!=null?'' + _uiT('ui.ziel__') + ''+gmAchFmtVal(mm.next,mm.unit):'Erreicht')]
     });
   });
@@ -14935,7 +14942,7 @@ function gmProfMilestones(){
     slot:gmMileSlot(null,'—',GM_NA),meta:['' + _uiT('ui.start') + '','—','' + _uiT('ui.ziel_') + '']});
   rows.slice(0,6).forEach(function(r,i){
     _gmMileSlots.push(r.slot);
-    h+='<button type="button" class="mile" onclick="gmOpenMileRowSheet('+i+')"><div class="mi-ic">'+icon(r.icon,'sm')+'</div><div class="mile-b"><div class="mile-t">'+gmEsc(r.t)+'</div><div class="mile-d">'+gmEsc(r.d)+'</div><div class="mile-track"><i style="width:'+(r.prog||0)+'%"></i></div><div class="mile-meta"><span>'+gmEsc(r.meta[0])+'</span><span>'+gmEsc(r.meta[1])+'</span><span>'+gmEsc(r.meta[2])+'</span></div></div></button>';
+    h+='<button type="button" class="mile" onclick="gmOpenMileRowSheet('+i+')"><div class="mi-ic">'+icon(r.icon,'sm')+'</div><div class="mile-b"><div class="mile-t">'+gmEsc(r.name||r.t)+'</div><div class="mile-d">'+(r.ist?'<b>'+gmEsc(r.ist)+'</b>'+(r.ziel?' von '+gmEsc(r.ziel):' · alle Stufen erreicht'):gmEsc(r.d))+'</div><div class="mile-track"><i style="width:'+(r.prog||0)+'%"></i></div><div class="mile-meta"><span>'+gmEsc(r.meta[0])+'</span><span>'+gmEsc(r.meta[1])+'</span><span>'+gmEsc(r.meta[2])+'</span></div></div></button>';
   });
   h+='<div class="mini-note">'+icon('info','xs')+'<div>'+gmEsc(ach.provenance)+' Zielportfolio-Einträge bleiben read-only.</div></div></div><div class="tabspacer"></div>';
   return h;
