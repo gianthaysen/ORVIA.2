@@ -1,0 +1,29 @@
+/* ORVIA · Gestaltung v8-542. Große ruhige Zahlen und Titel in Newsreader (SIL Open Font License, assets/schrift), Bedienung weiter in Inter.
+   Bedienelemente im Raum haben 10 % Weiß als Füllung. Schrift, Linien und Symbole behalten volle Deckkraft. */
+@font-face{font-family:Newsreader;src:url(schrift/newsreader-n.woff2) format('woff2');font-weight:300 500;font-display:swap;unicode-range:U+20-7E,U+A0,U+B1,U+B2,U+B7,U+C4,U+D6,U+DC,U+DF,U+E4,U+E9,U+F6,U+FC,U+2013,U+2014,U+2019,U+201C,U+201E,U+2026,U+2082,U+2212}
+@font-face{font-family:'Newsreader Kursiv';src:url(schrift/newsreader-i.woff2) format('woff2');font-weight:300 600;font-display:swap;unicode-range:U+20-7E,U+A0,U+B1,U+B2,U+B7,U+C4,U+D6,U+DC,U+DF,U+E4,U+E9,U+F6,U+FC,U+2013,U+2014,U+2019,U+201C,U+201E,U+2026,U+2082,U+2212}
+:root{--serif:Newsreader;--serif-kursiv:'Newsreader Kursiv';--anzeige:Newsreader,'New York',ui-serif,Georgia,serif;--kursiv:'Newsreader Kursiv','New York',ui-serif,Georgia,serif}
+/* Übergang Haus ↔ Landschaft: goldene Linie oder Lichtpunkt */
+#funke{position:fixed;z-index:3;left:0;top:0;width:100px;height:2px;opacity:0;pointer-events:none;will-change:transform,opacity;background:linear-gradient(90deg,#ffd48e00,#ffe2ae 22%,#fff1d2 60%,#ffd48e00);filter:drop-shadow(0 0 6px #ffb95a)}
+#funke.punkt{background:radial-gradient(closest-side,#fff6df,#ffcf85 45%,#ffb95a00);height:0}#funke.punkt::before{content:"";position:absolute;left:0;top:-50px;width:100px;height:100px;border-radius:50%;background:radial-gradient(closest-side,#fff8e8,#ffd594 22%,#ffb95a40 55%,#ffb95a00)}#funke.punkt{background:none;filter:none}
+/* Haus auf Heute: die ganze Fläche ist antippbar, das Schild sitzt am Weg */
+#hausknopf{display:grid;place-items:end center}#hausknopf[hidden]{display:none}
+#hausknopf span{background:#ffffff1a!important;border:1px solid #ffffff2b!important}
+/* Titel und Leitwerte */
+html[data-orbit] body :is(#tab-plan,#tab-akt,#tab-dash) .hdr h1{font-family:var(--anzeige)!important;font-weight:380!important;letter-spacing:-.012em!important}
+html[data-orbit] .sheet .sh-head h3{font:400 27px/1.12 var(--anzeige)!important;letter-spacing:-.01em!important}
+.kz-wert strong{font-family:var(--anzeige);font-weight:360;font-size:62px;letter-spacing:-.025em;font-variant-numeric:lining-nums tabular-nums}.kz-wert strong small{font-weight:360}
+.lab-karte strong,.hk-wert strong{font-family:var(--anzeige);font-weight:380;letter-spacing:-.02em;font-variant-numeric:lining-nums tabular-nums}.hk-wert strong{font-size:35px}.lab-karte strong{font-size:46px}
+.hk-raum b{font:400 21px/1.1 var(--anzeige)}
+.see-einheit b{font:400 26px/1.15 var(--anzeige);letter-spacing:-.01em}
+/* Check-in als Karte über dem Raum */
+#formSheet .formular-karte{background:none!important;border:0!important;box-shadow:none!important;padding:0!important;margin:0!important;display:block!important}#formSheet .formular-karte>h2{display:none}
+/* Aktivitäten: Strecke als scharfe Linie, Werte frei über dem dunklen Wasser */
+.see-strecke{position:absolute;left:0;top:0;width:100%;overflow:visible;pointer-events:none}.see-strecke path{fill:none;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}.see-strecke .k{stroke:#06101ecc;stroke-width:5.2}.see-strecke .l{stroke:#f3cd8d;stroke-width:2.3}.see-strecke .s{fill:#0d1a2c;stroke:#f8dfae;stroke-width:2}
+.see-held{height:calc(min(100dvh,1000px)*.70 - 40px)!important;min-height:370px!important;padding:0 10px 6px!important}
+.see-karte{display:block!important;background:none!important;border:0!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;border-radius:0!important;padding:0!important;text-shadow:0 1px 4px #030a14,0 0 16px #030a14cc}
+.see-reihe{display:flex;align-items:center}.see-einheit span{font-size:14px!important;color:#e6ecf2!important}
+.see-werte{display:flex!important;justify-content:center;gap:26px!important;margin-top:8px}.see-werte span{display:grid;justify-items:center;gap:1px}.see-werte b{font:380 24px/1.1 var(--anzeige);font-variant-numeric:lining-nums tabular-nums;color:#fffaf0}.see-werte small{font-size:12.5px;color:#d3dbe4}
+.see-los{display:flex;justify-content:center;gap:28px;margin-top:4px}.see-los button{min-height:44px;display:inline-flex;align-items:center;gap:4px;font:560 14.5px Inter,system-ui!important;color:#eef2f6!important}.see-los button:first-child{font:400 19px/1 var(--kursiv)!important;color:#f6d79f!important}.see-los svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+/* Beim Verlassen und Betreten des Hauses sind nie zwei Beschriftungen gleichzeitig lesbar */
+#tab-basis :is(.bc-kopf,.bc-schilder){transition:opacity .16s ease-out}#tab-basis.los :is(.bw,.bc-schatten,.bc-kopf,.bc-schilder,.bc-tipp,.bc-wahl){opacity:0!important;transition:opacity .11s ease-out}#tab-basis .bw{transition:none}

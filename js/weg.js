@@ -1,6 +1,7 @@
-/* ORVIA · Wege (v8-541)
+/* ORVIA · Wege (v8-542)
    Eine Zielsteuerung für Hotbar, Wischen, Haus, Module, „Alle Bereiche", Mitteilungen und Zurück.
    Vier Bühnen in einer Welt: Heute und Plan (Landschaft, js/summit.js), Aktivitäten (See, js/see.js), Basecamp (js/basecamp).
+   Zwischen Haus und Landschaft führt ein Motiv: Leuchte, Rahmen oder Kante im Raum trifft auf Gipfel, Grat oder Ufer (welt.json → motive, draussen).
    Jeder Wechsel bewegt nur transform und opacity, startet aus der sichtbaren Zwischenlage und ist jederzeit umlenkbar.
    Diese Datei liest und schreibt keine Trainings-, Garmin- oder Profildaten. Sie ruft vorhandene Öffnen-Funktionen auf. */
 (function(){
@@ -41,11 +42,23 @@
   var RUHE={s:1,p:[.5,.3]},ANA={s:1.42,p:[.72,.14]};
   function endlage(n){return n==='dash'?ANA:RUHE;}
   function lage(von,nach,rolle){                             /* rolle 'aus': Endlage der alten Bühne, 'ein': Anfangslage der neuen */
-    var k=von+'>'+nach,tauch={s:5.2,p:haus()};
+    var k=von+'>'+nach,tauch={s:3.1,p:haus()};
     if(rolle==='aus')return {'heute>basis':tauch,'plan>basis':{s:1.7,p:[0,.62]},'dash>basis':{s:1.15,p:[.1,.6]},'akt>basis':{s:1.7,p:[0,.34]},'basis>heute':{s:1.05,p:[.5,.5]},'basis>plan':{s:1.12,p:[.6,.3]},'basis>akt':{s:1.12,p:[.5,.6]}}[k]||RUHE;
-    return {'basis>heute':{s:3.4,p:haus()},'basis>plan':{s:1.5,p:[0,.6]},'basis>dash':{s:1.15,p:[.1,.6]},'basis>akt':{s:1.5,p:[0,.34]},'heute>basis':{s:1.10,p:[.5,.55]},'plan>basis':{s:1.12,p:[.5,.6]},'dash>basis':{s:1.08,p:[.5,.5]},'akt>basis':{s:1.12,p:[.5,.62]}}[k]||RUHE;
+    return {'basis>heute':{s:1.9,p:haus()},'basis>plan':{s:1.5,p:[0,.6]},'basis>dash':{s:1.15,p:[.1,.6]},'basis>akt':{s:1.5,p:[0,.34]},'heute>basis':{s:1.10,p:[.5,.55]},'plan>basis':{s:1.12,p:[.5,.6]},'dash>basis':{s:1.08,p:[.5,.5]},'akt>basis':{s:1.12,p:[.5,.62]}}[k]||RUHE;
   }
-  var DAUER={'heute>basis':950,'basis>heute':900,'plan>basis':850,'basis>plan':850,'akt>basis':850,'basis>akt':850,'heute>akt':820,'akt>heute':820,'plan>akt':900,'akt>plan':900,'dash>akt':900,'akt>dash':900};
+  var DAUER={'heute>basis':620,'basis>heute':600,'plan>basis':640,'basis>plan':640,'akt>basis':620,'basis>akt':620,'heute>akt':610,'akt>heute':610,'plan>akt':650,'akt>plan':650,'dash>akt':650,'akt>dash':650};
+  /* Gegenstück draußen, in Bildbreiten: Gipfel (Punkt), Grat (Linie), Ufer (Linie) */
+  function ankerDraussen(n){try{var V=S.view;if(n==='heute')return {x:V.apex[0]-V.home.x,y:V.apex[1],punkt:true};if(n==='plan'){var a=V.place(V.apex);return {x:a[0]-.095,y:a[1]+.145,w:-.98,l:.34};}}catch(e){}return n==='akt'?{x:.5,y:.735,w:0,l:.7}:null;}
+  var funke=null,losZeit=0;
+  function fuehre(raus,m,o,ms){                              /* goldene Linie oder Lichtpunkt wandert von Motiv zu Motiv */
+    if(!m||m.x==null||!o||ruhig.matches)return;if(!funke){funke=document.createElement('i');funke.id='funke';funke.setAttribute('aria-hidden','true');document.body.appendChild(funke);}
+    var W=innerWidth,H=innerHeight,linie=m.linie||!o.punkt,L=100,a={x:m.x*W,y:m.y*H,w:m.linie?m.w:(o.w||0),l:m.linie?Math.max(.08,Math.min(.6,m.l)):.02},b={x:o.x*W,y:o.y*W,w:o.punkt?a.w:o.w,l:o.punkt?.02:o.l};
+    if(Math.cos(a.w)<0)a.w+=a.w>0?-Math.PI:Math.PI;if(b.w-a.w>Math.PI/2)b.w-=Math.PI;if(a.w-b.w>Math.PI/2)b.w+=Math.PI;
+    var t=function(p){return 'translate('+(p.x-L/2).toFixed(1)+'px,'+(p.y-1).toFixed(1)+'px) rotate('+p.w.toFixed(4)+'rad) scaleX('+(p.l*W/L).toFixed(4)+')';},k=raus?[a,b]:[b,a];funke.className=linie?'linie':'punkt';
+    if(funke._a)funke._a.forEach(function(x){x.cancel();});funke._a=[funke.animate([{transform:t(k[0])},{transform:t(k[1])}],{duration:ms,easing:'cubic-bezier(.5,0,.2,1)',fill:'both'}),funke.animate([{opacity:0},{opacity:.95,offset:.2},{opacity:.95,offset:.7},{opacity:0}],{duration:ms,fill:'both'})];
+  }
+  /* Lage, bei der Punkt p (Bildanteile) an Stelle q steht. Der Bildrand bleibt immer bedeckt. */
+  function legt(s,p,q,el){var w=el.offsetWidth||innerWidth,h=el.offsetHeight||innerHeight,k=function(v,g){return Math.min(0,Math.max(g*(1-s),v));};return 'matrix('+s+',0,0,'+s+','+k((q[0]-s*p[0])*w,w).toFixed(2)+','+k((q[1]-s*p[1])*h,h).toFixed(2)+')';}
   /* Berg ↔ See: beide Bilder zeigen denselben Gipfel. Ihre Lage zueinander ist an über 800 gemeinsamen Bildpunkten gemessen.
      Während der Fahrt liegt der Berg der neuen Bühne deshalb genau auf dem der alten. Längen in Bildbreiten. */
   var SEEBLICK={s:.9,x:-.2075,y:-.163};
@@ -75,7 +88,9 @@
   function bereit(){return (modul||Promise.resolve()).then(function(x){return x&&x.erst;}).catch(function(){});}
   function markiereVorab(n){[].forEach.call(wrap.querySelectorAll('button[data-tab]'),function(k){k.classList.toggle('on',k.dataset.tab===n);});if(window._orviaTabSync&&n!=='basis')window._orviaTabSync();window.dispatchEvent(new Event('resize'));}
   function fahre(von,nach,fort){
-    var t=fahrt=fort||{von:von,nach:nach},x=B[BUEHNE[von]],y=B[BUEHNE[nach]],k=von+'>'+nach,ms=ruhig.matches?200:(DAUER[k]||650),gleich=x===y;
+    var t=fahrt=fort||{von:von,nach:nach},x=B[BUEHNE[von]],y=B[BUEHNE[nach]],k=von+'>'+nach,gleich=x===y,mot=null;
+    if(app&&app.bereit&&app.motiv&&(von==='basis'||nach==='basis')&&!gleich)try{mot=app.motiv(von==='basis'?nach:von);}catch(e){}
+    var ms=ruhig.matches?140:(mot&&mot.ms||DAUER[k]||600);
     html.dataset.fahrt=k;hausknopf();x.an(true);document.body.classList.remove('basecamp-an');
     /* Haus noch nicht geladen: langsam darauf zu gehen, statt eine leere Fläche zu zeigen */
     if(nach==='basis'&&!(app&&app.bereit)&&!t.wartete){
@@ -84,10 +99,12 @@
       return Promise.race([bereit(),new Promise(function(r){setTimeout(r,4200);})]).then(function(){clearTimeout(hu);hin.remove();if(fahrt!==t)return false;return fahre(von,nach,t);});
     }
     y.an(true);
+    /* Werte und Beschriftung lösen sich in den ersten 18 Prozent und kommen erst mit der Ankunft */
+    clearTimeout(losZeit);if(!gleich){pane.classList.toggle('los',von==='basis'||nach==='basis');if(nach==='basis')losZeit=setTimeout(function(){pane.classList.remove('los');},ms*.66);}
     var alte=inhalt(von),neu=inhalt(nach);
     /* Inhalt: alt aus, tauschen, neu ein. Die Bühnen laufen währenddessen auf dem Compositor weiter. */
     var aus=alte&&!alte.classList.contains('hide')?blende(alte,+getComputedStyle(alte).opacity,0,ruhig.matches?80:130):Promise.resolve();
-    aus=aus.then(function(){if(fahrt!==t)return;tauscheSeite(nach,false);if(alte&&alte._bl){alte._bl.cancel();alte._bl=null;}if(neu)return blende(neu,0,1,ruhig.matches?120:280,ruhig.matches?0:Math.max(60,ms*.34));});
+    aus=aus.then(function(){if(fahrt!==t)return;tauscheSeite(nach,false);if(alte&&alte._bl){alte._bl.cancel();alte._bl=null;}if(neu)return blende(neu,0,1,ruhig.matches?120:Math.min(260,ms*.42),ruhig.matches?0:Math.max(40,ms*.30));});
     var ein='cubic-bezier(.4,0,.3,1)',ps=[aus];
     if(welt()||BUEHNE[von]==='haus'||BUEHNE[nach]==='haus'){
       if(ruhig.matches){if(!gleich){if(y.el)ps.push(bewege(y.el,{t:m(endlage(nach),y.el)},m(endlage(nach),y.el),ms,[[0,0],[1,1]],'linear'));}else ruhe(x.el,endlage(nach));}
@@ -99,6 +116,12 @@
           var b0,b1,s0,s1;if(hin2){b0=lies(a.t,w);b1=M;s0=wieder?lies(c.t,w):mal(b0,N);s1={s:1,x:0,y:0};}else{s0=lies(a.t,w);b1=alsLage(endlage(nach),berg);s1=mal(b1,N);b0=wieder?lies(c.t,w):mal(s0,M);}
           var bo=hin2?a.o:wieder?c.o:0;
           ps.push(bewege(see,{t:css(s0,w)},css(s1,w),ms,[[0,1],[1,1]],bk),bewege(berg,{t:css(b0,w)},css(b1,w),ms,hin2?[[0,bo],[.26,bo],[.68,0],[1,0]]:[[0,bo],[.28,bo],[.66,1],[1,1]],bk));
+        }else if(mot&&!wieder&&k!=='heute>basis'&&x.el&&y.el&&welt()){
+          /* Haus ↔ Landschaft: das Motiv im Raum und sein Gegenstück draußen treffen sich in der Bildmitte zwischen beiden */
+          var raus=von==='basis',o=ankerDraussen(raus?nach:von),hw=innerWidth/innerHeight,p1=mot.x!=null?[mot.x,mot.y]:[.5,.4],p2=o?[o.x,o.y*hw]:[.5,.4],M2=[(p1[0]+p2[0])/2,(p1[1]+p2[1])/2],von2=raus?p1:p2,zu2=raus?p2:p1,q1=k==='basis>heute'?haus():null;
+          fuehre(raus,mot,o,ms);x.el.style.zIndex='';
+          ps.push(bewege(x.el,a,legt(1.36,von2,M2,x.el),ms,[[0,a.o],[.32,a.o],[.58,0],[1,0]],'cubic-bezier(.5,0,.6,.5)'),
+            bewege(y.el,{t:q1?m({s:1.5,p:q1},y.el):legt(1.30,zu2,M2,y.el)},m(endlage(nach),y.el),ms,[[0,0],[.24,0],[.52,1],[1,1]],'cubic-bezier(.25,.6,.25,1)'));
         }else{if(x.el){x.el.style.zIndex='';ps.push(bewege(x.el,a,m(lage(von,nach,'aus'),x.el),ms,[[0,a.o],[.42,a.o],[.86,0],[1,0]],'cubic-bezier(.5,0,.7,.4)'));}
         if(y.el)ps.push(bewege(y.el,wieder?c:{t:m(lage(von,nach,'ein'),y.el)},m(endlage(nach),y.el),ms,[[0,wieder?c.o:0],[.30,wieder?Math.max(c.o,.15):0],[.72,1],[1,1]],'cubic-bezier(.2,.6,.25,1)'));}
       }
@@ -108,8 +131,8 @@
     return Promise.race([Promise.all(ps),new Promise(function(r){setTimeout(r,ms*2+1200);})]).then(function(){if(fahrt!==t)return false;if(seite!==nach)tauscheSeite(nach,false);fertig();return true;});
   }
   function fertig(){                                         /* Ruhezustand herstellen: nur die aktuelle Bühne lebt */
-    fahrt=null;delete html.dataset.fahrt;
-    ['berg','see','haus'].forEach(function(k){var hier=BUEHNE[seite]===k;B[k].an(hier);ruhe(B[k].el,hier?endlage(seite):null);});
+    fahrt=null;delete html.dataset.fahrt;clearTimeout(losZeit);pane.classList.remove('los');
+    ['berg','see','haus'].forEach(function(k){var hier=BUEHNE[seite]===k;B[k].an(hier);ruhe(B[k].el,hier?endlage(seite):null);});if(funke&&funke._a){funke._a.forEach(function(x){x.cancel();});funke._a=null;}
     ['heute','plan','akt','dash'].forEach(function(n){var e=$('tab-'+n);if(e&&e._bl){e._bl.cancel();e._bl=null;}});
     if(!offen&&app)app.aus();if(S&&S.layer&&BUEHNE[seite]!=='berg')S.layer.classList.remove('halten');
     hausknopf();
@@ -156,9 +179,11 @@
     if(app){app.an().catch(melde);if(!Z&&!app.gewaehlt)app.medaillenNeu();return Promise.resolve(app);}
     if(modul)return modul;
     modul=import(new URL('js/basecamp/basecamp.js',document.baseURI).href).then(function(M){return M.erstelle(pane,{pfad:new URL('assets/basecamp/',document.baseURI).href,licht:licht,unten:'calc(env(safe-area-inset-bottom,0px) + var(--leiste,86px))',medaillen:medaillen,einheit:einheitZu,
-        ziel:function(id,objekt,vonListe){if(vonListe&&objekt)zu(id,{objekt:objekt,von:'basis'});else starte(id,{});},zurueck:zurueck});})
+        werte:ORVIA.raumwerte?ORVIA.raumwerte.hole:undefined,kz:{kennzahl:ORVIA.kennzahl,sport:ORVIA.raumwerte&&ORVIA.raumwerte.sport},text:Object.assign({titel:ORVIA.raumwerte&&ORVIA.raumwerte.titel},ORVIA.raumwerte&&ORVIA.raumwerte.text),haptik:function(a){try{ORVIA.nativ&&ORVIA.nativ.haptik(a);}catch(e){}},
+        /* aus der Liste oder zu einem anderen Raum: direkt dorthin. Am Ort: sofort öffnen. */
+        ziel:function(id,objekt,vonListe,o){o=o||{};var z=ZIELE[id];if(!z)return;if(o.direkt)return void zu(id,{direkt:true});if(vonListe&&objekt||z.modus==='raum')zu(id,{objekt:z.modus==='raum'?z.objekt:objekt,von:'basis'});else starte(id,o);},zurueck:zurueck});})
       .then(function(x){app=x;ORVIA.basecamp360.app=x;x.oeffne(wartet||Z);wartet=null;if(!offen&&!fahrt)x.aus();return x;})
-      .catch(function(e){modul=null;melde(e);pane.innerHTML='<div class="bc-fehl">Das Basecamp konnte nicht geladen werden.<button type="button" class="btn">Erneut versuchen</button><button type="button" class="btn sec">Analyse öffnen</button></div>';var k=pane.querySelectorAll('button');k[0].onclick=function(){pane.innerHTML='';oeffne(Z);};k[1].onclick=function(){tab('dash');};});
+      .catch(function(e){modul=null;melde(e);pane.innerHTML='<div class="bc-fehl">Das Basecamp konnte nicht geladen werden.<button type="button" class="btn">Erneut versuchen</button><button type="button" class="btn sec">Analyse öffnen</button></div>';var k=pane.querySelectorAll('button');k[0].onclick=function(){pane.innerHTML='';oeffne(Z);};k[1].onclick=function(){ORVIA.weg.zu('analyse',{direkt:true});};});
     return modul;
   }
   var wartet=null;
@@ -166,23 +191,30 @@
   function analyse(s){tab('dash');try{gmSetAnaSeg(s);}catch(e){}window.scrollTo(0,0);}
   function profil(r){openProfile();if(r){try{_gmProfDirectEntry=true;}catch(e){}gmOpenProfPage(r);}}
   function metrik(k){return function(o){openMetric(k,o&&o.datum&&o.datum!==todayStr()?null:undefined);};}
-  function K(name,gruppe,objekt,f,karte){return {name:name,gruppe:gruppe,objekt:objekt,auf:f,karte:!!karte};}
+  /* Jedes Ziel sagt selbst, wie es erscheint:
+     raum   die Werte stehen am Gegenstand, sicht wählt die Ansicht · karte  öffnet über dem Raum
+     seite  eigene Seite, verlässt den Raum (nur, wenn es so heißt) · profil Systemseite über dem Raum
+     auf    öffnet das Ziel, ersatz öffnet es ohne Raum (ohne Grafik, Raum nicht ladbar) */
+  function K(name,gruppe,objekt,modus,f,mehr){var z={name:name,gruppe:gruppe,objekt:objekt,modus:modus,auf:f};for(var k in mehr||{})z[k]=mehr[k];z.karte=modus==='karte';return z;}
+  function formular(a){return function(){return ORVIA.formular.oeffne(a);};}
   var ZIELE={
-    vo2lauf:K('VO₂max Laufen','Leistung',1,metrik('vo2max_running'),1),vo2rad:K('VO₂max Radfahren','Leistung',1,metrik('vo2max_cycling'),1),
-    ausdauer:K('Ausdauer','Leistung',1,function(){analyse('endurance');}),leistung:K('FTP und Leistungswerte','Leistung',1,function(){ORVIA.kennzahl.lab('rad');profil('lab');}),lab:K('Performance Lab','Leistung',1,function(){profil('lab');}),last:K('Trainingslast','Leistung',1,function(){openLoadSheet();},1),
-    analyse:K('Analyse','Übersicht',2,function(){analyse('overview');}),koerper:K('Körper und Muskeln','Körper',2,function(){analyse('body');}),kennzahlen:K('Alle Kennzahlen','Übersicht',5,function(){tab('dash');gmOpenMetricsLibrary();}),
-    erholung:K('Erholung','Erholung',3,function(){analyse('recovery');}),batterie:K('Body Battery','Erholung',3,metrik('body_battery'),1),stress:K('Stress','Erholung',3,metrik('stress_avg'),1),
-    schlaf:K('Schlaf','Erholung',7,metrik('sleep_duration_min'),1),hrv:K('Herzfrequenzvariabilität','Erholung',7,metrik('hrv_ms'),1),ruhepuls:K('Ruhepuls','Erholung',7,metrik('resting_hr'),1),
-    konto:K('Konto','Konto',4,function(){profil('account');}),garmin:K('Garmin und Geräte','Konto',4,function(){profil('connections');}),einstellungen:K('Einstellungen','Konto',4,function(){profil('settings');}),profil:K('Athletenprofil','Konto',4,function(){profil();}),
-    mitteilungen:K('Mitteilungen','Konto',4,function(){profil('notifications');}),
-    verlauf:K('Trainingshistorie','Training',5,function(){tab('akt');}),rekorde:K('Bestzeiten','Erfolge',10,function(){profil('bestTimes');}),medaillen:K('Medaillen','Erfolge',10,function(){profil('medals');}),meilensteine:K('Meilensteine','Erfolge',10,function(){profil('milestones');}),
-    ernaehrung:K('Ernährung','Ernährung',6,function(){gmOpenNutritionSheet();},1),
-    checkin:K('Morgen-Check-in','Körper',9,function(){tab('heute');setTimeout(function(){try{var c=$('checkinCard');if(c&&c.classList.contains('ci-collapsed'))toggleCheckinCard();(c||document.body).scrollIntoView({behavior:ruhig.matches?'auto':'smooth',block:'start'});}catch(e){melde(e);}},ruhig.matches?250:760);}),
-    abend:{name:'Abend-Check-in',auf:function(){tab('heute');setTimeout(function(){var c=$('eveCard')||document.querySelector('[data-mod="evening"]');if(c)c.scrollIntoView({behavior:ruhig.matches?'auto':'smooth',block:'center'});},700);}},
-    heute:{name:'Heute',auf:function(){tab('heute');}},aktivitaeten:{name:'Aktivitäten',auf:function(){tab('akt');}},basecamp:{name:'Basecamp',auf:function(){tab('basis');}},
-    plan:{name:'Plan',auf:function(o){tab('plan');if(o&&o.datum)setTimeout(function(){planTag(o.datum,o.einheit);},ruhig.matches?250:1120);}},
-    einheit:{name:'Einheit',auf:function(o){tab('akt');setTimeout(function(){try{if(o.aktivitaet&&_resolveActivityAny(o.aktivitaet))gmOpenActivityPage(o.aktivitaet);else hinweis('Diese Einheit ist nicht mehr vorhanden.');}catch(e){melde(e);}},ruhig.matches?220:520);}},
-    zentrale:{name:'Mitteilungszentrale',auf:function(){ORVIA.mitteilungen.zentrale();}}
+    lab:K('Performance Lab','Leistung',1,'raum',null,{ersatz:function(){profil('lab');}}),
+    vo2lauf:K('VO₂max Laufen','Leistung',1,'karte',metrik('vo2max_running'),{sicht:'laufen'}),vo2rad:K('VO₂max Radfahren','Leistung',1,'karte',metrik('vo2max_cycling'),{sicht:'rad'}),
+    ausdauer:K('Ausdauer','Leistung',1,'raum',null,{sicht:'ausdauer',ersatz:function(){analyse('endurance');}}),leistung:K('FTP und Leistungswerte','Leistung',1,'karte',metrik('cycling_ftp'),{sicht:'rad'}),last:K('Trainingslast','Leistung',1,'karte',function(){openLoadSheet();}),ausdauerwert:K('Ausdauerwert','Leistung',1,'karte',metrik('endurance_score'),{sicht:'laufen'}),
+    analyse:K('Gesamtanalyse','Übersicht',2,'seite',function(){analyse('overview');}),'gesamt-ausdauer':{name:'Gesamtanalyse Ausdauer',modus:'seite',auf:function(){analyse('endurance');}},'gesamt-koerper':{name:'Gesamtanalyse Körper',modus:'seite',auf:function(){analyse('body');}},'gesamt-erholung':{name:'Gesamtanalyse Erholung',modus:'seite',auf:function(){analyse('recovery');}},
+    kennzahlen:K('Alle Kennzahlen','Übersicht',5,'seite',function(){tab('dash');gmOpenMetricsLibrary();}),
+    koerper:K('Körper und Muskeln','Körper',9,'raum',null,{ersatz:function(){analyse('body');}}),
+    erholung:K('Erholung','Erholung',8,'raum',null,{ersatz:function(){analyse('recovery');}}),batterie:K('Body Battery','Erholung',3,'karte',metrik('body_battery')),'batterie-raum':K('Energie','Erholung',3,'raum',null,{ersatz:metrik('body_battery')}),stress:K('Stress','Erholung',3,'karte',metrik('stress_avg')),bereitschaft:K('Trainingsbereitschaft','Erholung',3,'karte',metrik('training_readiness')),
+    schlaf:K('Schlaf','Erholung',7,'karte',metrik('sleep_duration_min')),hrv:K('Herzfrequenzvariabilität','Erholung',7,'karte',metrik('hrv_ms')),ruhepuls:K('Ruhepuls','Erholung',7,'karte',metrik('resting_hr')),
+    konto:K('Konto','Konto',4,'profil',function(){profil('account');}),garmin:K('Garmin und Geräte','Konto',4,'profil',function(){profil('connections');}),einstellungen:K('Einstellungen','Konto',4,'profil',function(){profil('settings');}),profil:K('Athletenprofil','Konto',4,'profil',function(){profil();}),
+    mitteilungen:K('Mitteilungen','Konto',4,'profil',function(){profil('notifications');}),
+    verlauf:K('Alle Aktivitäten','Training',5,'seite',function(){tab('akt');}),rekorde:K('Bestzeiten','Erfolge',10,'profil',function(){profil('bestTimes');}),medaillen:K('Medaillen','Erfolge',10,'profil',function(){profil('medals');}),meilensteine:K('Meilensteine','Erfolge',10,'profil',function(){profil('milestones');}),
+    ernaehrung:K('Ernährung','Ernährung',6,'karte',function(){gmOpenNutritionSheet();}),abendwerte:K('Abendwerte','Ernährung',6,'karte',formular('eve')),abend:K('Abend-Check-in','Ernährung',6,'karte',formular('eve')),
+    checkin:K('Morgen-Check-in','Körper',9,'karte',formular('morning')),
+    heute:{name:'Heute',modus:'seite',auf:function(){tab('heute');}},aktivitaeten:{name:'Aktivitäten',modus:'seite',auf:function(){tab('akt');}},basecamp:{name:'Basecamp',modus:'seite',auf:function(){tab('basis');}},
+    plan:{name:'Plan',modus:'seite',auf:function(o){tab('plan');if(o&&o.datum)setTimeout(function(){planTag(o.datum,o.einheit);},ruhig.matches?250:760);}},
+    einheit:{name:'Einheit',modus:'seite',auf:function(o){if(seite!=='akt'||offen)tab('akt');setTimeout(function(){try{if(o.aktivitaet&&_resolveActivityAny(o.aktivitaet)){try{ORVIA.see.einheit&&ORVIA.see.einheit(o.aktivitaet);}catch(e){}gmOpenActivityPage(o.aktivitaet);}else hinweis('Diese Einheit ist nicht mehr vorhanden.');}catch(e){melde(e);}},ruhig.matches?220:520);}},
+    zentrale:{name:'Mitteilungszentrale',modus:'karte',auf:function(){ORVIA.mitteilungen.zentrale();}}
   };
   function hinweis(t){try{if(typeof toast==='function')toast(t);else if(ORVIA.mitteilungen)ORVIA.mitteilungen.kurz(t);}catch(e){}}
   function planTag(datum,einheit){
@@ -190,11 +222,12 @@
         if(einheit!=null&&k<0){hinweis('Diese Einheit wurde geändert oder entfernt.');return false;}if(k>=0){openUnit(i,k,datum);return true;}return false;}
       hinweis('Dieser Tag liegt außerhalb der aktuellen Woche.');}catch(e){melde(e);}return false;
   }
-  function starte(id,o){                                     /* Ziel am Ort öffnen. Karten liegen über dem Raum, Seiten lösen ihn weich ab. */
-    var z=ZIELE[id];if(!z)return;
-    if(z.karte||!offen){try{z.auf(o||{});}catch(e){melde(e);}return;}
-    if(z.auf&&/profil\(/.test(String(z.auf))){pane.classList.add('geht');setTimeout(function(){try{z.auf(o||{});}catch(e){melde(e);}pane.classList.remove('geht');if(app)app.schliesse();},ruhig.matches?0:200);return;}
-    if(app)app.schliesse();try{z.auf(o||{});}catch(e){melde(e);}
+  function starte(id,o){                                     /* Ziel öffnen, wenn der Ort erreicht ist */
+    var z=ZIELE[id];if(!z)return;o=o||{};
+    if(z.modus==='raum'){if(o.ohneRaum&&z.ersatz)z.ersatz(o);return;}
+    if(z.modus==='karte'||!offen){try{z.auf(o);}catch(e){melde(e);}return;}
+    if(z.modus==='profil'){pane.classList.add('geht');setTimeout(function(){try{z.auf(o);}catch(e){melde(e);}pane.classList.remove('geht');if(app)app.schliesse();},ruhig.matches?0:160);return;}
+    if(app)app.schliesse();try{z.auf(o);}catch(e){melde(e);}
   }
   var lauf=0,herkunft=null;
   /** zu(ziel, {von, datum, aktivitaet, einheit, objekt, ort, direkt}) · direkt: ohne den Weg durchs Haus */
@@ -203,12 +236,12 @@
     if(document.body.classList.contains('profile-open')){try{closeProfile();}catch(e){}}
     try{if(document.querySelector('.sheet.on'))gmCloseSheets();}catch(e){}
     var objekt=o.objekt||(z&&z.objekt)||0;
-    if(!objekt&&!o.ort||o.direkt){if(offen&&app)app.schliesse();z.auf(o);return Promise.resolve(true);}
+    if(!objekt&&!o.ort||o.direkt||app&&app.ohneBild){if(offen&&app)app.schliesse();if(z)(z.modus==='raum'?z.ersatz:z.auf)(o);return Promise.resolve(!!z);}
     if(o.von&&o.von!=='basis'&&!offen)herkunft={seite:seite,y:window.scrollY,name:{heute:'Heute',plan:'Plan',akt:'Aktivitäten',dash:'Analyse'}[seite]||'Zurück'};
-    var Z={objekt:objekt,ort:o.ort||null},neu=!app;if(neu)wartet=Z;
+    var Z={objekt:objekt,ort:o.ort||null,sicht:z&&z.sicht},neu=!app;if(neu)wartet=Z;
     if(!offen)tab('basis');
-    return oeffne(Z).then(function(x){if(nr!==lauf||!x)return false;x.rueckweg(herkunft?herkunft.name:'');return Promise.resolve(x.erst).then(function(){if(nr!==lauf||!offen&&!fahrt)return false;return x.bringe({objekt:objekt,ort:o.ort});});}).then(function(da){return da&&angekommen(nr);})
-      .then(function(da){if(!da||nr!==lauf||!offen)return false;if(id==='medaillen'&&o.von){neueMedaille(o.von==='mitteilung',nr);return true;}if(z&&!o.nurOrt){if(z.karte)starte(id,o);else return new Promise(function(r){setTimeout(function(){if(nr===lauf&&offen)starte(id,o);r(true);},ruhig.matches?0:360);});}return true;}).catch(function(e){melde(e);if(nr===lauf&&z)z.auf(o);return false;});
+    return oeffne(Z).then(function(x){if(nr!==lauf||!x)return false;x.rueckweg(herkunft?herkunft.name:'');return Promise.resolve(x.erst).then(function(){if(nr!==lauf||!offen&&!fahrt)return false;return x.bringe({objekt:objekt,ort:o.ort,sicht:z&&z.sicht});});}).then(function(da){return da&&angekommen(nr);})
+      .then(function(da){if(!da||nr!==lauf||!offen)return false;if(id==='medaillen'&&o.von){neueMedaille(o.von==='mitteilung',nr);return true;}if(z&&!o.nurOrt&&z.modus!=='raum'){if(z.karte)starte(id,o);else return new Promise(function(r){setTimeout(function(){if(nr===lauf&&offen)starte(id,o);r(true);},ruhig.matches?0:240);});}return true;}).catch(function(e){melde(e);if(nr===lauf&&z)(z.modus==='raum'?z.ersatz:z.auf)(o);return false;});
   }
   /* Steht die Kamera schon am Ziel, ist der Weg im Haus sofort fertig. Die Karte wartet trotzdem, bis die Seite gewechselt hat. */
   function angekommen(nr){return new Promise(function(r){(function pruefe(){if(nr!==lauf)r(false);else if(offen&&!fahrt)r(true);else if(!fahrt)r(false);else setTimeout(pruefe,40);})();});}
@@ -226,15 +259,17 @@
   document.addEventListener('visibilitychange',function(){if(!app||!offen)return;if(document.hidden)app.aus();else if(!document.body.classList.contains('profile-open'))app.an().catch(melde);});
   /* Kontowechsel oder Abmelden: keine fremden Erfolge, keine alten Ziele */
   var konto=null;function werIst(){return (ORVIA.user&&ORVIA.user.id)||null;}konto=werIst();
-  function pruefeKonto(){var k=werIst();if(k!==konto){konto=k;lauf++;herkunft=null;wartet=null;if(app){app.rueckweg('');app.schliesse();app.medaillenNeu();}try{window.dispatchEvent(new CustomEvent('orvia:konto',{detail:{an:!!k}}));}catch(e){}}}
-  ['orvia:auth-ready','orvia:hydration-start','orvia:hydration-end','orvia:activity-updated'].forEach(function(n){window.addEventListener(n,function(){pruefeKonto();if(app&&offen&&!app.gewaehlt)app.medaillenNeu();});});
+  function pruefeKonto(){var k=werIst();if(k!==konto){konto=k;lauf++;herkunft=null;wartet=null;if(ORVIA.raumwerte)ORVIA.raumwerte.leere();if(app){app.rueckweg('');app.schliesse();app.medaillenNeu();app.kontoNeu();}try{window.dispatchEvent(new CustomEvent('orvia:konto',{detail:{an:!!k}}));}catch(e){}}}
+  ['orvia:auth-ready','orvia:hydration-start','orvia:hydration-end','orvia:activity-updated'].forEach(function(n){window.addEventListener(n,function(){pruefeKonto();if(app&&offen&&!app.gewaehlt){app.medaillenNeu();app.werteNeu();}});});
+  window.addEventListener('orvia:eingetragen',function(){if(app)app.werteNeu();});
+  (function(){var f=window.gmStashResolved,t=0;if(typeof f==='function')window.gmStashResolved=function(){var r=f.apply(this,arguments);clearTimeout(t);t=setTimeout(function(){if(app&&offen)app.werteNeu();},120);return r;};})();
   /* ---------------------------------------------------------------- Haus auf Heute */
   var hk=document.createElement('button');hk.type='button';hk.id='hausknopf';hk.hidden=true;hk.setAttribute('aria-label','Zum Basecamp');hk.innerHTML='<span>Basecamp</span>';document.body.appendChild(hk);
   hk.onclick=function(){lauf++;herkunft=null;tab('basis');};
   function hausknopf(){
     var an=seite==='heute'&&!fahrt&&welt()&&scrollY<70&&!document.body.classList.contains('profile-open')&&!html.classList.contains('orvia-gated'),h=null;if(an)try{h=S.hausLage();}catch(e){}
-    if(!h||h.y<80){hk.hidden=true;return;}hk.hidden=false;hk.style.width=Math.max(72,h.w)+'px';hk.style.height=Math.max(60,h.w*.62)+'px';hk.style.transform='translate3d('+Math.max(0,h.x-Math.max(72,h.w)*.62).toFixed(1)+'px,'+(h.y-Math.max(60,h.w*.62)*.62).toFixed(1)+'px,0)';
-    html.style.setProperty('--haus-y',Math.round(h.y+h.w*.16)+'px');
+    if(!h||h.y<80){hk.hidden=true;return;}hk.hidden=false;hk.style.width=Math.max(120,h.w)+'px';hk.style.height=Math.max(72,h.w*.52)+'px';hk.style.transform='translate3d('+Math.max(0,h.x-Math.max(120,h.w)*.5).toFixed(1)+'px,'+(h.y-Math.max(72,h.w*.52)*.70).toFixed(1)+'px,0)';
+    html.style.setProperty('--haus-y',Math.round(h.y+h.w*.21)+'px');
   }
   var hq=0;function hausbald(){if(!hq)hq=requestAnimationFrame(function(){hq=0;hausknopf();});}
   ['scroll','resize','orvia:welt-bereit','orvia:launch-finish'].forEach(function(n){window.addEventListener(n,hausbald,{passive:true});});

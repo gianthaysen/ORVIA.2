@@ -32,6 +32,7 @@
   function einheit(id){return /_min$/.test(id)?'':EINHEIT[id]!=null?EINHEIT[id]:String((GM_METRIC_DEFS[id]||{}).unit||'').trim();}
   function datum(d,lang){return new Date(d+'T12:00').toLocaleDateString('de-DE',lang?{weekday:'short',day:'numeric',month:'long',year:d.slice(0,4)===todayStr().slice(0,4)?undefined:'numeric'}:{day:'numeric',month:'short'});}
   function diff(id,v){return (v>0?'+':v<0?'−':'±')+zahl(id,Math.abs(v));}
+  root.ORVIA.kennzahl.reihe=hole;root.ORVIA.kennzahl.zahl=zahl;root.ORVIA.kennzahl.einheit=einheit;
   /* ---------------------------------------------------------------- Aufbau */
   var alt=root.openMetric;
   root.openMetric=function(key,sel){

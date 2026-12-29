@@ -144,7 +144,7 @@
   /* Einzige Quelle für Bildlage und Kamera. Längen in Bildbreiten, gemessen im Panorama (1,30 × 1,42).
      js/gipfelweg.js rechnet ausschließlich mit VIEW.place(). apex wird aus der Geometrie des Renderers
      bestätigt; der Startwert gilt, bis der Worker bereit ist, und für das Standbild. */
-  const VIEW={wide:1.30,ratio:1.42,home:{x:.035,y:0,zoom:1},plan:{x:.4058,y:0,zoom:1.9},apex:[.7594,.3131],haus:[.1924,1.0378],ms:1000,
+  const VIEW={wide:1.30,ratio:1.42,home:{x:.035,y:0,zoom:1},plan:{x:.4058,y:0,zoom:1.9},apex:[.7594,.3131],haus:[.2753,1.0236],ms:520,
     place([X,Y]){const p=VIEW.plan;return [(X-p.x)*p.zoom,(Y-p.y)*p.zoom]}}
   const WIDE=VIEW.wide
   function home(){
@@ -721,7 +721,7 @@
     /** Linker Rand des sichtbaren Ausschnitts in Bildbreiten */
     blickX:canvasX,
     /** Lage des Hauses im aktuellen Bild, in CSS-Pixeln des Bildschirms (nur Heute, ohne Scrollen) */
-    hausLage(){if(!layer.clientWidth||detail||inPlan)return null;const w=layer.clientWidth,x=canvasX();return {x:layer.getBoundingClientRect().left+(VIEW.haus[0]-x)*w,y:VIEW.haus[1]*w,w:w*.24}},get travelling(){return !!trip},get progress(){return rig?(rig[0].currentTime||0)/VIEW.ms:0},
+    hausLage(){if(!layer.clientWidth||detail||inPlan)return null;const w=layer.clientWidth,x=canvasX();return {x:layer.getBoundingClientRect().left+(VIEW.haus[0]-x)*w,y:VIEW.haus[1]*w,w:w*.46}},get travelling(){return !!trip},get progress(){return rig?(rig[0].currentTime||0)/VIEW.ms:0},
     get state(){return {inPlan,reading,renderWidth:canvas.width,renderHeight:canvas.height,ready:!!scene,failed,freeze,step,intro,scroll,env,stats:scene&&scene.stats}}
   }
   window.ORVIA=window.ORVIA||{};window.ORVIA.summit=api

@@ -1,4 +1,4 @@
-/* ORVIA · Aktivitäten: Einheit auf dem Wasser wählen (v8-541)
+/* ORVIA · Aktivitäten: Einheit auf dem Wasser wählen (v8-542)
    Ergänzt die bestehende Seite um den Blick auf den See. Liste, Filter, Suche und Details bleiben unverändert. */
 (function(){
   'use strict';
@@ -15,17 +15,21 @@
     var vm={};try{vm=activityDetailViewModel(a)||{};}catch(e){}
     var w=[];try{w=gmActCardKpis(a,vm).filter(function(c){return c[0]!=='—';}).slice(0,3);}catch(e){}
     var tag='';try{tag=vm.date?(typeof fmtDate==='function'?fmtDate(vm.date):vm.date):'';}catch(e){}
-    k.innerHTML='<button type="button" class="see-pfeil" data-see="1" aria-label="Ältere Einheit"'+(i>=l.length-1?' disabled':'')+'><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6 8.5 12l6 6"/></svg></button>'+
-      '<button type="button" class="see-einheit" aria-description="Öffnet die Einheit"><b>'+esc(vm.title||vm.sportLabel||'Einheit')+'</b><span>'+esc(tag)+'</span><span class="see-werte">'+w.map(function(c){return '<i>'+esc(c[0])+'</i>';}).join('')+'</span></button>'+
-      '<button type="button" class="see-pfeil" data-see="-1" aria-label="Neuere Einheit"'+(i<=0?' disabled':'')+'><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg></button>';
-    var key=id(a)+'|'+(ORVIA.user&&ORVIA.user.id||'');if(key!==gezeigt||neu){gezeigt=key;var r=strecke(a),n=SEE.waehle({route:r,puls:+(vm.avgHr||(a.summary||{}).avgHr)||0});k.dataset.gps=n?'1':'0';}
+    var W=strecke(a),gps=!!W,ende='';try{var z=W&&W[W.length-1];ende=W?W.length+':'+(Array.isArray(z)?z.join():JSON.stringify(z)):'';}catch(e){}
+    k.innerHTML='<div class="see-reihe"><button type="button" class="see-pfeil" data-see="1" aria-label="Ältere Einheit"'+(i>=l.length-1?' disabled':'')+'><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 6 8.5 12l6 6"/></svg></button>'+
+      '<button type="button" class="see-einheit" aria-description="Öffnet die Einheit"><b>'+esc(vm.title||vm.sportLabel||'Einheit')+'</b><span>'+esc(tag)+(gps?'':(tag?' · ':'')+'ohne GPS-Strecke')+'</span></button>'+
+      '<button type="button" class="see-pfeil" data-see="-1" aria-label="Neuere Einheit"'+(i<=0?' disabled':'')+'><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg></button></div>'+
+      '<div class="see-werte">'+w.map(function(c){return '<span><b>'+esc(c[0])+'</b>'+(c[1]?'<small>'+esc(c[1])+'</small>':'')+'</span>';}).join('')+'</div>'+
+      '<div class="see-los"><button type="button" data-auf="details">Details<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg></button>'+(gps?'<button type="button" data-auf="karte">Karte öffnen</button>':'')+'</div>';
+    var key=id(a)+'|'+(ORVIA.user&&ORVIA.user.id||'')+'|'+ende;if(key!==gezeigt||neu){gezeigt=key;var n=SEE.waehle({route:W,puls:+(vm.avgHr||(a.summary||{}).avgHr)||0});k.dataset.gps=n?'1':'0';}
   }
+  function zurKarte(n){var m=document.querySelector('#gmActPage :is(.ax-vroute,.route-map,.pl-route)');if(m)m.scrollIntoView({block:'center',behavior:'auto'});else if(n<12)setTimeout(function(){zurKarte(n+1);},60);}
   function schritt(d){var l=liste(),i=l.findIndex(function(a){return id(a)===akt;})+d;if(i<0||i>=l.length)return;akt=id(l[i]);zeige();}
   function einbau(){
     if(!SEE.passt()){var x=host.querySelector('.see-held');if(x)x.remove();return;}
     if(!host.querySelector('.hdr')||host.querySelector('.see-held')){if(host.querySelector('.see-held'))zeige();return;}
-    var h=document.createElement('section');h.className='see-held';h.setAttribute('aria-label','Gewählte Einheit');h.innerHTML='<div class="see-karte" aria-live="polite"></div>';host.querySelector('.hdr').after(h);
-    h.addEventListener('click',function(e){var p=e.target.closest('[data-see]');if(p)return schritt(+p.dataset.see);if(e.target.closest('.see-einheit')&&akt)gmOpenActivityPage(akt);});
+    var h=document.createElement('section');h.className='see-held noswipe';h.setAttribute('data-noswipe','');h.setAttribute('aria-label','Gewählte Einheit');h.innerHTML='<div class="see-karte" aria-live="polite"></div>';host.querySelector('.hdr').after(h);
+    h.addEventListener('click',function(e){var p=e.target.closest('[data-see]');if(p)return schritt(+p.dataset.see);var b=e.target.closest('[data-auf]');if((b||e.target.closest('.see-einheit'))&&akt){gmOpenActivityPage(akt);if(b&&b.dataset.auf==='karte')zurKarte(0);}});
     var x0=null,y0=0;h.addEventListener('touchstart',function(e){x0=e.touches[0].clientX;y0=e.touches[0].clientY;},{passive:true});
     h.addEventListener('touchend',function(e){if(x0==null)return;var dx=e.changedTouches[0].clientX-x0,dy=e.changedTouches[0].clientY-y0;x0=null;if(Math.abs(dx)>44&&Math.abs(dx)>Math.abs(dy)*1.6)schritt(dx<0?1:-1);},{passive:true});
     zeige();

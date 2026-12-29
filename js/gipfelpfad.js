@@ -1,5 +1,6 @@
-// ORVIA Gipfelpfad 05. Fotorealistischer Renderer im Worker. Berggeometrie unverändert aus 02.2.
-// Seit v8-541 steht das Basecamp am Ufer: gleiche Maße, gleicher Standort und gleiche Drehung wie in der 3D-Szene.
+// ORVIA Gipfelpfad 06. Fotorealistischer Renderer im Worker. Berggeometrie unverändert aus 02.2.
+// Das Basecamp am Ufer (v8-542) ist ein freigestelltes Bild der 3D-Szene, aus der App-Kamera und im selben Licht gerechnet.
+// Ein einfacher Baukörper mit gleichen Maßen wirft den Schatten und das Spiegelbild. Solange das Bild lädt, ist er zu sehen.
 'use strict'
 const cv=new OffscreenCanvas(2,2),gl=cv.getContext('webgl2',{alpha:false,antialias:false,depth:false,preserveDrawingBuffer:false,powerPreference:'high-performance'})
 function fail(msg){throw Error(msg)}
@@ -105,10 +106,12 @@ function valley(x,z){
  return z<=2.65?bank:bank+(min(.174,.12+.04*(z-2.65)+.012*fractal(x*6,z*4))-bank)*min(1,(z-2.65)*1.6)
 }
 // Bauplatz des Basecamps: nur die Bodenfläche wird eben, der Berg bleibt unverändert
-const CAMP={x:-.385,z:2.43,y:.134,r:.078,turn:-.137}
-const hausU=(x,z)=>(x-CAMP.x)*cos(CAMP.turn)-(z-CAMP.z)*sin(CAMP.turn),hausV=(x,z)=>(x-CAMP.x)*sin(CAMP.turn)+(z-CAMP.z)*cos(CAMP.turn)
-function site(x,z){const u=hausU(x,z),v=hausV(x,z),e=hypot(max(0,-.132-u)/.085+max(0,u-.108)/.032,max(0,-.082-v)/.05+max(0,v-.30)/.06),t=max(0,min(1,1-e));return valley(x,z)*(1-t*t*(3-2*t))+CAMP.y*t*t*(3-2*t)}
-const imWeg=(x,z)=>{const u=hausU(x,z),v=hausV(x,z);return u>-.135&&u<.125&&v>-.10&&v<.33},frei=(x,z)=>imWeg(x,z)?-1:site(x,z)
+const HS=.0145,GR=HS/.0105,CAMP={x:-.30,z:2.45,y:.134,r:.078*GR,turn:-.137}
+const hausU=(x,z,C=CAMP)=>(x-C.x)*cos(C.turn)-(z-C.z)*sin(C.turn),hausV=(x,z,C=CAMP)=>(x-C.x)*sin(C.turn)+(z-C.z)*cos(C.turn)
+function site(x,z,C=CAMP,g=GR){const u=hausU(x,z,C)/g,v=hausV(x,z,C)/g,e=hypot(max(0,-.132-u)/.085+max(0,u-.108)/.032,max(0,-.082-v)/.05+max(0,v-.30)/.06),t=max(0,min(1,1-e));return valley(x,z)*(1-t*t*(3-2*t))+C.y*t*t*(3-2*t)}
+const imWeg=(x,z,C=CAMP,g=GR)=>{const u=hausU(x,z,C)/g,v=hausV(x,z,C)/g;return u>-.135&&u<.125&&v>-.10&&v<.33}
+// Der Bauplatz bis v8-541 bestimmt weiter, welche Steine und Bäume entstehen. So bleibt der übrige Wald Baum für Baum gleich.
+const ALT={x:-.385,z:2.43,y:.134,turn:-.137},frei=(x,z)=>imWeg(x,z,ALT,1)?-1:site(x,z,ALT,1)
 sheet(552,318,(i,j)=>{let x=4.8*i-2.4,z=.45+j*3.13;return [x,site(x,z),z]})
 const waterStart=np
 sheet(1,1,(i,j)=>[i*2.3-1.15,.107,.85+j*1.78],0)
@@ -116,6 +119,7 @@ const stoneIndex=ni,stoneStart=np
 for(let k=0;k<2800;k++){
  let x=2.9*rand()-1.45,z=.9+rand()*1.97,y=frei(x,z),r=.002+.018*rand()**5
  if(y<.098||rand()>.42+fractal(x*6,z*6))continue
+ y=imWeg(x,z)?-9:site(x,z)
  let t=np
  for(let j=0;j<7;j++){
  let a=j*6.283/7,s=r*(.77+.47*rand())
@@ -313,7 +317,7 @@ function texture(unit,format,w,h,data,o={}){
  return t
 }
 const RGBA8=[gl.RGBA8,gl.RGBA,gl.UNSIGNED_BYTE],HDR=[gl.RGBA16F,gl.RGBA,gl.HALF_FLOAT],SKYF=[gl.RGBA16F,gl.RGBA,gl.FLOAT],DEPTH=[gl.DEPTH_COMPONENT24,gl.DEPTH_COMPONENT,gl.UNSIGNED_INT]
-const U={rock:1,snowy:2,shade:3,skymap:4,mirrorT:5,forest:6,forest2:7,color:8,depthT:9,accum:10,glare:11}
+const U={rock:1,snowy:2,shade:3,skymap:4,mirrorT:5,forest:6,forest2:7,color:8,depthT:9,accum:10,glare:11,haus:12}
 texture(U.rock,RGBA8,512,512,rockTile,{mip:1,s:gl.REPEAT,t:gl.REPEAT})
 texture(U.snowy,RGBA8,512,512,snowTile,{mip:1,s:gl.REPEAT,t:gl.REPEAT})
 
@@ -461,7 +465,7 @@ void main(){
  vec3 amb=ambient(Nf)*occ+bounce*(.5-.5*Nf.y)*occ;
  vec3 c=alb*(direct+amb);
  // warmes Licht aus den Glasgiebeln auf Schnee und Boden
- {vec3 g=(W-glut.xyz)/.0105,ax=vec3(sin(-.137),0.,cos(-.137));float al=dot(g,ax),s=sign(al);g-=ax*s*5.2;float r2=dot(g,g);if(r2<900.&&abs(al)>4.5){g/=sqrt(r2);c+=alb*vec3(1.,.60,.30)*glut.w*max(0.,dot(Nf,-g)*.75+.25)*pow(max(0.,dot(g,ax)*s),1.4)/(r2*.22+2.5);}}
+ {vec3 g=(W-glut.xyz)/.0145,ax=vec3(sin(-.137),0.,cos(-.137));float al=dot(g,ax),s=sign(al);g-=ax*s*5.2;float r2=dot(g,g);if(r2<900.&&abs(al)>4.5){g/=sqrt(r2);c+=alb*vec3(1.,.60,.30)*glut.w*max(0.,dot(Nf,-g)*.75+.25)*pow(max(0.,dot(g,ax)*s),1.4)/(r2*.22+2.5);}}
  float F=.028+.35*pow(1.-max(0.,dot(Nf,V)),5.)*(1.-rough);
  c+=sunC*vis*ggx(Nf,V,L,rough)*(F*3.14159);
  c+=F*.55*dome(normalize(reflect(-V,Nf)*vec3(1.,1.,1.)+vec3(0.,.15,0.)))*occ*(1.-rough);
@@ -581,7 +585,7 @@ void main(){
  col=vec4(c,1.);}`)
 
 /* ------------- Basecamp. Giebelbau in Fernsicht, Schatten und Spiegelbild. Die Nahansicht rechnet hut.js. */
-const houseData=[],HS=.0105
+const houseData=[]
 {
  const co=cos(CAMP.turn),si=sin(CAMP.turn)
  const quad=(a,b,c,d,m)=>{const u=[b[0]-a[0],b[1]-a[1],b[2]-a[2]],v=[d[0]-a[0],d[1]-a[1],d[2]-a[2]];let n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];const l=hypot(...n);n=n.map(q=>q/l)
@@ -616,6 +620,16 @@ void main(){if(shadow){col=vec4(1.);return;}if(mirror&&W.y<.106)discard;
   c=mix(vec3(1.,.55,.22)*(mix(.16,.36,dark)+.8*(1.-dark)*(1.-smoothstep(.04,.2,L.y)))*raum*mix(.12,1.,smoothstep(.05,.05+px+.03,po)),dome(normalize(reflect(-V,n)+vec3(0.,.1,0.))),F*.8);}
  col=vec4(veil(c,W),1.);}`)
 
+// Hausbild: Fläche parallel zur Bildebene durch die Hausmitte. Werte in Metern, dieselben wie in aussen.json der 3D-Szene.
+const HB=[-19,14.5,-5.2,11.5],BILD=program(`out vec2 u;out vec3 W;void main(){vec2 c=vec2(gl_VertexID==1||gl_VertexID==2||gl_VertexID==4?1.:0.,gl_VertexID==2||gl_VertexID==4||gl_VertexID==5?1.:0.);u=vec2(c.x,1.-c.y);
+ W=vec3(${CAMP.x.toFixed(4)}+mix(${HB[0].toFixed(2)},${HB[1].toFixed(2)},c.x)*${HS.toFixed(5)},${CAMP.y.toFixed(4)}+mix(${HB[2].toFixed(2)},${HB[3].toFixed(2)},c.y)*${HS.toFixed(5)},${CAMP.z.toFixed(4)});gl_Position=project(W);}`,`
+in vec2 u;in vec3 W;out vec4 col;uniform sampler2D haus;uniform float exposure;
+void main(){vec4 t=texture(haus,u,-.5);if(t.a<.004)discard;col=vec4(pow(t.rgb/t.a,vec3(2.2))*3./exposure,t.a);}`)
+let hausBild='',hausT=null
+async function ladeHaus(n){if(n===hausBild)return;try{const a=await fetch(new URL('../assets/summit/haus-'+n+'.webp',self.location.href));if(!a.ok)throw Error(a.status);const b=await createImageBitmap(await a.blob(),{premultiplyAlpha:'premultiply'})
+ gl.activeTexture(gl.TEXTURE0+U.haus);const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,b);b.close();gl.generateMipmap(gl.TEXTURE_2D);for(const [k,v] of [[gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v)
+ if(hausT)gl.deleteTexture(hausT);hausT=t;hausBild=n}catch{}}                  // ohne Netz bleibt das bisherige Bild oder der einfache Baukörper
+
 /* ================================================================ Puffer */
 const vb=(loc,data,n,type=gl.FLOAT,norm=false,stride=0,off=0,buf)=>{const b=buf||gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);if(!buf)gl.bufferData(gl.ARRAY_BUFFER,data,gl.STATIC_DRAW);gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,n,type,norm,stride,off);return b}
 const land=gl.createVertexArray();gl.bindVertexArray(land)
@@ -639,7 +653,7 @@ const wood=[];{
   const x=r()*2.3-1.15,z=1.0+r()*1.7,y=valley(x,z);if(y<.1115||y>.150||noise(x*13,z*13)<.12||abs(x)<.30&&z>1.9&&r()<.6)continue
   const t=r();wood.push([x,y-.0015,z,.007+.013*t*t,10+(r()<.5?1:0),r()<.5?-1:1,r(),1+.35*r()])
  }
- for(let i=wood.length;i--;){const w=wood[i],d=hypot(w[0]-CAMP.x,w[2]-CAMP.z);if(d<CAMP.r-.012||imWeg(w[0],w[2])||w[2]>CAMP.z&&w[2]<CAMP.z+.45&&abs(w[0]-CAMP.x-(w[2]-CAMP.z)*.30)<.115)wood.splice(i,1);else if(d<CAMP.r+.06)w[1]=site(w[0],w[2])-.003}   // Haus und Blick darauf bleiben frei
+ for(let i=wood.length;i--;){const w=wood[i],d=hypot(w[0]-CAMP.x,w[2]-CAMP.z);if(d<CAMP.r-.012||imWeg(w[0],w[2])||w[2]>CAMP.z-.06&&w[2]<CAMP.z+.9&&abs(w[0]-CAMP.x*(3.7-w[2])/(3.7-CAMP.z)-.02)<.24)wood.splice(i,1);else if(d<CAMP.r+.16||hypot(w[0]-ALT.x,w[2]-ALT.z)<.2)w[1]=site(w[0],w[2])-.003}   // Haus und Blick darauf bleiben frei
  wood.sort((a,b)=>b[2]-a[2])
 }
 const woodV=gl.createVertexArray();gl.bindVertexArray(woodV)
@@ -727,7 +741,8 @@ async function paint(data){
   use(LAND,mir,sh,tileV);gl.uniform4i(LAND.loc('limits'),mountainEnd,waterStart,stoneStart,treeStart);gl.bindVertexArray(land)
   gl.drawElements(gl.TRIANGLES,lakeFirst,gl.UNSIGNED_INT,0);gl.drawElements(gl.TRIANGLES,(season.winter>.44?treeIndex:triCount)-stoneIndex,gl.UNSIGNED_INT,stoneIndex*4)
   use(WOOD,mir,sh,tileV);gl.bindVertexArray(woodV);gl.drawArraysInstanced(gl.TRIANGLES,0,6,wood.length)
-  use(HOUSE,mir,sh,tileV);gl.bindVertexArray(houseV);gl.drawArrays(gl.TRIANGLES,0,houseN)
+  if(mir||sh||!hausT){use(HOUSE,mir,sh,tileV);gl.bindVertexArray(houseV);gl.drawArrays(gl.TRIANGLES,0,houseN);return}
+  use(BILD,0,0,tileV);bind(U.haus,hausT);gl.uniform1f(BILD.loc('exposure'),exposure);gl.bindVertexArray(empty);gl.disable(gl.DEPTH_TEST);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.drawArrays(gl.TRIANGLES,0,6);gl.disable(gl.BLEND);gl.enable(gl.DEPTH_TEST)
  }
  function backdrop(mir,tileV){gl.depthMask(false);gl.disable(gl.DEPTH_TEST);use(SKY,mir,0,tileV);gl.bindVertexArray(empty);gl.drawArrays(gl.TRIANGLES,0,3);gl.enable(gl.DEPTH_TEST);gl.depthMask(true)}
  const unbind=(...u)=>{for(const k of u){gl.activeTexture(gl.TEXTURE0+k);gl.bindTexture(gl.TEXTURE_2D,null)}},bind=(u,t)=>{gl.activeTexture(gl.TEXTURE0+u);gl.bindTexture(gl.TEXTURE_2D,t)}
@@ -777,7 +792,7 @@ let newest=null,working=false
 self.onmessage=async({data})=>{
  if('hold' in data){hold=data.hold;if(!hold)wakers.splice(0).forEach(r=>r());return}
  newest=data;if(working)return;working=true
- try{while(newest){const job=newest,t=performance.now(),parts=await paint(job);if(!parts)continue
+ try{while(newest){const job=newest,t=performance.now(),parts=(await ladeHaus((job.season.winter>.5?'winter':'sommer')+'-'+job.period),await paint(job));if(!parts)continue
   if(newest===job)newest=null
   self.postMessage({id:job.id,parts,width:job.width,height:job.height,ms:performance.now()-t},parts.map(p=>p.image))}}
  catch(e){setTimeout(()=>{throw e})}
@@ -785,4 +800,4 @@ self.onmessage=async({data})=>{
 }
 // Höchster sichtbarer Punkt des Bergs aus Sicht der Startkamera (Sehhöhe .26, Abstand 3,7)
 let apex=null;{let top=-1e9;for(let i=0;i<mountainEnd;i++){const d=3.7-pts[3*i+2],y=(pts[3*i+1]-.26)/d;if(d>.5&&y>top){top=y;apex=[pts[3*i],pts[3*i+1],pts[3*i+2]]}}}
-loadForest().then(()=>self.postMessage({apex,path,haus:[CAMP.x,CAMP.y+2.4*HS,CAMP.z],stats:{name:'Gipfelpfad 05',trees:wood.length}}),e=>setTimeout(()=>{throw e}))
+loadForest().then(()=>self.postMessage({apex,path,haus:[CAMP.x-2*HS,CAMP.y+2.4*HS,CAMP.z],stats:{name:'Gipfelpfad 06',trees:wood.length}}),e=>setTimeout(()=>{throw e}))

@@ -1,0 +1,82 @@
+/* ORVIA · Werte in den Räumen (v8-542)
+   Liefert je Raum genau das, was am Gegenstand steht: Leitwert, Verlauf, nächste Aktion. Gelesen wird nur aus den vorhandenen
+   Messwerten, Einheiten und Einträgen. Nichts wird ergänzt, geglättet oder hochgerechnet. Fehlt etwas, steht das da.
+   Zeichnen übernimmt js/basecamp/werte.js, die Wege js/weg.js. */
+(function(root){
+  'use strict';
+  root.ORVIA=root.ORVIA||{};
+  var TAG=864e5,AUSDAUER=['running','cycling','swimming','triathlon','rowing','hiking','walking'];
+  /* ---- reine Rechenteile, einzeln geprüft */
+  function iso(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+  function plus(s,n){var d=new Date(s+'T12:00');d.setDate(d.getDate()+n);return iso(d);}
+  function montag(s){var d=new Date(s+'T12:00');return plus(s,-((d.getDay()+6)%7));}
+  /* n abgeschlossene Wochen plus laufende Woche. Wochen vor der ersten Einheit fehlen, Wochen ohne Einheit danach sind Ruhewochen.
+     Einheiten ohne Dauer machen eine Woche unvollständig, sie werden nicht geschätzt. */
+  function wochen(liste,heute,n,sport){
+    var jetzt=montag(heute),W={},erste=null;
+    (liste||[]).forEach(function(a){if(!a||a.status!=='completed')return;var s=a.sportId,t=String(a.startedAt||'').slice(0,10);if(!t||t>heute)return;if(sport?s!==sport:AUSDAUER.indexOf(s)<0)return;
+      var m=montag(t),w=W[m]||(W[m]={sek:0,n:0,ohne:0,sport:{}}),d=+a.durationSeconds;if(erste===null||m<erste)erste=m;w.n++;if(d>0){w.sek+=d;w.sport[s]=(w.sport[s]||0)+d;}else w.ohne++;});
+    var o=[];for(var i=n;i>=0;i--){var k=plus(jetzt,-7*i),w=W[k];o.push({von:k,bis:plus(k,6),laeuft:i===0,min:erste===null||k<erste?null:Math.round((w?w.sek:0)/60),einheiten:w?w.n:0,ohneDauer:w?w.ohne:0,sport:w?w.sport:{}});}
+    return o;}
+  root.ORVIA.raumwerte={wochen:wochen,montag:montag,plus:plus};
+  if(typeof document==='undefined')return;
+  var KZ=root.ORVIA.kennzahl||{},NAME={running:'Laufen',cycling:'Radfahren',swimming:'Schwimmen',gym:'Kraft',triathlon:'Triathlon',rowing:'Rudern',hiking:'Wandern',walking:'Gehen'};
+  function dauer(m){m=Math.round(m);var h=Math.floor(m/60),r=m%60;return h?h+' h'+(r?' '+r+' min':''):r+' min';}
+  function tag(d,jahr){return new Date(d+'T12:00').toLocaleDateString('de-DE',jahr||d.slice(0,4)!==todayStr().slice(0,4)?{day:'numeric',month:'short',year:'numeric'}:{day:'numeric',month:'short'});}
+  function wann(d){var t=todayStr();return d===t?'heute':d===plus(t,-1)?'gestern':tag(d);}
+  function gm(id){try{return gmMetric(id);}catch(e){return null;}}
+  function reihe(id,tage){return KZ.reihe?KZ.reihe(id,tage).then(function(p){var ab=KZ.tagzahl(todayStr())-tage+1;return p.filter(function(x){return x[0]>=ab;});}):Promise.resolve([]);}
+  function einheiten(){try{return listActivitiesUnified(2000)||[];}catch(e){return [];}}
+  function zahl(v,s){return v==null?'—':(+v).toLocaleString('de-DE',{maximumFractionDigits:s||0});}
+  function kurz(id,name,einheit,ziel){var m=gm(id);return {name:name,wert:m&&m.value!=null?zahl(m.value):'—',einheit:einheit,wann:m&&m.metricDate?wann(m.metricDate):'',ziel:ziel};}
+  function verlauf(id,tage,o){return reihe(id,tage).then(function(p){var m=null;if(!p.length){m=gm(id);if(m&&m.value!=null){var t=m.metricDate||todayStr();p=[[KZ.tagzahl(t),+m.value,t]];o.alt=true;}}
+      var l=p[p.length-1],e=p[0],d=l&&p.length>1?l[1]-e[1]:null;
+      return {id:id,punkte:p,letzter:l||null,delta:d==null?'':(d>0?'+':d<0?'−':'±')+KZ.zahl(id,Math.abs(d))+' seit '+tag(e[2])};});}
+  function jaehrlich(n){return n>=365?'12 Monate':n>=180?'6 Monate':n>=90?'3 Monate':n+' Tage';}
+  var LEER={vo2max_running:'Noch keine Schätzung. Deine Uhr liefert sie nach einigen Läufen mit Puls.',vo2max_cycling:'Noch keine Schätzung. Sie braucht Fahrten mit Leistungsmesser und Puls.',hrv_ms:'Noch keine Nachtwerte vorhanden.',body_battery:'Noch kein Wert von deiner Uhr.',sleep_duration_min:'Noch keine Nacht aufgezeichnet.'};
+  function kurve(id,tage,o){return verlauf(id,tage,o).then(function(v){return Object.assign({wert:v.letzter?KZ.zahl(id,v.letzter[1]):'—',delta:v.delta,wann:v.letzter?wann(v.letzter[2]):'',leer:v.letzter?'':LEER[id]||'Noch keine Messung vorhanden.',graf:v.punkte.length>1?{art:'linie',id:id,p:v.punkte,tage:tage}:null},o);});}
+  /* ---------------------------------------------------------------- je Raum */
+  var zeit={},sportfilter='';
+  function ausdauer(){
+    var A=einheiten(),w=wochen(A,todayStr(),8,sportfilter||null),v=w.slice(0,8),l=v[7],k=v[6],da=v.filter(function(x){return x.min!=null;}),S={};
+    A.forEach(function(a){if(a&&a.status==='completed'&&AUSDAUER.indexOf(a.sportId)>=0)S[a.sportId]=1;});var arten=AUSDAUER.filter(function(s){return S[s];});
+    var d=l.min!=null&&k.min!=null?l.min-k.min:null,hat=da.length>0;
+    return {name:'Trainingszeit',wert:hat?dauer(l.min||0):'—',delta:d==null?'':(d>0?'+':d<0?'−':'±')+dauer(Math.abs(d))+' zur Vorwoche',wann:hat?tag(l.von)+' bis '+tag(l.bis):'',
+      leer:hat?'':'Nach deiner ersten vollen Trainingswoche steht hier dein Umfang.',graf:hat?{art:'wochen',w:v}:null,
+      hinweis:[w[8].min?'Diese Woche bisher '+dauer(w[8].min):'',l.ohneDauer?l.ohneDauer+(l.ohneDauer>1?' Einheiten':' Einheit')+' ohne Dauer nicht mitgezählt':''].filter(Boolean).join(' · '),
+      filter:arten.length>1?[{id:'',name:'Alle',an:!sportfilter}].concat(arten.map(function(s){return {id:s,name:NAME[s],an:sportfilter===s};})):null,
+      los:{text:'Gesamtanalyse öffnen',ziel:'gesamt-ausdauer',weg:true}};}
+  function bibliothek(o){
+    var w=(o.woche|0),t=todayStr(),von=plus(montag(t),-7*(1+w)),bis=plus(von,6),G={},L=einheiten().filter(function(a){var d=String(a&&a.startedAt||'').slice(0,10);return a&&a.status==='completed'&&d>=von&&d<=bis;});
+    L.forEach(function(a){var g=G[a.sportId]||(G[a.sportId]={sek:0,ohne:0,l:[]});if(+a.durationSeconds>0)g.sek+=+a.durationSeconds;else g.ohne++;g.l.push(a);});
+    return {art:'archiv',name:tag(von)+' bis '+tag(bis),woche:w,zeilen:Object.keys(G).sort(function(a,b){return G[b].sek-G[a].sek;}).map(function(s){return {id:s,name:NAME[s]||s,wert:G[s].sek?dauer(G[s].sek/60):'ohne Dauer',einheiten:G[s].l.map(function(a){var vm={};try{vm=activityDetailViewModel(a)||{};}catch(e){}return {id:a.clientRecordId||a.id,titel:vm.title||NAME[s]||s,wann:new Date(String(a.startedAt).slice(0,10)+'T12:00').toLocaleDateString('de-DE',{weekday:'short',day:'numeric',month:'short'}),wert:+a.durationSeconds>0?dauer(a.durationSeconds/60):''};})};}),
+      leer:L.length?'':'Keine Einheit in dieser Woche.',los:{text:'Bestzeiten',ziel:'rekorde'},zweit:{text:'Alle Aktivitäten',ziel:'verlauf'}};}
+  var RAUM={
+    galerie:{titel:'Performance Lab',sichten:[['rad','Rad'],['laufen','Laufen'],['ausdauer','Ausdauer']],
+      hole:function(o){if(o.sicht==='ausdauer')return ausdauer();var r=o.sicht==='rad',id=r?'vo2max_cycling':'vo2max_running',n=zeit[id]||180;
+        return kurve(id,n,{name:r?'VO₂max Radfahren':'VO₂max Laufen',einheit:'ml/kg/min',ziel:r?'vo2rad':'vo2lauf',spannen:[90,180,365],tage:n,
+          neben:r?[kurz('cycling_ftp','FTP','W','leistung'),kurz('acute_load','Trainingslast','','last')]:[kurz('acute_load','Trainingslast','','last'),kurz('endurance_score','Ausdauerwert','','kennzahlen')],los:{text:'Verlauf und Quelle',ziel:r?'vo2rad':'vo2lauf'}});}},
+    kueche:{titel:'Ernährung',hole:function(){var t=null,k=typeof cur!=='undefined'?cur:todayStr(),e=(DB[k]||{}).eve||{};try{t=nutToday();}catch(x){}var p=e.prot!=null&&isFinite(e.prot)?+e.prot:null,h=e.hydL!=null&&isFinite(e.hydL)?+e.hydL:null;
+        return {art:'kueche',name:'Tagesziel',wert:t?zahl(t.kcal):'—',einheit:t?'kcal':'',wann:k===todayStr()?'':tag(k),ziel:'ernaehrung',leer:t?'':'Für ein Tagesziel fehlen Gewicht, Größe oder Alter im Profil.',protein:{ist:p,soll:t?t.protein:null},wasser:h,los:{text:e.ts?'Abendwerte ändern':'Abendwerte eintragen',ziel:'abendwerte'},zweit:{text:'Verlauf und Ziele',ziel:'ernaehrung'}};}},
+    bad:{titel:'Körper',hole:function(){var P=[],t=todayStr();for(var i=29;i>=0;i--){var d=plus(t,-i),m=(DB[d]||{}).morning,v=m&&m.weight!=null?+m.weight:NaN;if(isFinite(v))P.push([KZ.tagzahl(d),v,d]);}
+        var l=P[P.length-1],ab=KZ.tagzahl(t)-6,S=P.filter(function(x){return x[0]>=ab;}),kurzr=S.length>1,Q=kurzr?S:P,d0=l&&Q.length>1?l[1]-Q[0][1]:null,heute=(DB[t]||{}).morning;
+        return {name:'Gewicht',wert:l?zahl(l[1],1):'—',einheit:l?'kg':'',delta:d0==null?'':(d0>0?'+':d0<0?'−':'±')+zahl(Math.abs(d0),1)+' kg seit '+tag(Q[0][2]),wann:l?wann(l[2]):'',leer:l?'':'Trag dein Gewicht im Morgen-Check-in ein, dann entsteht hier der Verlauf.',graf:Q.length>1?{art:'linie',id:'gewicht',p:Q,tage:kurzr?7:30,farbe:'kalt',einheit:'kg'}:null,los:{text:heute&&heute.ts?'Check-in ansehen':'Morgen-Check-in',ziel:'checkin'},zweit:{text:'Gesamtanalyse',ziel:'gesamt-koerper',weg:true}};}},
+    wohnen:{titel:'Energie',mitte:true,hole:function(){var m=gm('body_battery'),v=m&&m.value!=null?+m.value:null;return {art:'bogen',name:'Body Battery',wert:v==null?'—':zahl(v),wann:v==null?'':wann(m.metricDate||todayStr()),ziel:'batterie',anteil:v==null?null:Math.max(0,Math.min(1,v/100)),leer:v==null?LEER.body_battery:'',neben:[kurz('stress_avg','Stress','','stress'),kurz('training_readiness','Bereitschaft','','bereitschaft')],los:{text:'Erholung ansehen',ziel:'erholung'}};}},
+    schlafen:{titel:'Deine Nacht',mitte:true,hole:function(){var m=gm('sleep_duration_min'),d=m&&m.metricDate,s=function(x){var q=gm('sleep_'+x+'_min');return q&&q.metricDate===d&&q.value!=null?+q.value:null;},P={deep:s('deep'),light:s('light'),rem:s('rem'),awake:s('awake')};
+        var o={art:'nacht',name:'Schlafdauer',wert:m&&m.value!=null?KZ.zahl('sleep_duration_min',+m.value):'—',wann:d?(d===todayStr()?'letzte Nacht':'Nacht auf '+tag(d)):'',ziel:'schlaf',phasen:P,stufen:null,leer:m&&m.value!=null?'':LEER.sleep_duration_min,neben:[kurz('hrv_ms','HRV','ms','hrv'),kurz('resting_hr','Ruhepuls','bpm','ruhepuls')],los:{text:'Nacht im Detail',ziel:'schlaf'}};
+        if(!d||typeof gmSeriesFetch!=='function')return o;return Promise.race([gmSeriesFetch('sleep_stages',d,d),new Promise(function(r){setTimeout(function(){r(null);},2500);})]).then(function(z){var q=(z||[]).filter(function(x){return x.metric_date===d;})[0];if(q&&Array.isArray(q.points)&&q.points.length)o.stufen=q.points;return o;}).catch(function(){return o;});}},
+    sauna:{titel:'Regeneration',mitte:true,hole:function(){return kurve('hrv_ms',7,{name:'HRV, sieben Nächte',einheit:'ms',ziel:'hrv',neben:[kurz('resting_hr','Ruhepuls','bpm','ruhepuls'),kurz('sleep_score','Schlafwert','','schlaf')],los:{text:'Stand am Sofa',ziel:'batterie-raum',weg:true},zweit:{text:'Gesamtanalyse',ziel:'gesamt-erholung',weg:true}});}},
+    bibliothek:{titel:'Trainingsarchiv',hole:bibliothek},
+    eingang:{titel:'Basecamp',hole:function(){return {art:'eingang'};}},
+    terrasse:{titel:'Ankommen',hole:function(){return {art:'terrasse',los:{text:'Eintreten',tuer:'eingang'}};}}
+  };
+  /** hole(ort, {sicht, woche}) → Beschreibung der Anzeige. Wirft nie, Fehler stehen als Text im Ergebnis. */
+  root.ORVIA.raumwerte.hole=function(ort,o){var R=RAUM[ort];if(!R)return Promise.resolve(null);o=o||{};var s=R.sichten?(R.sichten.some(function(x){return x[0]===o.sicht;})?o.sicht:R.sichten[0][0]):null;
+    var kopf={ort:ort,titel:R.titel,mitte:!!R.mitte,sicht:s,sichten:R.sichten?R.sichten.map(function(x){return {id:x[0],name:x[1]};}):null};
+    return Promise.resolve().then(function(){return R.hole({sicht:s,woche:o.woche||0});}).then(function(m){return Object.assign(kopf,m);}).catch(function(e){try{console.error('[Raumwerte]',e);}catch(_){}return Object.assign(kopf,{fehler:true,leer:'Die Werte konnten nicht geladen werden.'});});};
+  root.ORVIA.raumwerte.titel=function(ort){return RAUM[ort]?RAUM[ort].titel:'';};
+  root.ORVIA.raumwerte.spanne=function(ort,sicht,tage){zeit[sicht==='rad'?'vo2max_cycling':'vo2max_running']=tage;};
+  root.ORVIA.raumwerte.sport=function(s){sportfilter=s||'';};
+  root.ORVIA.raumwerte.leere=function(){zeit={};sportfilter='';};
+  root.ORVIA.raumwerte.text={dauer:dauer,tag:tag,wann:wann,jaehrlich:jaehrlich};
+})(typeof window!=='undefined'?window:globalThis);
