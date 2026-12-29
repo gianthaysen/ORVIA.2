@@ -193,8 +193,10 @@ function nutWeekly() {
   for (var i = 0; i < 7; i++) {
     var d = new Date(today + 'T12:00'); d.setDate(d.getDate() - i); var k = todayStr(d); var e = DB[k]; if (!e) continue;
     if (e.eve && e.eve.prot != null) { logged++; if (e.eve.prot >= pTarget * 0.9) pd++; }
-    if (e.morning && e.morning.weight != null) weights.push([k, e.morning.weight]);
   }
+  /* v8-543: Anzeige nutzt denselben Verlauf wie die Gewichtsansicht. Die Bedarfsrechnung bleibt unverändert. */
+  var ab = new Date(today + 'T12:00'); ab.setDate(ab.getDate() - 6); ab = todayStr(ab);
+  try { ORVIA.gewicht.reihe().forEach(function (e) { if (e.date >= ab && e.date <= today) weights.push([e.date, e.kg]); }); } catch (x) {}
   var wt = '';
   if (weights.length >= 2) { weights.sort(function (a, b) { return a[0] < b[0] ? -1 : 1; }); var diff = weights[weights.length - 1][1] - weights[0][1]; wt = (diff >= 0 ? '+' : '') + diff.toFixed(1) + ' kg'; }
   return { proteinDays: pd, loggedDays: logged, weightTrend: wt };

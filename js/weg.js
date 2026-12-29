@@ -2,7 +2,9 @@
    Eine Zielsteuerung für Hotbar, Wischen, Haus, Module, „Alle Bereiche", Mitteilungen und Zurück.
    Vier Bühnen in einer Welt: Heute und Plan (Landschaft, js/summit.js), Aktivitäten (See, js/see.js), Basecamp (js/basecamp).
    Zwischen Haus und Landschaft führt ein Motiv: Leuchte, Rahmen oder Kante im Raum trifft auf Gipfel, Grat oder Ufer (welt.json → motive, draussen).
-   Jeder Wechsel bewegt nur transform und opacity, startet aus der sichtbaren Zwischenlage und ist jederzeit umlenkbar.
+   v8-543: Zwischen den Bühnen fliegt eine Kamera durch dieselbe Landschaft (js/flug.js) und ohne Halt weiter in jeden Raum (raum.js).
+   Die Übergänge mit transform und opacity bleiben für reduzierte Bewegung, fehlende Bilder und Geräte ohne WebGL.
+   Jeder Wechsel startet aus der sichtbaren Zwischenlage und ist jederzeit umlenkbar.
    Diese Datei liest und schreibt keine Trainings-, Garmin- oder Profildaten. Sie ruft vorhandene Öffnen-Funktionen auf. */
 (function(){
   'use strict';
@@ -89,6 +91,49 @@
   function wetter(nurWeg){var w=ORVIA.wind;if(nurWeg)return w?w.weg:0;var s=0;try{s=S.state.env.snowfall||0;}catch(e){}return {schnee:s,weg:w?w.weg:0,richtung:w?w.richtung:1};}
   function bereit(){return (modul||Promise.resolve()).then(function(x){return x&&x.erst;}).catch(function(){});}
   function markiereVorab(n){[].forEach.call(wrap.querySelectorAll('button[data-tab]'),function(k){k.classList.toggle('on',k.dataset.tab===n);});if(window._orviaTabSync&&n!=='basis')window._orviaTabSync();window.dispatchEvent(new Event('resize'));}
+  /* ---------------------------------------------------------------- Kameraflug */
+  var FL=ORVIA.flug,PUNKT={heute:'H',plan:'P',dash:'D',akt:'S',basis:'T'},SCHWUNG=.85,RAUS=[1.2,-5.5,.5],REIN=[-1.2,5.5,-.5],naechster=null,landung=null;
+  function kannFliegen(){return !!(FL&&FL.bereit()&&welt());}
+  function meter(v){return v*.0113;}                         /* Tempo der Bahn an der Terrasse in Metern je ms */
+  function flugblende(z,ms){var e=FL.el;if(e._bl)e._bl.cancel();var v=+getComputedStyle(e).opacity;e.style.opacity=z;if(ms&&Math.abs(v-z)>.02)e._bl=e.animate([{opacity:v},{opacity:z}],{duration:ms,easing:'linear'});}
+  var rast='',hausDa=false;                                 /* rast: Kamera wartet an diesem Punkt · hausDa: die Terrasse wird unter dem Flugbild mitgezeichnet */
+  function hausAn(v){if(v===hausDa)return;hausDa=v;if(!v&&app)app.fremd(null);B.haus.an(v);}
+  function fluege(von,nach){
+    var weiter=!!(fahrt&&fahrt.flug)&&!fahrt.innen,t=fahrt={von:von,nach:nach,flug:true},alte=inhalt(seite),neu=inhalt(nach),x=B[BUEHNE[seite]],y=B[BUEHNE[nach]],mit=nach==='basis'&&naechster?SCHWUNG:0,voll=weiter,da=false,gelandet=null;
+    html.dataset.fahrt=von+'>'+nach;hausknopf();document.body.classList.remove('basecamp-an');markiereVorab(nach);clearTimeout(losZeit);
+    landung=nach==='basis'?new Promise(function(r){gelandet=r;}):null;if(von==='basis'||nach==='basis')pane.classList.add('los');
+    /* Seiteninhalt: alt löst sich sofort, neu erscheint erst am Ziel */
+    var anders=alte!==neu,aus=alte&&anders&&!alte.classList.contains('hide')?blende(alte,+getComputedStyle(alte).opacity,0,120):Promise.resolve();if(neu&&anders)neu.style.opacity='0';
+    aus.then(function(){if(fahrt!==t)return;if(seite!==nach)tauscheSeite(nach,false);if(alte&&anders){if(alte._bl){alte._bl.cancel();alte._bl=null;}alte.style.opacity='';}});
+    function zeigeNeu(){if(da)return;da=true;if(neu){neu.style.opacity='';blende(neu,0,1,460);}if(nach==='basis'&&!mit)pane.classList.remove('los');}
+    function bild(k,p,T){
+      if(fahrt!==t)return;
+      if(T>0){var s=Math.max(0,Math.min(1,(T-.34)/.5));s=s*s*(3-2*s);hausAn(true);if(app)app.fremd(k);if(FL.el._bl){FL.el._bl.cancel();FL.el._bl=null;}FL.el.style.opacity=1-s;voll=true;}
+      else{if(hausDa&&nach!=='basis')hausAn(false);if(!voll){voll=true;flugblende(1,100);setTimeout(function(){if(fahrt===t)x.an(false);},150);}}
+      if(nach!=='basis'){if(p>.62&&!t.y){t.y=true;ruhe(y.el,endlage(nach));y.an(true);}if(p>.80)zeigeNeu();}
+      else if(p>.86&&app&&app.bereit&&T>0)zeigeNeu();
+    }
+    function los(ab,zu,v0){rast='';var o={bild:bild,v0:v0||0,v1:zu==='T'?mit:0};if(nach==='heute'||von==='heute')o.x=kamera('heute').x;var z=FL.fliege(ab,zu,o);return z?z.ende.then(function(g){if(g&&fahrt===t&&zu==='B')rast='B';return g;}):Promise.resolve(false);}
+    function schluss(gut){
+      if(fahrt!==t)return false;if(seite!==nach)tauscheSeite(nach,false);zeigeNeu();rast='';
+      if(nach==='basis'){B.haus.an(true);hausDa=false;if(app){app.fremd(null);app.gelandet(gut?meter(mit):0,REIN);}}else{y.an(true);hausAn(false);}
+      fertig();if(mit){pane.classList.add('los');setTimeout(function(){if(!fahrt)pane.classList.remove('los');},90);}
+      flugblende(0,nach==='basis'?0:180);setTimeout(function(){if(!fahrt&&!FL.laeuft)FL.el.classList.remove('an');},260);if(gelandet)gelandet(true);naechster=null;return true;
+    }
+    var ab=rast||PUNKT[von];
+    if(nach==='basis'){
+      if(!app)oeffne(null);
+      if(app&&app.bereit&&app.raum.jetzt&&app.raum.ort==='terrasse'&&!app.raum.weg){app.an().catch(melde);return los(ab,'T').then(schluss);}
+      /* Haus noch nicht geladen: bis vor die Tür fliegen und dort warten */
+      var hin=document.createElement('div');hin.className='weg-hinweis';hin.textContent='Basecamp wird geöffnet';hin.setAttribute('role','status');var hu=setTimeout(function(){if(fahrt===t)document.body.appendChild(hin);},1400);los(ab,'B');
+      return Promise.race([bereit().then(function(){return fahrt===t&&app?app.anflug():false;}),new Promise(function(r){setTimeout(r,9000);})]).catch(melde).then(function(ok){
+        clearTimeout(hu);hin.remove();if(fahrt!==t)return false;return ok?los('B','T').then(schluss):schluss(false);});
+    }
+    if(von==='basis'&&!weiter&&app&&app.bereit&&app.raum.jetzt){   /* erst rückwärts aus dem Raum, dann ohne Halt hinaus in die Landschaft */
+      t.innen=true;t.raum=app.raum.weg?app.raum.weg.von:app.raum.ort;return app.hinaus(meter(SCHWUNG),RAUS).then(function(v){if(fahrt!==t)return false;t.innen=false;if(v===false)return schluss(false);hausDa=true;return los('T',PUNKT[nach],v?SCHWUNG:0).then(schluss);});
+    }
+    return los(ab,PUNKT[nach]).then(schluss);
+  }
   function fahre(von,nach,fort){
     var t=fahrt=fort||{von:von,nach:nach},x=B[BUEHNE[von]],y=B[BUEHNE[nach]],k=von+'>'+nach,gleich=x===y,mot=null;
     if(app&&app.bereit&&app.motiv&&(von==='basis'||nach==='basis')&&!gleich)try{mot=app.motiv(von==='basis'?nach:von);}catch(e){}
@@ -135,9 +180,9 @@
   function fertig(){                                         /* Ruhezustand herstellen: nur die aktuelle Bühne lebt */
     fahrt=null;delete html.dataset.fahrt;clearTimeout(losZeit);pane.classList.remove('los');
     ['berg','see','haus'].forEach(function(k){var hier=BUEHNE[seite]===k;B[k].an(hier);ruhe(B[k].el,hier?endlage(seite):null);});if(funke&&funke._a){funke._a.forEach(function(x){x.cancel();});funke._a=null;}
-    ['heute','plan','akt','dash'].forEach(function(n){var e=$('tab-'+n);if(e&&e._bl){e._bl.cancel();e._bl=null;}});
+    ['heute','plan','akt','dash'].forEach(function(n){var e=$('tab-'+n);if(!e)return;e.style.opacity='';if(e._bl&&!(n===seite&&e._bl.playState==='running')){e._bl.cancel();e._bl=null;}});
     if(!offen&&app)app.aus();if(S&&S.layer&&BUEHNE[seite]!=='berg')S.layer.classList.remove('halten');
-    hausknopf();
+    if(!offen&&pane.classList.contains('verdeckt')){pane.classList.remove('verdeckt');pane.inert=false;}profilstand();hausknopf();
   }
   window.showTab=function(n,glatt){
     try{if(typeof gmCloseSheets==='function'&&document.querySelector('.sheet.on')&&!behalte)gmCloseSheets();}catch(e){}
@@ -146,6 +191,10 @@
     if(!glatt||von===n&&!fahrt){if(fahrt)fahrt=null;tauscheSeite(n,false,arguments);if(n==='basis')oeffne(null);fertig();return;}
     if(von===n)return;
     if(!fahrt&&BUEHNE[von]==='berg'&&BUEHNE[n]==='berg'&&von!=='dash'&&n!=='dash'){alt.apply(this,arguments);offen=false;seite=n;markiere();hausknopf();return;}   /* Heute ↔ Plan fährt js/summit.js selbst */
+    if(fahrt&&fahrt.flug||!fahrt&&kannFliegen()&&BUEHNE[von]!==BUEHNE[n]){   /* Kameraflug. Läuft schon einer, übernimmt der neue Ort, Richtung und Tempo */
+      var f0=fahrt;if(f0&&f0.innen){if(n!=='basis')return fluege('basis',n);
+        fahrt=null;if(seite!=='basis')tauscheSeite('basis',false);offen=true;fertig();app.geh(f0.raum);return;}   /* noch im Haus: umkehren */
+      return fluege(von,n);}
     if(fahrt&&fahrt.von===n&&seite===fahrt.von){             /* umgekehrt, bevor die Seite getauscht war */
       var q=fahrt;fahrt=null;var e=inhalt(n);if(e&&e._bl){e._bl.cancel();e._bl=null;}seite=q.nach;fahre(q.nach,n);return;}
     return fahre(von,n);
@@ -180,10 +229,10 @@
   function oeffne(Z){
     if(app){app.an().catch(melde);if(!Z&&!app.gewaehlt)app.medaillenNeu();return Promise.resolve(app);}
     if(modul)return modul;
-    modul=import(new URL('js/basecamp/basecamp.js',document.baseURI).href).then(function(M){return M.erstelle(pane,{pfad:new URL('assets/basecamp/',document.baseURI).href,licht:licht,unten:'calc(env(safe-area-inset-bottom,0px) + var(--leiste,86px))',medaillen:medaillen,einheit:einheitZu,
+    modul=import(new URL('js/basecamp/basecamp.js',document.baseURI).href).then(function(M){return M.erstelle(pane,{pfad:new URL('assets/basecamp/',document.baseURI).href,licht:licht,unten:'calc(env(safe-area-inset-bottom,0px) + var(--leiste,86px))',medaillen:medaillen,register:register,einheit:einheitZu,
         werte:ORVIA.raumwerte?ORVIA.raumwerte.hole:undefined,wetter:wetter,kz:{kennzahl:ORVIA.kennzahl,sport:ORVIA.raumwerte&&ORVIA.raumwerte.sport},text:Object.assign({titel:ORVIA.raumwerte&&ORVIA.raumwerte.titel},ORVIA.raumwerte&&ORVIA.raumwerte.text),haptik:function(a){try{ORVIA.nativ&&ORVIA.nativ.haptik(a);}catch(e){}},
         /* aus der Liste oder zu einem anderen Raum: direkt dorthin. Am Ort: sofort öffnen. */
-        ziel:function(id,objekt,vonListe,o){o=o||{};var z=ZIELE[id];if(!z)return;if(o.direkt)return void zu(id,{direkt:true});if(vonListe&&objekt||z.modus==='raum')zu(id,{objekt:z.modus==='raum'?z.objekt:objekt,von:'basis'});else starte(id,o);},zurueck:zurueck});})
+        ziel:function(id,objekt,vonListe,o){o=o||{};var z=ZIELE[id];if(!z)return;if(o.direkt)return void zu(id,{direkt:true});if(vonListe&&z.objekt||z.modus==='raum')zu(id,{objekt:z.objekt,von:'basis'});else starte(id,o);},zurueck:zurueck});})
       .then(function(x){app=x;ORVIA.basecamp360.app=x;x.oeffne(wartet||Z);wartet=null;if(!offen&&!fahrt)x.aus();return x;})
       .catch(function(e){modul=null;melde(e);pane.innerHTML='<div class="bc-fehl">Das Basecamp konnte nicht geladen werden.<button type="button" class="btn">Erneut versuchen</button><button type="button" class="btn sec">Analyse öffnen</button></div>';var k=pane.querySelectorAll('button');k[0].onclick=function(){pane.innerHTML='';oeffne(Z);};k[1].onclick=function(){ORVIA.weg.zu('analyse',{direkt:true});};});
     return modul;
@@ -200,25 +249,32 @@
   function K(name,gruppe,objekt,modus,f,mehr){var z={name:name,gruppe:gruppe,objekt:objekt,modus:modus,auf:f};for(var k in mehr||{})z[k]=mehr[k];z.karte=modus==='karte';return z;}
   function formular(a){return function(){return ORVIA.formular.oeffne(a);};}
   var ZIELE={
-    lab:K('Performance Lab','Leistung',1,'raum',null,{ersatz:function(){profil('lab');}}),
-    vo2lauf:K('VO₂max Laufen','Leistung',1,'karte',metrik('vo2max_running'),{sicht:'laufen'}),vo2rad:K('VO₂max Radfahren','Leistung',1,'karte',metrik('vo2max_cycling'),{sicht:'rad'}),
-    ausdauer:K('Ausdauer','Leistung',1,'raum',null,{sicht:'ausdauer',ersatz:function(){analyse('endurance');}}),leistung:K('FTP und Leistungswerte','Leistung',1,'karte',metrik('cycling_ftp'),{sicht:'rad'}),last:K('Trainingslast','Leistung',1,'karte',function(){openLoadSheet();}),ausdauerwert:K('Ausdauerwert','Leistung',1,'karte',metrik('endurance_score'),{sicht:'laufen'}),
-    analyse:K('Gesamtanalyse','Übersicht',2,'seite',function(){analyse('overview');}),'gesamt-ausdauer':{name:'Gesamtanalyse Ausdauer',modus:'seite',auf:function(){analyse('endurance');}},'gesamt-koerper':{name:'Gesamtanalyse Körper',modus:'seite',auf:function(){analyse('body');}},'gesamt-erholung':{name:'Gesamtanalyse Erholung',modus:'seite',auf:function(){analyse('recovery');}},
-    kennzahlen:K('Alle Kennzahlen','Übersicht',5,'seite',function(){tab('dash');gmOpenMetricsLibrary();}),
-    koerper:K('Körper und Muskeln','Körper',9,'raum',null,{ersatz:function(){analyse('body');}}),
-    erholung:K('Erholung','Erholung',8,'raum',null,{ersatz:function(){analyse('recovery');}}),batterie:K('Body Battery','Erholung',3,'karte',metrik('body_battery')),'batterie-raum':K('Energie','Erholung',3,'raum',null,{ersatz:metrik('body_battery')}),stress:K('Stress','Erholung',3,'karte',metrik('stress_avg')),bereitschaft:K('Trainingsbereitschaft','Erholung',3,'karte',metrik('training_readiness')),
-    schlaf:K('Schlaf','Erholung',7,'karte',metrik('sleep_duration_min')),hrv:K('Herzfrequenzvariabilität','Erholung',7,'karte',metrik('hrv_ms')),ruhepuls:K('Ruhepuls','Erholung',7,'karte',metrik('resting_hr')),
-    konto:K('Konto','Konto',4,'profil',function(){profil('account');}),garmin:K('Garmin und Geräte','Konto',4,'profil',function(){profil('connections');}),einstellungen:K('Einstellungen','Konto',4,'profil',function(){profil('settings');}),profil:K('Athletenprofil','Konto',4,'profil',function(){profil();}),
-    mitteilungen:K('Mitteilungen','Konto',4,'profil',function(){profil('notifications');}),
-    verlauf:K('Alle Aktivitäten','Training',5,'seite',function(){tab('akt');}),rekorde:K('Bestzeiten','Erfolge',10,'profil',function(){profil('bestTimes');}),medaillen:K('Medaillen','Erfolge',10,'profil',function(){profil('medals');}),meilensteine:K('Meilensteine','Erfolge',10,'profil',function(){profil('milestones');}),
-    ernaehrung:K('Ernährung','Ernährung',6,'karte',function(){gmOpenNutritionSheet();}),abendwerte:K('Abendwerte','Ernährung',6,'karte',formular('eve')),abend:K('Abend-Check-in','Ernährung',6,'karte',formular('eve')),
-    checkin:K('Morgen-Check-in','Körper',9,'karte',formular('morning')),
+    lab:K('Performance Lab','Leistung',1,'raum',null,{worte:'rennrad radtrainer training leistung',ersatz:function(){profil('lab');}}),
+    vo2rad:K('VO₂max Radfahren','Leistung',1,'raum',null,{sicht:'rad',oft:4,worte:'vo2 vo2max rad ausdauer sauerstoff fitness',ersatz:metrik('vo2max_cycling')}),vo2lauf:K('VO₂max Laufen','Leistung',1,'raum',null,{sicht:'laufen',worte:'vo2 vo2max lauf sauerstoff fitness',ersatz:metrik('vo2max_running')}),
+    ausdauer:K('Ausdauer und Entwicklung','Leistung',1,'raum',null,{sicht:'ausdauer',worte:'trainingszeit umfang wochen stunden',ersatz:function(){analyse('endurance');}}),leistung:K('FTP und Leistungswerte','Leistung',1,'karte',metrik('cycling_ftp'),{worte:'watt schwelle rad'}),last:K('Trainingslast','Leistung',1,'karte',function(){openLoadSheet();},{worte:'belastung form atl ctl tsb akut'}),ausdauerwert:K('Ausdauerwert','Leistung',1,'karte',metrik('endurance_score'),{worte:'garmin endurance score'}),
+    'vo2rad-verlauf':{name:'VO₂max Radfahren, Verlauf',objekt:1,modus:'karte',auf:metrik('vo2max_cycling')},'vo2lauf-verlauf':{name:'VO₂max Laufen, Verlauf',objekt:1,modus:'karte',auf:metrik('vo2max_running')},
+    gewicht:K('Gewicht','Körper und Ernährung',9,'raum',null,{oft:1,worte:'wiegen waage kg kilo koerpergewicht bmi',ersatz:function(){ORVIA.gewicht.verlauf();}}),'gewicht-neu':K('Gewicht eintragen','Körper und Ernährung',9,'karte',function(){ORVIA.gewicht.eintragen('gewicht');},{worte:'wiegen waage kg messen erfassen'}),'gewicht-verlauf':{name:'Gewichtsverlauf',objekt:9,modus:'karte',auf:function(){ORVIA.gewicht.verlauf();}},
+    ernaehrung:K('Ernährung','Körper und Ernährung',6,'raum',null,{oft:2,worte:'kalorien kcal essen protein eiweiss trinken wasser fluessigkeit makros',ersatz:function(){gmOpenNutritionSheet();}}),'protein-neu':K('Protein eintragen','Körper und Ernährung',6,'karte',function(){ORVIA.gewicht.eintragen('protein');},{worte:'eiweiss essen erfassen'}),'wasser-neu':K('Flüssigkeit eintragen','Körper und Ernährung',6,'karte',function(){ORVIA.gewicht.eintragen('wasser');},{worte:'trinken wasser liter hydration erfassen'}),'ernaehrung-ziele':K('Ernährungsziele und Verlauf','Körper und Ernährung',6,'karte',function(){gmOpenNutritionSheet();},{worte:'kalorien kcal makros tagesziel'}),
+    koerper:K('Körper und Muskeln','Körper und Ernährung',9,'seite',function(){analyse('body');},{worte:'koerperanalyse koerperfett muskulatur'}),
+    schlaf:K('Schlaf','Erholung',7,'raum',null,{oft:3,worte:'nacht bett schlafdauer phasen rem tiefschlaf muede',ersatz:metrik('sleep_duration_min')}),'schlaf-verlauf':{name:'Nacht im Detail',objekt:7,modus:'karte',auf:metrik('sleep_duration_min')},
+    energie:K('Energie','Erholung',3,'raum',null,{worte:'body battery akku stress bereitschaft tagesform',ersatz:metrik('body_battery')}),erholung:K('Erholung','Erholung',8,'raum',null,{worte:'regeneration hrv sauna recovery',ersatz:function(){analyse('recovery');}}),
+    hrv:K('Herzfrequenzvariabilität','Erholung',8,'karte',metrik('hrv_ms'),{worte:'hrv puls nacht'}),ruhepuls:K('Ruhepuls','Erholung',7,'karte',metrik('resting_hr'),{worte:'puls herzfrequenz rhr'}),batterie:K('Body Battery','Erholung',3,'karte',metrik('body_battery'),{worte:'energie akku garmin'}),stress:K('Stress','Erholung',3,'karte',metrik('stress_avg'),{worte:'belastung anspannung'}),bereitschaft:K('Trainingsbereitschaft','Erholung',3,'karte',metrik('training_readiness'),{worte:'readiness garmin'}),
+    'batterie-raum':{name:'Energie',objekt:3,modus:'raum',ersatz:metrik('body_battery')},
+    medaillen:K('Medaillen','Erfolge',10,'profil',function(){profil('medals');},{worte:'erfolge auszeichnungen wand'}),rekorde:K('Bestzeiten','Erfolge',10,'profil',function(){profil('bestTimes');},{oft:5,worte:'erfolge rekorde pb bestleistung zeiten personal best'}),meilensteine:K('Meilensteine','Erfolge',10,'profil',function(){profil('milestones');},{worte:'erfolge fortschritt stufen ziele'}),
+    analyse:K('Gesamtanalyse','Archiv und Analyse',2,'seite',function(){analyse('overview');},{worte:'auswertung trends zusammenhaenge statistik'}),'gesamt-ausdauer':{name:'Gesamtanalyse Ausdauer',modus:'seite',auf:function(){analyse('endurance');}},'gesamt-koerper':{name:'Gesamtanalyse Körper',modus:'seite',auf:function(){analyse('body');}},'gesamt-erholung':{name:'Gesamtanalyse Erholung',modus:'seite',auf:function(){analyse('recovery');}},
+    archiv:K('Wochenarchiv','Archiv und Analyse',5,'raum',null,{worte:'wochenvergleich historie rueckblick bibliothek statistik',ersatz:function(){tab('akt');}}),kennzahlen:K('Alle Kennzahlen','Archiv und Analyse',5,'seite',function(){tab('dash');gmOpenMetricsLibrary();},{worte:'werte messwerte statistik bibliothek'}),verlauf:K('Alle Aktivitäten','Archiv und Analyse',5,'seite',function(){tab('akt');},{worte:'trainingshistorie einheiten laeufe fahrten'}),
+    checkin:K('Morgen-Check-in','Eintragen',9,'karte',formular('morning'),{worte:'morgenbericht befinden beschwerden schlafqualitaet'}),abend:K('Abend-Check-in','Eintragen',6,'karte',formular('eve'),{worte:'abendwerte stimmung notiz'}),abendwerte:{name:'Abendwerte',objekt:6,modus:'karte',auf:formular('eve')},
+    konto:K('Konto','Profil und Einstellungen',4,'profil',function(){profil('account');},{worte:'anmelden abmelden email passwort'}),garmin:K('Garmin und Geräte','Profil und Einstellungen',4,'profil',function(){profil('connections');},{worte:'uhr sync abgleich verbinden radcomputer'}),profil:K('Athletenprofil','Profil und Einstellungen',4,'profil',function(){profil();},{worte:'ich groesse alter ziele'}),mitteilungen:K('Mitteilungen','Profil und Einstellungen',4,'profil',function(){profil('notifications');},{worte:'benachrichtigungen push erinnerung'}),einstellungen:K('Einstellungen','Profil und Einstellungen',4,'profil',function(){profil('settings');},{worte:'design darstellung sprache optionen'}),
     eintragen:{name:'Eintragen',modus:'karte',auf:function(){gmOpenQA();}},
     heute:{name:'Heute',modus:'seite',auf:function(){tab('heute');}},aktivitaeten:{name:'Aktivitäten',modus:'seite',auf:function(){tab('akt');}},basecamp:{name:'Basecamp',modus:'seite',auf:function(){tab('basis');}},
     plan:{name:'Plan',modus:'seite',auf:function(o){tab('plan');if(o&&o.datum)setTimeout(function(){planTag(o.datum,o.einheit);},ruhig.matches?250:760);}},
     einheit:{name:'Einheit',modus:'seite',auf:function(o){if(seite!=='akt'||offen)tab('akt');setTimeout(function(){try{if(o.aktivitaet&&_resolveActivityAny(o.aktivitaet)){try{ORVIA.see.einheit&&ORVIA.see.einheit(o.aktivitaet);}catch(e){}gmOpenActivityPage(o.aktivitaet);}else hinweis('Diese Einheit ist nicht mehr vorhanden.');}catch(e){melde(e);}},ruhig.matches?220:520);}},
     zentrale:{name:'Mitteilungszentrale',modus:'karte',auf:function(){ORVIA.mitteilungen.zentrale();}}
   };
+  /* Dieselben Ziele für Objekte, „Alle Bereiche" und Suche. Zuerst die Aufgabe, dann der Ort. */
+  var IM={1:'Galerie',2:'Wohnen',3:'Wohnen',4:'Galerie',5:'Bibliothek',6:'Küche',7:'Schlafzimmer',8:'Sauna',9:'Bad',10:'Galerie'};
+  function register(){var o=Object.keys(ZIELE).filter(function(k){return ZIELE[k].gruppe;}).map(function(k){var z=ZIELE[k];return {id:k,name:z.name,gruppe:z.gruppe,objekt:z.objekt,ort:IM[z.objekt]||'',worte:z.worte||'',oft:z.oft||0};});
+    o.push({id:'eintragen',name:'Schnellaktionen',gruppe:'Eintragen',objekt:0,ort:'',worte:'plus hinzufuegen training starten ziel termin',oft:0});return o;}
   function hinweis(t){try{if(typeof toast==='function')toast(t);else if(ORVIA.mitteilungen)ORVIA.mitteilungen.kurz(t);}catch(e){}}
   function planTag(datum,einheit){
     try{for(var i=0;i<7;i++)if(planLocalDateForIndex(i)===datum){var u=activeWeekPlan()[i]||[],k=einheit!=null?u.findIndex(function(x){return String(x.id)===String(einheit);}):u.length?0:-1;
@@ -239,11 +295,11 @@
     if(document.body.classList.contains('profile-open')){try{closeProfile();}catch(e){}}
     try{if(document.querySelector('.sheet.on'))gmCloseSheets();}catch(e){}
     var objekt=o.objekt||(z&&z.objekt)||0;
-    if(!objekt&&!o.ort||o.direkt||app&&app.ohneBild){if(offen&&app)app.schliesse();if(z)(z.modus==='raum'?z.ersatz:z.auf)(o);return Promise.resolve(!!z);}
+    naechster=null;if(!objekt&&!o.ort||o.direkt||app&&app.ohneBild){if(offen&&app)app.schliesse();if(z)(z.modus==='raum'?z.ersatz:z.auf)(o);return Promise.resolve(!!z);}
     if(o.von&&o.von!=='basis'&&!offen)herkunft={seite:seite,y:window.scrollY,name:{heute:'Heute',plan:'Plan',akt:'Aktivitäten',dash:'Analyse'}[seite]||'Zurück'};
-    var Z={objekt:objekt,ort:o.ort||null,sicht:z&&z.sicht},neu=!app;if(neu)wartet=Z;
+    var Z={objekt:objekt,ort:o.ort||null,sicht:z&&z.sicht},neu=!app,flieg=!offen&&kannFliegen();if(neu&&!flieg)wartet=Z;if(flieg)naechster=Z;
     if(!offen)tab('basis');
-    return oeffne(Z).then(function(x){if(nr!==lauf||!x)return false;x.rueckweg(herkunft?herkunft.name:'');return Promise.resolve(x.erst).then(function(){if(nr!==lauf||!offen&&!fahrt)return false;return x.bringe({objekt:objekt,ort:o.ort,sicht:z&&z.sicht});});}).then(function(da){return da&&angekommen(nr);})
+    return oeffne(Z).then(function(x){if(nr!==lauf||!x)return false;x.rueckweg(herkunft?herkunft.name:'');return Promise.resolve(x.erst).then(function(){return flieg?landung:0;}).then(function(){if(nr!==lauf||!offen&&!fahrt)return false;return x.bringe({objekt:objekt,ort:o.ort,sicht:z&&z.sicht,offen:!!z&&z.modus==='raum'&&!o.nurOrt});});}).then(function(da){return da&&angekommen(nr);})
       .then(function(da){if(!da||nr!==lauf||!offen)return false;if(id==='medaillen'&&o.von&&o.von!=='basis'){neueMedaille(o.von==='mitteilung',nr);return true;}if(z&&!o.nurOrt&&z.modus!=='raum'){if(z.karte)starte(id,o);else return new Promise(function(r){setTimeout(function(){if(nr===lauf&&offen)starte(id,o);r(true);},ruhig.matches?0:240);});}return true;}).catch(function(e){melde(e);if(nr===lauf&&z)(z.modus==='raum'?z.ersatz:z.auf)(o);return false;});
   }
   /* Steht die Kamera schon am Ziel, ist der Weg im Haus sofort fertig. Die Karte wartet trotzdem, bis die Seite gewechselt hat. */
@@ -258,7 +314,8 @@
   /* Eine Handbewegung auf der Hotbar beendet offene Zielfahrten */
   wrap.addEventListener('pointerdown',function(){lauf++;herkunft=null;if(app)app.rueckweg('');},true);
   /* Profil liegt als eigene Ebene über der Seite: solange es offen ist, ruht die Raumansicht */
-  try{new MutationObserver(function(){if(!offen||!app||fahrt)return;var p=document.body.classList.contains('profile-open');if((pane.style.visibility==='hidden')===p)return;pane.style.visibility=p?'hidden':'';document.body.classList.toggle('basecamp-an',!p);if(p)app.aus();else app.an().catch(melde);markiere();}).observe(document.body,{attributes:true,attributeFilter:['class']});}catch(e){}
+  function profilstand(){if(!offen||!app||fahrt)return;var p=document.body.classList.contains('profile-open');if(pane.classList.contains('verdeckt')===p)return;pane.classList.toggle('verdeckt',p);pane.inert=p;document.body.classList.toggle('basecamp-an',!p);if(p){app.schliesse();app.aus();}else app.an().catch(melde);markiere();}
+  try{new MutationObserver(profilstand).observe(document.body,{attributes:true,attributeFilter:['class']});}catch(e){}
   document.addEventListener('visibilitychange',function(){if(!app||!offen)return;if(document.hidden)app.aus();else if(!document.body.classList.contains('profile-open'))app.an().catch(melde);});
   /* Kontowechsel oder Abmelden: keine fremden Erfolge, keine alten Ziele */
   var konto=null;function werIst(){return (ORVIA.user&&ORVIA.user.id)||null;}konto=werIst();
@@ -282,6 +339,9 @@
   ORVIA.weg={zu:zu,zurueck:zurueck,ziele:ZIELE,planTag:planTag,get seite(){return offen?'basis':seite;},get faehrt(){return fahrt?fahrt.von+'>'+fahrt.nach:'';},get herkunft(){return herkunft;}};
   window.addEventListener('orvia:tab-changed',markiere);
   setTimeout(function(){if(SEE&&SEE.vorladen)SEE.vorladen();},6000);
+  /* Flugbilder (rund 1,5 MB je Licht) im Leerlauf laden. Bis dahin gelten die kurzen Übergänge. */
+  function flugbilder(){var c=navigator.connection;if(!FL||document.hidden||ruhig.matches||!welt()||fahrt||(c&&(c.saveData||/2g/.test(c.effectiveType||''))))return;FL.lade();}
+  setTimeout(flugbilder,2600);setInterval(flugbilder,30000);window.addEventListener('orvia:welt-bereit',function(){setTimeout(flugbilder,1200);});
   /* Haus im Leerlauf in den Zwischenspeicher holen, nicht bei Sparmodus oder langsamem Netz */
   setTimeout(function(){var c=navigator.connection;if(app||modul||document.hidden||!navigator.onLine||(c&&(c.saveData||/2g|3g/.test(c.effectiveType||''))))return;var u=function(x){return new URL(x,document.baseURI).href;};import(u('js/basecamp/basecamp.js')).catch(function(){});
     fetch(u('assets/basecamp/welt.json')).then(function(r){return r.json();}).then(function(w){var l=w.licht[licht()]||w.licht.standard;(w.ankunft||[]).forEach(function(n){['raum.bin',l+'/klein.webp'].forEach(function(f){fetch(u('assets/basecamp/'+w.ordner+n+'/'+f)).catch(function(){});});});}).catch(function(){});},12000);

@@ -33,7 +33,7 @@
     { id: 'routines_check', label: 'Routinen & Supplements', description: 'Tagesaufgaben abhaken', icon: '#i-repeat', category: 'secondary', frequency: 'daily',
       entryPoint: 'orvia:quickActions.gotoRoutines', requiresProfile: false, requiresOnline: false, resultEvent: null },
     { id: 'weight_update', label: 'Gewicht aktualisieren', description: 'Neue Messung eintragen', icon: '#i-scale', category: 'secondary', frequency: 'occasional',
-      entryPoint: 'openPerformanceManager', requiresProfile: false, requiresOnline: false, resultEvent: 'orvia:profile-updated' },
+      entryPoint: 'openGewicht', requiresProfile: false, requiresOnline: false, resultEvent: 'orvia:profile-updated' },
     { id: 'complaint_log', label: 'Beschwerde erfassen', description: 'Schmerz oder Einschränkung melden', icon: '#i-pulse', category: 'secondary', frequency: 'occasional',
       entryPoint: 'openModulePicker', requiresProfile: false, requiresOnline: false, resultEvent: null },
     { id: 'goal_add', label: 'Ziel hinzufügen', description: 'Neues Trainingsziel anlegen', icon: '#i-target', category: 'secondary', frequency: 'setup',
@@ -139,7 +139,7 @@
       if (_db && _today) {
         var e = _db[_today()];
         ctx.morningDone = !!(e && e.morning);
-        ctx.eveningDone = !!(e && e.eve);
+        ctx.eveningDone = !!(e && e.eve && e.eve.ts);   /* v8-543: einzeln eingetragenes Protein ist noch kein Abend-Check-in */
       }
     } catch (e) {}
     try { ctx.activeWorkout = !!(O.workout && O.workout.session && O.workout.session.status === 'active'); } catch (e) {}

@@ -84,22 +84,23 @@
   }
   /* Strecke als Vektor: dunkle Kontur, goldener Kern. Jedes GPS-Stück ist ein eigener Pfad und zeichnet sich nach seiner Länge der Reihe nach ein.
      So deckt eine Kreuzung nie ein späteres Stück auf, und Lücken bleiben offen. */
-  var zieht=[];
+  var zieht=[],wartend=false,letztBild=0;
   function vektor(neu){
     zieht.forEach(function(a){a.cancel();});zieht=[];var W=el.clientWidth||root.innerWidth,B=W*(KAM.top-KAM.bottom)/(2*KAM.half);if(!lage){strecke.innerHTML='';return;}
     strecke.setAttribute('viewBox','0 0 '+W+' '+B.toFixed(1));strecke.style.height=B.toFixed(1)+'px';
     var X=lage.teile.map(function(t){return t.map(function(p){return [p[0]*W,p[1]*B];});}),L=X.map(function(t){var s=0;for(var i=1;i<t.length;i++)s+=Math.hypot(t[i][0]-t[i-1][0],t[i][1]-t[i-1][1]);return s;}),ges=L.reduce(function(a,b){return a+b;},0)||1,d=X.map(function(t){return 'M'+t.map(function(p){return p[0].toFixed(1)+' '+p[1].toFixed(1);}).join('L');});
     strecke.innerHTML=d.map(function(q){return '<path class="k" pathLength="1" d="'+q+'"/>';}).join('')+d.map(function(q){return '<path class="l" pathLength="1" d="'+q+'"/>';}).join('')+'<circle class="s" r="4.6" cx="'+X[0][0][0].toFixed(1)+'" cy="'+X[0][0][1].toFixed(1)+'"/>';
+    if(html.dataset.fahrt){wartend=true;return;}
     if(!neu||ruhig.matches||document.hidden)return;var P=strecke.querySelectorAll('path'),n=X.length,ab=0;
     X.forEach(function(_,i){var ms=1700*L[i]/ges;[P[i],P[i+n]].forEach(function(p){zieht.push(p.animate([{strokeDasharray:'0 1',opacity:0},{strokeDasharray:'.002 1',opacity:1,offset:.002},{strokeDasharray:'1 1',opacity:1}],{duration:Math.max(30,ms),delay:ab,fill:'backwards',easing:n===1?'cubic-bezier(.4,0,.3,1)':'linear'}));});ab+=ms;});
   }
   function groesse(){var d=Math.min(2,root.devicePixelRatio||1)*fein,w=Math.round(el.clientWidth*d),h=Math.round(el.clientHeight*d);if(w&&h&&(cv.width!==w||cv.height!==h)){cv.width=w;cv.height=h;}gross=1;}
   function male(t){
-    raf=0;if(!an||!gl||geladen==='')return;if(t-letzt<30){wecke();return;}
+    raf=0;if(!an||!gl||geladen==='')return;if(html.dataset.fahrt){wartend=true;return;}if(t-letzt<30){wecke();return;}
     /* Zu langsam: nur die Wellen werden gröber. Nach drei ruhigen Messfenstern kommt die Feinheit stufenweise zurück. */
     var d=t-letzt;letzt=t;if(d<1500&&!root.ORVIA_PRUEFSTAND){mess[0]++;mess[1]+=d;if(mess[0]>=14){d=mess[1]/mess[0];mess=[0,0];
       if(d>50){ruhigSeit=0;if(fein>.45){fein=Math.max(.4,fein*.7);gross=0;}else still=true;}else if(d<37){still=false;if(++ruhigSeit>=3&&fein<1){ruhigSeit=0;fein=Math.min(1,fein*1.2);gross=0;}}else ruhigSeit=0;}}if(!gross)groesse();
-    if(zeich<1&&wahl){zeich=ruhig.matches?1:Math.min(1,zeich+.033/1.7);}
+    if(zeich<1&&wahl){zeich=ruhig.matches?1:Math.min(1,zeich+Math.min(66,t-letztBild)/1700);}letztBild=t;
     gl.viewport(0,0,cv.width,cv.height);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);[['bild',0],['maske',1],['linie',2]].forEach(function(k){gl.activeTexture(gl.TEXTURE0+k[1]);gl.bindTexture(gl.TEXTURE_2D,T[k[0]]);gl.uniform1i(U[k[0]],k[1]);});
     var B=(KAM.top-KAM.bottom)/(2*KAM.half);gl.uniform1f(U.hoehe,el.clientHeight/el.clientWidth/B);gl.uniform1f(U.zeit,ruhig.matches?4:(t-t0)/1000);gl.uniform1f(U.zeig,wahl&&wahl.teile.length?zeich*zeich*(3-2*zeich):0);gl.uniform1f(U.puls,ruhig.matches?0:puls);gl.uniform3f(U.welle,welle[0],welle[1],welle[2]);var wi=root.ORVIA.wind;gl.uniform1f(U.treibt,ruhig.matches||!wi?3:wi.weg%3600);gl.uniform1f(U.wind,wi&&!ruhig.matches?wi.stark:.7);gl.uniform1f(U.dunkel,/nacht/.test(name)?1:0);gl.uniform3f(U.lage,FELD.x,lage?lage.z:FELD.z,lage?lage.r:FELD.r);
     gl.drawArrays(gl.TRIANGLES,0,3);
@@ -111,6 +112,7 @@
   root.addEventListener('resize',function(){gross=0;vektor(false);wecke();});document.addEventListener('visibilitychange',function(){if(!document.hidden&&an){lade();wecke();}});
   var api=root.ORVIA.see;
   api.el=el;api.passt=passt;
+  api.angekommen=function(){if(!an||!wartend)return;wartend=false;zeich=0;vektor(true);wecke();};
   api.zeige=function(v){v=v&&passt();el.hidden=!v;if(v===an)return;an=v;if(v){lade();gross=0;sicht=1;schleier.style.opacity='0';strecke.style.opacity='1';vektor(true);wecke();}else if(raf){cancelAnimationFrame(raf);raf=0;}};
   api.vorladen=function(){if(passt()){var n=umwelt();if(n!==name){name=n;el.style.setProperty('--see','url("'+new URL('assets/see/'+n+'.webp',document.baseURI)+'")');}}};
   /* a: {route,puls} · route nur aus der gespeicherten Einheit */

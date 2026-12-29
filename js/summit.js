@@ -171,7 +171,7 @@
   /* Einzige Quelle für Bildlage und Kamera. Längen in Bildbreiten, gemessen im Panorama (1,30 × 1,42).
      js/gipfelweg.js rechnet ausschließlich mit VIEW.place(). apex wird aus der Geometrie des Renderers
      bestätigt; der Startwert gilt, bis der Worker bereit ist, und für das Standbild. */
-  const VIEW={wide:1.30,ratio:1.42,home:{x:.035,y:0,zoom:1},plan:{x:.4058,y:0,zoom:1.9},apex:[.7594,.3131],haus:[.2753,1.0236],ms:520,
+  const VIEW={wide:1.30,ratio:1.42,home:{x:.035,y:0,zoom:1},plan:{x:.4058,y:0,zoom:1.9},apex:[.7594,.3131],haus:[.2753,1.0236],ms:1050,
     place([X,Y]){const p=VIEW.plan;return [(X-p.x)*p.zoom,(Y-p.y)*p.zoom]}}
   const WIDE=VIEW.wide
   function home(){
@@ -251,11 +251,15 @@
   }
   function rigging(){
     const o={duration:VIEW.ms,fill:'both',easing:'cubic-bezier(.42,0,.38,1)'},weg=el('gipfelweg')
+    const bahn=pose=>Array.from({length:37},(_,i)=>{
+      const p=i/36,a=VIEW.home,b=VIEW.plan,h=Math.sin(p*Math.PI)
+      return {offset:p,transform:pose({x:a.x+(b.x-a.x)*p+.043*h,y:.038*h*h,zoom:1+(b.zoom-1)*p+.12*h})}
+    })
     if(rig&&!wegRig&&weg){
-      wegRig=weg.animate([{transform:wegPose(VIEW.home)},{transform:'none'}],o);wegRig.pause();wegRig.currentTime=rig[0].currentTime||0;rig.push(wegRig)
+      wegRig=weg.animate(bahn(wegPose),o);wegRig.pause();wegRig.currentTime=rig[0].currentTime||0;rig.push(wegRig)
     }
     if(rig)return rig
-    rig=[cam.animate([{transform:camPose(VIEW.home)},{transform:camPose(VIEW.plan)}],o),
+    rig=[cam.animate(bahn(camPose),o),
       dusk.animate([{opacity:0},{opacity:1}],o),low.animate([{opacity:1},{opacity:0}],o)]
     rig.forEach(a=>a.pause());return rigging()
   }

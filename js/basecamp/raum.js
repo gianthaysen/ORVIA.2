@@ -4,8 +4,9 @@
 // Fassung 2 (v8-541): Tiefe 1024×512, Objektmaske in 20er-Schritten (bis zwölf Gegenstände), Bilder 6144×3072 in
 // feinen Streifen übertragen, Wege jederzeit umlenkbar, Medaillenwand als Fläche im Raum. Die Bilder liegen in
 // einem eigenen Ordner (welt.json → ordner), alte und neue Dateien können sich deshalb nie mischen.
-// v8-542: Zwei getrennte Bewegungen. geh(ort) wechselt direkt: ein Motiv im alten Bild trifft an derselben Bildstelle auf
-// ein Motiv im neuen (welt.json → motive, wechsel). geh(ort,{tuer:true}) geht durch genau eine Tür in den Nachbarraum.
+// v8-543: Eine Kamera, eine Bahn. geh(ort) fliegt ohne Halt durch alle Räume, die auf dem Weg liegen (welt.json → wege,
+// flugpunkte). Jedes Bild liegt dabei auf seiner Tiefe. Ein neues Ziel übernimmt Ort, Richtung und Tempo der laufenden Bewegung.
+// Der kurze direkte Wechsel (#direkt) bleibt für reduzierte Bewegung und für Räume, deren Zwischenbilder fehlen.
 const GRUND=-.13;                                             // leicht gesenkter Blick: Leiste und Raumwahl verdecken unten rund ein Fünftel
 export function supported(){try{const c=document.createElement('canvas');return !!c.getContext('webgl2')}catch{return false}}
 
@@ -63,9 +64,9 @@ uniform vec2 frei;float lese(float y){return smoothstep(frei.x-.14,frei.x+.04,y)
 void main(){vec3 d=normalize(vor+rechts*q.x*linse.x+hoch*q.y*linse.y);FREI=lese(q.y);vec3 c=farbe(d,1.);
  c=hebe(c);c*=1.-.10*dot(q,q)*.5;aus=vec4(c*deck,1);}`
 const V2=`#version 300 es
-precision highp float;in vec2 g;uniform sampler2D tiefe;uniform vec3 auge,ort,rechts,hoch,vor;uniform vec2 linse;out vec3 r;
+precision highp float;in vec2 g;uniform sampler2D tiefe;uniform vec3 auge,ort,rechts,hoch,vor;uniform vec2 linse,mitte;out vec3 r;
 void main(){float a=(g.x-.5)*6.28318531,e=g.y*3.14159265;vec3 d=vec3(sin(a)*sin(e),cos(a)*sin(e),cos(e));float w=min(textureLod(tiefe,vec2(g.x,clamp(g.y,.002,.998)),0.).r,90.);r=d*w;vec3 k=r+ort-auge;
- float z=dot(k,vor);gl_Position=vec4(dot(k,rechts)/linse.x,dot(k,hoch)/linse.y,z-.05,z);}`
+ float z=dot(k,vor);gl_Position=vec4(dot(k,rechts)/linse.x+mitte.x*z,dot(k,hoch)/linse.y+mitte.y*z,z-.05,z);}`
 const F2=KOPF+`in vec3 r;out vec4 aus;uniform vec2 schirm;uniform float echt,scharf;uniform vec4 ankerL,wisch;uniform vec3 rechts,hoch,vor;uniform vec2 frei;float lese(float y){return smoothstep(frei.x-.14,frei.x+.04,y)*(1.-smoothstep(frei.y-.04,frei.y+.10,y));}
 void main(){float w=length(r);if(echt>.5){float k=texture(tiefe,ab(r/w)).r;if(abs(min(k,90.)-w)>.025+w*.030)discard;}vec2 q=gl_FragCoord.xy/schirm*2.-1.;FREI=lese(q.y);vec3 c=hebe(farbe(normalize(r),scharf));c*=1.-.10*dot(q,q)*.5;float D=deck;
  // wisch: Weite, weiche Kante, Anteil Linie, Leuchten. Das neue Bild öffnet sich vom Motiv aus.
@@ -75,10 +76,22 @@ void main(){float w=length(r);if(echt>.5){float k=texture(tiefe,ab(r/w)).r;if(ab
 const F3=`#version 300 es
 precision highp float;in vec2 q;out vec4 aus;uniform sampler2D stand;uniform vec4 lage;void main(){aus=vec4(texture(stand,((q-lage.xy)/lage.z+lage.xy)*.5+.5).rgb*lage.w,1);}`
 
-const gang=(w)=>w.ein&&w.aus?weich(w.t):w.ein?w.t*w.t*(2-w.t):w.aus?1-(1-w.t)*(1-w.t)*(1+w.t):w.t
 const glatt=t=>t*t*t*(t*(t*6-15)+10)                         // Geschwindigkeit und Beschleunigung an beiden Enden null
 const klemm=(v,a,b)=>Math.max(a,Math.min(b,v)),TAU=Math.PI*2,weich=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2,wickel=a=>((a+Math.PI)%TAU+TAU)%TAU-Math.PI
 
+/** Glatte Bahn durch alle Punkte, nach Bogenlänge abgetastet. d0, d1: Richtung am Anfang und Ende (sonst zum nächsten Punkt). */
+export function bahn(P,d0,d1){const D=(a,b)=>b.map((v,i)=>v-a[i]),B=v=>Math.hypot(...v),E=(v,k=1)=>{const l=B(v)||1;return v.map(x=>x/l*k)},n=P.length,m=[],an=[0]
+  for(let i=0;i<n;i++){if(!i)m.push(E(d0||D(P[0],P[1])));else if(i===n-1)m.push(E(d1||D(P[i-1],P[i])));else{const a=E(D(P[i-1],P[i])),b=E(D(P[i],P[i+1])),c=a[0]*b[0]+a[1]*b[1]+a[2]*b[2],q=a.map((v,k)=>v+b[k]);m.push(B(q)<.05?a.map(()=>0):E(q,klemm(.30+.70*(1+c)/2,.3,1)))}}
+  const T=[{s:0,p:P[0],d:E(m[0])}];let s=0
+  for(let i=0;i<n-1;i++){const a=P[i],b=P[i+1],l=B(D(a,b)),N=28;for(let k=1;k<=N;k++){const t=k/N,u=t*t,v=u*t,p=a.map((x,j)=>(2*v-3*u+1)*x+(v-2*u+t)*m[i][j]*l+(3*u-2*v)*b[j]+(v-u)*m[i+1][j]*l),o=T[T.length-1],z=D(o.p,p);s+=B(z);T.push({s,p,d:B(z)>1e-6?E(z):o.d})}an.push(s)}
+  return {lang:s,an,wo(x){x=klemm(x,0,s);let a=0,b=T.length-1;while(b-a>1){const c=a+b>>1;if(T[c].s<=x)a=c;else b=c}const A=T[a],C=T[b],k=C.s>A.s?(x-A.s)/(C.s-A.s):1;return {p:A.p.map((v,i)=>v+(C.p[i]-v)*k),d:C.d}}}}
+const alleOrte=w=>w.alle||(Object.defineProperty(w,'alle',{value:{...w.orte,...w.stationen}}),w.alle)
+export function kurz(welt,von,nach,ohne){const O=alleOrte(welt),K=n=>[...(O[n]?.wege||[]),...Object.keys(welt.stationen||{}).filter(s=>welt.stationen[s].wege.includes(n))].filter(z=>z!==ohne),D={[von]:0},V={},offen=new Set([von])
+  while(offen.size){const u=[...offen].reduce((a,b)=>D[a]<=D[b]?a:b);offen.delete(u);if(u===nach)break;for(const z of K(u)){const P=strecke(welt,[u,z],[O[u].pos],[]);let l=D[u];for(let j=1;j<P.length;j++)l+=Math.hypot(...P[j].map((v,k)=>v-P[j-1][k]));if(D[z]===undefined||l<D[z]){D[z]=l;V[z]=u;offen.add(z)}}}
+  if(D[nach]===undefined)return [nach];const R=[nach];while(V[R[0]]!==undefined&&V[R[0]]!==von)R.unshift(V[R[0]]);return R}
+/** Punkte und Teilstrecken einer Raumfolge. Durchflogene Räume dürfen seitlich passiert werden (welt.durch), Türen und Treppen haben eigene Punkte. */
+export function strecke(welt,R,P,H){const O=alleOrte(welt),F=welt.flugpunkte||{},K=welt.durch||{}
+  for(let i=1;i<R.length;i++){const a=R[i-1],b=R[i],c=R[i+1],i0=P.length-1;for(const q of F[a+'>'+b]||[...(F[b+'>'+a]||[])].reverse())P.push(q);P.push(c&&(K[a+'>'+b+'>'+c]||K[c+'>'+b+'>'+a])||O[b].pos);H.push({a,b,f0:0,i0,i1:P.length-1})}return P}
 // Größte Entfernung je 1/64 des Rundblicks, aus den Halbzahlen der Tiefenkarte (für die Sichtprüfung der Netzspalten)
 function spaltenweite(d,W,H){const o=new Float32Array(64),n=W/64,h=x=>{const e=x>>10&31,m=x&1023;return e?(1+m/1024)*2**(e-15):m/1024*2**-14};for(let i=0;i<64;i++){let b=0;for(let j=0;j<H;j+=2)for(let k=i*n;k<(i+1)*n;k++){const v=d[j*W+k];if(v>b)b=v}for(const k of [i*n-1,(i+1)*n]){for(let j=0;j<H;j+=2){const v=d[j*W+(k+W)%W];if(v>b)b=v}}o[i]=Math.min(90,h(b))}return o}
 
@@ -88,7 +101,7 @@ export class Raum{
     this.c=canvas;this.welt=welt;this.pfad=pfad;this.rueck=rueck;this.lager=new Map();this.yaw=0;this.pitch=GRUND;this.fov=1;this.vy=0;this.vp=0;this.licht1=[0,0,1,1];this.glut=0;this.zGlut=0;this.misch=1;this.t0=performance.now();this.bilder=[];this.aktiv=false;this.nr=0;this.ruhF=1;this.blicke=new Map();this.hoechst=Math.min(3,devicePixelRatio||1);this.stufe=1
     this.ruhig=matchMedia('(prefers-reduced-motion: reduce)');this.gl=null;this.#start()
     canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();this.verloren=true})
-    canvas.addEventListener('webglcontextrestored',()=>{this.verloren=false;this.nr++;this.weg?.nein?.();this.weg?.auf?.(false);this.weg=null;this.lager.clear();this.bilder.length=0;this.#start();if(this.tafelB)this.tafel(this.tafelB);if(this.schlaf||!this.ort)return;this.oeffne(this.ort,this.licht,false).catch(x=>this.rueck.fehler?.(x))})
+    canvas.addEventListener('webglcontextrestored',()=>{this.verloren=false;this.nr++;this.weg?.auf?.(false);this.weg=null;this.lager.clear();this.bilder.length=0;this.#start();if(this.tafelB)this.tafel(this.tafelB);if(this.schlaf||!this.ort)return;this.oeffne(this.ort,this.licht,false).catch(x=>this.rueck.fehler?.(x))})
     this.#gesten()
   }
   #start(){
@@ -118,24 +131,68 @@ export class Raum{
       try{for(let i=0;i<8;i++){let b=i?await this.#dekodiere(Q[i]):erste;if(b.width*4!==W)throw Error('Raumbild beschädigt: '+e.n);if(teil>1){const k=await createImageBitmap(b,{resizeWidth:K,resizeHeight:K,resizeQuality:'high'});b.close();b=k}
         await new Promise((ok,nein)=>{let y=0;const zug=()=>{if(!lebt()||gl.isContextLost()){b.close();return nein(null)}gl.bindTexture(gl.TEXTURE_2D,t);gl.pixelStorei(gl.UNPACK_SKIP_ROWS,y);const n=Math.min(HOCH,K-y);gl.texSubImage2D(gl.TEXTURE_2D,0,i%4*K,(i>>2)*K+y,K,n,gl.RGBA,gl.UNSIGNED_BYTE,b);gl.pixelStorei(gl.UNPACK_SKIP_ROWS,0);y+=n;if(y<K)this.bilder.push(zug);else{b.close();ok()}};this.bilder.push(zug);this.wecke()})}}
       catch(x){gl.deleteTexture(t);if(x)throw x;return}
-      e.bild=t;e.bg=[w,h];if(this.jetzt===e&&!this.weg){this.misch=0;this.wecke()}this.rueck.scharf?.(e.n)})().finally(()=>e.laedt=null)}
-  // Speicher: volle Bilder nur für die Räume, die gerade zu sehen sind. Vorschau und Tiefe bleiben für sechs Räume liegen.
-  #raeume(behalte){const gl=this.gl;let n=this.lager.size;for(const [k,e] of this.lager){if(behalte.includes(e)||!e.vor)continue;if(e.bild){gl.deleteTexture(e.bild);e.bild=null}if(n>6||e.laedt){for(const t of [e.vor,e.tiefe])gl.deleteTexture(t);e.weg=true;this.lager.delete(k);n--}}}
-  /** Nachbarräume leise vorladen, damit der nächste Weg sofort beginnt */
-  vorladen(){const c=navigator.connection;if(c?.saveData||/2g/.test(c?.effectiveType||''))return;const n=this.ort,l=this.licht;setTimeout(async()=>{for(const z of this.welt.orte[n]?.wege||[]){if(this.ort!==n||!this.aktiv||this.weg||this.jetzt?.laedt)return;try{await this.#grund(z,l)}catch{}}},900)}
-  async oeffne(n,l,blick){const e=await this.#grund(n,l);if(this.weg){const w=this.weg;this.weg=null;this.auftrag?.absage(false);this.auftrag=null;w.nein?.();w.auf?.(false)}this.jetzt=e;this.ort=n;this.licht=l;this.pos=this.welt.orte[n].pos;const A=this.ankunft(n);this.ruhF=A[2];if(blick!==false){this.yaw=blick!=null?blick*Math.PI/180:A[0];this.pitch=blick!=null?GRUND:A[1];this.fov=this.ruhF;this.zoom=null}this.misch=1;this.#raeume([e]);this.wecke();this.rueck.ort?.(n);this.#voll(e).then(()=>this.vorladen()).catch(x=>this.rueck.fehler?.(x));return e}
-  async licht_(l){if(l===this.licht)return;const n=this.ort;if(!n){this.licht=l;return}await this.#grund(n,l);if(this.weg||this.faehrt||this.ort!==n)return;await this.oeffne(n,l,false)}
-  /** Kürzeste Folge von Standpunkten. Ohne Verbindung: direkte Blende. */
-  route(von,nach){const Q=[[von]],S=new Set([von]);while(Q.length){const r=Q.shift(),k=r[r.length-1];if(k===nach)return r.slice(1);for(const z of this.welt.orte[k]?.wege||[])if(!S.has(z)){S.add(z);Q.push([...r,z])}}return [nach]}
-  #blende(a,b){return (this.welt.blende||[]).some(p=>p.includes(a)&&p.includes(b))}
+      e.bild=t;e.bg=[w,h];const seit=performance.now();e.neu=()=>Math.max(0,1-(performance.now()-seit)/320);if(this.jetzt===e&&!this.weg){this.misch=0;this.wecke()}this.rueck.scharf?.(e.n)})().finally(()=>e.laedt=null)}
+  // Speicher: volle Bilder nur für die Räume, die gerade zu sehen sind. Vorschau und Tiefe bleiben für alle neun Räume liegen, damit jeder Flug sofort beginnt (rund 50 MB).
+  #raeume(behalte){const gl=this.gl;let n=this.lager.size;for(const [k,e] of this.lager){if(behalte.includes(e)||!e.vor)continue;if(e.bild){gl.deleteTexture(e.bild);e.bild=null;e.neu=null}if(n>9||e.laedt){for(const t of [e.vor,e.tiefe])gl.deleteTexture(t);e.weg=true;this.lager.delete(k);n--}}}
+  /** Alle Räume leise vorladen, zuerst die Nachbarn, damit jeder Flug sofort beginnt */
+  vorladen(){const c=navigator.connection;if(c?.saveData||/2g/.test(c?.effectiveType||''))return;const n=this.ort,l=this.licht;setTimeout(async()=>{for(const z of new Set([...(this.welt.orte[n]?.wege||[]),...Object.keys(alleOrte(this.welt))])){if(this.ort!==n||!this.aktiv||this.weg||this.jetzt?.laedt)return;try{await this.#grund(z,l)}catch{}}},900)}
+  async oeffne(n,l,blick){const e=await this.#grund(n,l);if(this.weg){const w=this.weg;this.weg=null;w.auf?.(false)}this.jetzt=e;this.ort=n;this.licht=l;this.pos=this.welt.orte[n].pos;const A=this.ankunft(n);this.ruhF=A[2];if(blick!==false){this.yaw=blick!=null?blick*Math.PI/180:A[0];this.pitch=blick!=null?GRUND:A[1];this.fov=this.ruhF;this.zoom=null}this.misch=1;this.#raeume([e]);this.wecke();this.rueck.ort?.(n);this.#voll(e).then(()=>this.vorladen()).catch(x=>this.rueck.fehler?.(x));return e}
+  async licht_(l){if(l===this.licht)return;const n=this.ort;if(!n){this.licht=l;return}await this.#grund(n,l);if(this.weg||this.ort!==n)return;await this.oeffne(n,l,false)}
+  /** Kürzeste Folge von Standpunkten nach Weglänge. Stationen (welt.stationen) sind nur Kamerapunkte in der Luft, nie ein Ziel. ohne: ausgelassene Station */
+  route(von,nach,ohne){return kurz(this.welt,von,nach,ohne)}
   /** Blick bei der Ankunft: yaw, pitch, Bildwinkel. Der Gegenstand steht in der oberen Bildhälfte, darunter ist Platz für seine Werte. */
-  ankunft(n){const o=this.welt.orte[n];return o.ankunft||[o.blick*Math.PI/180,GRUND,1]}
-  /** Zu einem beliebigen Ort. Ohne opt.tuer direkt, mit opt.tuer durch die Tür in den Nachbarraum. Jede Wahl zählt nr hoch, ältere Vorgänge ändern danach nichts mehr. */
+  ankunft(n,nah){const o=this.welt.orte[n];return !nah&&o.frei||o.ankunft||[o.blick*Math.PI/180,GRUND,1]}
+  /** Zu einem beliebigen Ort. Jede Wahl zählt nr hoch, ältere Vorgänge ändern danach nichts mehr. opt: {lage:[yaw,pitch,Bildwinkel], v0: Einflug, hinaus: Ausflug} */
   geh(n,opt={}){if(!this.welt.orte[n])return Promise.resolve(false);if(!this.jetzt||this.wacht)return this.schlaf||this.wacht?this.wach().then(()=>this.jetzt?this.geh(n,opt):false):Promise.resolve(false)
-    if(!opt.tuer||this.weg?.direkt)return this.#direkt(n,opt);this.nr++;if(this.auftrag?.n===n)return this.auftrag.ende
-    this.auftrag?.absage(false);const A=this.auftrag={n,opt};A.ende=new Promise(ok=>{A.absage=v=>{ok(v);A.fertig=true}})
-    if(!this.faehrt){this.faehrt=true;this.#fahre().finally(()=>{this.faehrt=false})}else if(this.weg){const w=this.weg;if(n===w.a.n&&!w.sprung)w.um=true;else w.eile=1.9}
-    return A.ende}
+    return this.ruhig.matches||this.weg&&!this.weg.flug?this.#direkt(n,opt):this.#fluege(n,opt)}
+  // ---- Flug durchs Haus
+  #laenge(R){const P=strecke(this.welt,R,[alleOrte(this.welt)[R[0]].pos],[]);let l=0;for(let j=1;j<P.length;j++)l+=Math.hypot(...P[j].map((v,k)=>v-P[j-1][k]));return l}
+  /** Lage der laufenden Bewegung: Ort, Richtung, Tempo (m/ms) und Drehgeschwindigkeiten */
+  #lageJetzt(w){const q=w.wo(w.s);return {p:q.p,d:q.d,v:w.v,hop:q.hop,f:q.f,rate:w.rate||[0,0,0],s:w.s}}
+  async #fluege(n,opt){const w0=this.weg
+    if(w0&&w0.n===n&&!w0.hinaus===!opt.hinaus)return w0.ende
+    if(!w0&&n===this.ort&&!opt.hinaus){this.nr++;if(opt.lage){const [y,p,f]=opt.lage;this.dreh(y,p,f)}else this.dreh(...this.ankunft(n));return true}
+    const nr=++this.nr,warnt=setTimeout(()=>{if(nr===this.nr)this.rueck.laedt?.(n)},250);let ziel
+    try{ziel=await this.#grund(n,this.licht)}catch(x){clearTimeout(warnt);this.rueck.fehler?.(x);if(nr===this.nr)this.rueck.fehlt?.(n);return false}
+    // Bilder aller Räume auf dem Weg. Fehlt eines, geht es ohne Zwischenraum direkt.
+    const von=[...new Set(w0?[w0.wo(w0.s).hop.a,w0.wo(w0.s).hop.b]:[this.ort])],alle=new Set(von.flatMap(o=>[o,...(o===n?[]:this.route(o,n))])),L=new Map()
+    for(const s of Object.keys(this.welt.stationen||{}))if(alle.has(s)&&!von.includes(s))try{L.set(s,await this.#grund(s,this.licht))}catch{delete this.welt.stationen[s];delete alleOrte(this.welt)[s];clearTimeout(warnt);return nr===this.nr?this.#fluege(n,opt):false}
+    try{await Promise.all([...alle].map(async o=>L.set(o,await this.#grund(o,this.licht))))}catch(x){this.rueck.fehler?.(x);clearTimeout(warnt);return nr===this.nr?this.#direkt(n,opt):false}
+    clearTimeout(warnt);if(nr!==this.nr||!this.jetzt||!this.aktiv&&!this.weg&&this.schlaf)return false
+    const alt=this.weg?.flug?this.weg:null,O=alleOrte(this.welt);let P=[],H=[],A={p:this.pos,d:null,v:0,rate:[0,0,0]},R
+    if(alt){                                                   // aus der Bewegung heraus: zum näheren Ende der Teilstrecke
+      A=this.#lageJetzt(alt);const h=A.hop,vor=h.P.filter(q=>q.s>A.s+.05),zur=h.P.filter(q=>q.s<A.s-.05).reverse(),ra=h.a===n?[h.a]:[h.a,...this.route(h.a,n)],rb=h.b===n?[h.b]:[h.b,...this.route(h.b,n)],ab=(q)=>q.length?Math.hypot(...q[0].p.map((v,k)=>v-A.p[k])):0
+      if([...alle].length&&[...ra,...rb].some(o=>!L.has(o)))for(const o of [...ra,...rb])if(!L.has(o))try{L.set(o,await this.#grund(o,this.licht))}catch{}
+      if(nr!==this.nr||this.weg!==alt)return nr===this.nr?this.#fluege(n,opt):false
+      const zuB=ab(vor)+this.#laenge(rb)-A.v*900<=ab(zur)+this.#laenge(ra);R=zuB?rb:ra;const S=zuB?vor:zur
+      if(S.length){P=[A.p,...S.map(q=>q.p)];H.push({a:zuB?h.a:h.b,b:zuB?h.b:h.a,f0:zuB?A.f:1-A.f,i0:0,i1:P.length-1})}else P=[A.p]
+      alt.auf(false)
+    }else{R=[this.ort,...this.route(this.ort,n)];P=[this.pos];const E=this.einflug;this.einflug=null;if(E&&performance.now()-E.t<160){A.v=E.v;A.d=E.d;A.herein=true}}
+    if(R.some(o=>!L.has(o)))return this.#direkt(n,opt)
+    strecke(this.welt,R,P,H)
+    if(P.length<2){P.push(O[n].pos);H.push({a:n,b:n,f0:0,i0:0,i1:1})}
+    const Z=opt.lage||this.ankunft(n),w=this.weg={flug:true,direkt:true,nr,von:this.ort,zeigt:alt?(alt.e<.2?alt.zeigt:alt.n):this.ort,n,L,H,A,s:0,v:A.v,t:0,hinaus:!!opt.hinaus,rate:A.rate,S0:[this.yaw,this.pitch,this.fov],Z}
+    this.#bahn(w,P,opt.d1);this.vy=this.vp=0;this.zGlut=0;this.zoom=null
+    // Dauer nach Länge. Übernommenes Tempo verkürzt, kurze Strecken behalten genug Zeit für die Drehung.
+    const dy=Math.abs(wickel(Z[0]-this.yaw));w.v1=opt.v1||0;w.ms=opt.ms||klemm(Math.max(600+48*w.lang,520+dy*330),700,1620)
+    const vm=w.lang/w.ms;if(w.v>vm*3.2)w.ms=Math.max(520,w.lang/w.v*3.2)
+    this.#blickplan(w);if(!alt)this.blicke.set(this.ort,[wickel(this.yaw),klemm(this.pitch,-1,1),klemm(this.fov,.5,1.18)])
+    w.e0=alt?this.rueck.offen?.()??.2:A.herein?.2:0;this.#voll(ziel).catch(x=>this.rueck.fehler?.(x));this.rueck.weg?.(n,w.zeigt);w.ende=new Promise(ok=>w.auf=ok);this.wecke();return w.ende}
+  #bahn(w,P,d1){const B=bahn(P,w.A.v>0?w.A.d:null,d1);w.lang=B.lang;for(const h of w.H){h.s0=B.an[h.i0];h.s1=B.an[h.i1];h.P=P.slice(h.i0,h.i1+1).map((p,i)=>({p,s:B.an[h.i0+i]}))}
+    w.wo=x=>{const q=B.wo(x),h=w.H.find(q=>x<=q.s1+1e-9)||w.H[w.H.length-1];q.hop=h;q.f=h.f0+(1-h.f0)*(h.s1>h.s0?klemm((x-h.s0)/(h.s1-h.s0),0,1):1);return q}}
+  // Blick: vom jetzigen Blick über die Flugrichtung zum Zielblick, immer auf dem kurzen Weg gedreht
+  #blickplan(w){const [y0,p0]=w.S0,a=w.wo(w.lang*.30).p,b=w.wo(w.lang*.72).p,x=b[0]-a[0],y=b[1]-a[1],weit=Math.hypot(x,y),kurz=wickel(w.Z[0]-y0);let mitte=y0+kurz*.5,neig=(p0+w.Z[1])/2
+    if(w.hinaus)mitte=y0+kurz*.86;
+    else if(weit>1.2){const h=Math.atan2(x,y),m=y0+wickel(h-y0),um=Math.abs(m-y0)+Math.abs(wickel(w.Z[0]-m)),k=klemm(1-(um-Math.abs(kurz)-.9)/1.6,.12,1)*klemm((w.lang-1.5)/3,0,1);mitte+=klemm(wickel(h-mitte),-1.9,1.9)*k;neig=neig*(1-.75*k)+(Math.atan2(b[2]-a[2],weit)*.55-.09)*.75*k}
+    w.Y=[y0,mitte,mitte+wickel(w.Z[0]-mitte)];w.N=[p0,neig,w.Z[1]]}
+  // Tempo: glattes Polynom fünften Grades mit übernommenem Anfangs- und gewünschtem Endtempo
+  #flugTakt(w,dt){w.t=Math.min(1,w.t+dt/w.ms);const x=w.t,L=w.lang,u=w.A.v*w.ms,z=w.v1*w.ms,a3=10*L-6*u-4*z,a4=-15*L+8*u+7*z,a5=6*L-3*u-3*z,x2=x*x,x3=x2*x;w.s=klemm(u*x+a3*x3+a4*x3*x+a5*x3*x2,0,L);w.v=Math.max(0,(u+3*a3*x2+4*a4*x3+5*a5*x3*x)/w.ms)
+    const ss=(a,b)=>glatt(klemm((x-a)/(b-a),0,1)),W1=ss(0,.62),W2=ss(.34,1),weg=(V)=>V[0]+(V[1]-V[0])*W1+(V[2]-V[1])*W2,r=x*(1-x)*(1-x)*(1-x)*w.ms,alt=[this.yaw,this.pitch,this.fov],R=w.A.rate
+    this.yaw=weg(w.Y)+R[0]*r;this.pitch=klemm(weg(w.N)+R[1]*r,-1.15,1.2);this.fov=Math.exp(Math.log(w.S0[2])+(Math.log(w.Z[2])-Math.log(w.S0[2]))*ss(.1,1))+R[2]*r;if(dt>0)w.rate=[wickel(this.yaw-alt[0])/dt,(this.pitch-alt[1])/dt,(this.fov-alt[2])/dt]
+    w.q=w.wo(w.s);const e=klemm(L>0?w.s/L:x,0,1);w.e=w.e0+(1-w.e0)*e;this.rueck.takt?.(w.e,w.n,w.zeigt)
+    if(x>=1){const b=w.L.get(w.n);this.weg=null;this.jetzt=b;this.ort=w.n;this.pos=this.welt.orte[w.n].pos;this.ruhF=this.ankunft(w.n)[2];[this.yaw,this.pitch,this.fov]=[wickel(w.Z[0]),w.Z[1],w.Z[2]];this.misch=b.bild?1-(b.neu?.()??0):1;this.#raeume([b]);if(!w.hinaus){this.rueck.ort?.(w.n);this.vorladen()}w.auf(true)}}
+  /** Von außen geführte Kamera über dem Bild der Terrasse (js/flug.js): {p:Ort, g:Drehung, n:Neigung, f:Brennweite, m:Bildmitte}, Längen in Bildbreiten */
+  fremd(k){this.frei=k;if(!k){this.schmutz=true;return this.wecke()}if(!this.jetzt||this.verloren)return;this.#groesse();this.#zeichne(performance.now())}
   // Direkte Wahl: ein einziger Übergang aus dem sichtbaren Bild ins Zielbild. Kein Zwischenraum wird geladen oder gemeldet.
   async #direkt(n,opt){const w=this.weg
     if(w?.direkt){if(n===w.n){w.um=false;return w.ende}if(n===w.von&&!w.stand&&!w.um){this.nr++;w.um=true;w.auf(false);return w.ende=new Promise(ok=>w.auf=ok)}if(n===w.von&&w.um)return w.ende}
@@ -143,7 +200,7 @@ export class Raum{
     const nr=++this.nr;let b;const warnt=setTimeout(()=>{if(nr===this.nr)this.rueck.laedt?.(n)},250)
     try{b=await this.#grund(n,this.licht)}catch(x){clearTimeout(warnt);this.rueck.fehler?.(x);if(nr===this.nr)this.rueck.fehlt?.(n);return false}
     clearTimeout(warnt);if(nr!==this.nr||!this.jetzt||!this.aktiv&&!this.weg&&this.schlaf)return false
-    const alt=this.weg;let stand=false;if(alt){stand=this.#standbild();this.weg=null;this.auftrag?.absage(false);this.auftrag=null;alt.auf?.(false);alt.nein?.()}
+    const alt=this.weg;let stand=false;if(alt){stand=this.#standbild();this.weg=null;alt.auf?.(false)}
     this.vy=this.vp=0;this.zGlut=0;const von=this.ort,jetzt=performance.now(),Z=opt.lage||this.ankunft(n),W=this.welt.wechsel?.[von+'>'+n],R=W||this.welt.wechsel?.[n+'>'+von],mot=this.welt.motive||{},wieder=this.zuletzt&&this.zuletzt.n===n&&this.zuletzt.von===von&&jetzt-this.zuletzt.t<2000
     if(!stand)this.blicke.set(von,[wickel(this.yaw),klemm(this.pitch,-1,1),klemm(this.fov,.5,1.18)])
     const ms=this.ruhig.matches?140:wieder?220:R?R[2]:560,g=this.linseF(this.fov),L=this.linseF(Z[2]),lies=(ort,k)=>mot[ort]?.[k]||null,ma=R&&!stand?lies(von,W?R[0]:R[1]):null,mb=R?lies(n,W?R[1]:R[0]):null
@@ -163,18 +220,6 @@ export class Raum{
   #direktTakt(w,dt){w.v+=((w.um?-1:1)-w.v)*Math.min(1,dt/45);w.t=klemm(w.t+dt/w.ms*w.v,0,1);const e=glatt(w.t);w.e=e;const k=glatt(klemm(e/.80,0,1)),j=glatt(klemm((e-.26)/.74,0,1)),m=(a,b,t)=>[a[0]+wickel(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];w.A=m(w.A0,w.A1,k);w.B=m(w.B0,w.B1,j);w.k=k;w.j=j;w.m=klemm((w.t-.25)/.50,0,1);[this.yaw,this.pitch,this.fov]=w.m<.5?w.A:w.B;this.rueck.takt?.(e,w.n,w.von)
     if(w.um&&w.t<=0){this.weg=null;[this.yaw,this.pitch,this.fov]=w.A0;this.#raeume([w.a]);this.rueck.ort?.(this.ort,true);w.auf(true)}
     else if(!w.um&&w.t>=1){this.weg=null;this.zuletzt={von:w.n,n:w.von,t:performance.now()};this.jetzt=w.b;this.ort=w.n;this.pos=w.q;this.ruhF=this.ankunft(w.n)[2];[this.yaw,this.pitch,this.fov]=w.B1;this.zoom=null;this.misch=1;this.#raeume([w.b]);this.rueck.ort?.(w.n);this.vorladen();w.auf(true)}}
-  async #fahre(){let fliegt=false;for(let schutz=0;schutz<24;schutz++){const A=this.auftrag;if(!A)return;if(this.ort===A.n){if(A.opt.blick!=null&&!fliegt)this.dreh(A.opt.blick*Math.PI/180);A.absage(true);this.auftrag=null;return}
-      const R=A.direkt?[A.n]:this.route(this.ort,A.n),weit=R.length>2,ziel=weit?A.n:R[0],letzt=ziel===A.n;let gut=false
-      try{gut=await this.#etappe(ziel,letzt?A.opt:{},fliegt,!letzt,weit?[R[0],R[R.length-2]]:A.direkt||this.#blende(this.ort,ziel)?[null,null]:null)}catch(x){this.rueck.fehler?.(x);if(!letzt&&!A.direkt&&this.auftrag===A){A.direkt=true;continue}   /* Zwischenraum lädt nicht: direkt überblenden */
-        if(this.auftrag===A){A.absage(false);this.auftrag=null;this.rueck.ort?.(this.ort)}return}
-      if(!gut&&!this.aktiv&&!this.jetzt){this.auftrag?.absage(false);this.auftrag=null;return}fliegt=true}}
-  async #etappe(n,opt,fliegt,weiter,sprung){const a=this.jetzt,b=await this.#grund(n,this.licht);if(this.jetzt!==a)return false;const Z=this.welt.orte[n],P=this.welt.orte;if(!weiter)this.#voll(b).catch(x=>this.rueck.fehler?.(x))
-    if(!fliegt)this.waehle(0);this.vy=this.vp=0;const p=P[this.ort].pos,q=Z.pos,m=Math.hypot(q[0]-p[0],q[1]-p[1],(q[2]-p[2])*1.3),lauf=(u,v)=>Math.atan2(v[0]-u[0],v[1]-u[1])
-    // Weite Wege und Etagen: ein Stück auf dem echten Weg los, weich überblenden, das letzte Stück auf dem echten Weg an.
-    let s=null;if(sprung&&!sprung[0]&&!sprung[1]){const t=Math.min(.25,.9/Math.max(.1,Math.hypot(q[0]-p[0],q[1]-p[1]))),k=(u,v)=>[u[0]+(v[0]-u[0])*t,u[1]+(v[1]-u[1])*t,u[2]];s={ab:k(p,q),an:k(q,p),ya:this.yaw,yb:0}}else if(sprung){const e=sprung[0]?P[sprung[0]].pos:p,f=sprung[1]?P[sprung[1]].pos:q,k=(u,v,t)=>u.map((x,i)=>x+(v[i]-x)*t),lang=(u,v)=>Math.min(.42,1.9/Math.max(.1,Math.hypot(v[0]-u[0],v[1]-u[1])));s={ab:k(p,e,sprung[0]?lang(p,e):0),an:k(q,f,sprung[1]?lang(q,f):0),ya:sprung[0]?lauf(p,e):this.yaw,yb:0}}
-    const y1=opt.blick!=null?opt.blick*Math.PI/180:opt.halte?this.yaw:weiter?lauf(p,q):this.ankunft(n)[0]
-    if(s){s.yb=sprung[1]?lauf(P[sprung[1]].pos,q):y1;const d=wickel(s.yb-y1);if(Math.abs(d)>1)s.yb=y1+Math.sign(d)*.55;const g=klemm(wickel(y1-this.yaw)*.35,-.5,.5);if(!sprung[0]&&!sprung[1])s.yb=y1-g;s.ya=this.yaw+(sprung[0]?klemm(wickel(s.ya-this.yaw),-.8,.8):g)}
-    this.weg={a,b,n,p,q,sprung:s,y0:this.yaw,dy:wickel(y1-this.yaw),y1,p0:this.pitch,p1:opt.neigung??(weiter?GRUND:this.ankunft(n)[1]),f0:this.fov,f1:weiter?1:this.ankunft(n)[2],t:0,eile:1,ein:!fliegt,aus:!weiter,ms:this.ruhig.matches?260:s?1250:klemm(620+m*170,900,1700)*(fliegt||weiter?.82:1)};this.rueck.weg?.(n);this.wecke();return new Promise(r=>{this.weg.fertig=()=>r(true);this.weg.nein=()=>r(false)})}
   /** Blick ruhig in eine Richtung drehen */
   dreh(y,neigung=GRUND,f=this.ruhF){this.zoom={y0:this.yaw,dy:wickel(y-this.yaw),p0:this.pitch,p1:neigung,f0:this.fov,f1:f,t:0,ms:this.ruhig.matches?1:420};this.wecke()}
   /** Persönliche Fläche (Medaillenwand): Leinwand übernehmen oder leeren */
@@ -184,6 +229,9 @@ export class Raum{
   /** Gegenstand hervorheben und heranholen. verdeckt: Anteil des Bildes unter der Karte, der Gegenstand steht mittig darüber */
   waehle(id,ziel,verdeckt=.18){if(!id){this.zGlut=0;if(this.zoom){this.zoom={y0:this.yaw,dy:0,p0:this.pitch,p1:klemm(this.pitch,-.5,.5),f0:this.fov,f1:this.ruhF,t:0,ms:460};this.wecke()}return}
     this.zGlut=1;const z=ziel||this.mitte(id);if(z)this.licht1=[z.yaw,z.pitch,Math.max(.16,z.breite*.62),Math.max(.16,z.hoehe*.72)];if(z)this.zoom={y0:this.yaw,dy:wickel(z.yaw-this.yaw),p0:this.pitch,p1:klemm(z.pitch-Math.atan(klemm(verdeckt,0,.7)*this.linse()[1]/this.fov*klemm(z.breite*1.35/1.05,.55,.95)),-1,.9),f0:this.fov,f1:klemm(z.breite*1.35/1.05,.55,.95),t:0,ms:this.ruhig.matches?1:460};this.wecke()}
+  /** Sichtbare Stelle eines Gegenstands für seine Marke: [yaw,pitch] oder null, wenn etwas davor steht (Objektmaske) */
+  stelleAuf(id,m,v=.3){if(m.marke)return m.marke;const e=this.jetzt;if(!e?.m)return null;const bei=(y,p)=>{const u=((Math.floor((wickel(y)/TAU+.5)*e.mw)%e.mw)+e.mw)%e.mw,w=klemm(Math.floor((.5-p/Math.PI)*e.mh),0,e.mh-1);return e.m[w*e.mw+u]===id},b=Math.min(m.breite,1.2)
+    const k=this.marken||(this.marken=new Map()),s=e.n+id;if(k.has(s))return k.get(s);let r=null;for(const h of [v,v*.5,0,v*.8,-.2])for(const q of [0,-.12,.12,-.25,.25]){const y=m.yaw+b*q,p=m.pitch+m.hoehe*h;if(!r&&bei(y,p)&&bei(y+.02,p)&&bei(y-.02,p))r=[y,p]}k.set(s,r);return k.get(s)}
   mitte(id){return this.welt.orte[this.ort]?.gegenstaende?.[id]||null}
   linse(){return this.linseF(this.fov)}
   linseF(f,a=this.c.width/this.c.height){return a<1?[.56*f,.56*f/a]:[.62*f*a/Math.max(a,1.2)*Math.min(a,1.9)/1.2,.62*f*a/Math.max(a,1.2)*Math.min(a,1.9)/1.2/a]}
@@ -208,7 +256,7 @@ export class Raum{
   an(){if(this.aktiv)return;this.aktiv=true;this.letzt=0;this.wecke()}
   aus(){this.aktiv=false;cancelAnimationFrame(this.raf);this.raf=0}
   /** Grafikspeicher freigeben. Beim nächsten Öffnen wird neu geladen. */
-  leeren(){this.aus();const gl=this.gl,q=this.weg;this.weg=null;this.zoom=null;this.bilder.length=0;this.nr++;q?.nein?.();q?.auf?.(false);if(this.standT){gl.deleteTexture(this.standT);this.standT=null}for(const e of this.lager.values())for(const t of [e.bild,e.vor,e.tiefe])if(t)gl.deleteTexture(t);for(const e of this.lager.values())e.weg=true;this.lager.clear();const n=this.ort,l=this.licht;this.jetzt=null;this.auftrag?.absage(false);this.auftrag=null;this.schlaf={n,l};this.c.width=this.c.height=1}
+  leeren(){this.aus();const gl=this.gl,q=this.weg;this.weg=null;this.zoom=null;this.bilder.length=0;this.nr++;q?.auf?.(false);if(this.standT){gl.deleteTexture(this.standT);this.standT=null}for(const e of this.lager.values())for(const t of [e.bild,e.vor,e.tiefe])if(t)gl.deleteTexture(t);for(const e of this.lager.values())e.weg=true;this.lager.clear();const n=this.ort,l=this.licht;this.jetzt=null;this.frei=null;this.schlaf={n,l};this.c.width=this.c.height=1}
   /** Nach einer Pause sind alle Bilder freigegeben. Wer währenddessen ein Ziel wählt, wartet auf dieses Laden. */
   wach(){if(this.schlaf){const {n,l}=this.schlaf;this.schlaf=null;this.wacht=this.oeffne(n,this.licht||l,false).finally(()=>{this.wacht=null})}return this.wacht||Promise.resolve()}
   wecke(){this.schmutz=true;if(this.aktiv&&!this.raf)this.raf=requestAnimationFrame(t=>this.#takt(t))}
@@ -226,11 +274,10 @@ export class Raum{
     if(this.zoom){const z=this.zoom;z.t=Math.min(1,z.t+dt/z.ms);const e=weich(z.t);if(z.t<1||!z.ende){this.yaw=z.y0+z.dy*e;this.pitch=z.p0+(z.p1-z.p0)*e;this.fov=z.f0+(z.f1-z.f0)*e;z.ende=z.t>=1;weiter=true;this.schmutz=true}if(z.ende&&z.f1===this.ruhF&&!this.zGlut)this.zoom=null}
     if(this.glut!==this.zGlut){const d=dt/420;this.glut=this.zGlut>this.glut?Math.min(1,this.glut+d):Math.max(0,this.glut-d);weiter=true;this.schmutz=true}
     if(this.misch<1){this.misch=Math.min(1,this.misch+dt/360);weiter=true;this.schmutz=true}
-    if(this.weg?.direkt){this.#miss(dt);this.schmutz=weiter=true;this.#direktTakt(this.weg,dt)}else if(this.weg){const w=this.weg;this.#miss(dt);if(w.um){w.t=Math.max(0,w.t-dt/w.ms*1.15)}else w.t=Math.min(1,w.t+dt*w.eile/w.ms);this.schmutz=weiter=true;const e=gang(w);this.yaw=w.y0+w.dy*weich(Math.min(1,w.t*1.15));this.pitch=w.p0+(w.p1-w.p0)*e;this.fov=w.f0+(w.f1-w.f0)*e
-      if(w.um&&w.t<=0){this.weg=null;this.#raeume([w.a]);const A=this.auftrag;if(A&&A.n===w.a.n){A.absage(true);this.auftrag=null;this.rueck.ort?.(this.ort)}w.nein()}else
-      if(w.t>=1){this.weg=null;this.jetzt=w.b;this.ort=w.n;this.pos=w.q;this.ruhF=this.ankunft(w.n)[2];this.misch=1;this.#raeume([w.b]);if(w.aus&&(!this.auftrag||this.auftrag.n===w.n)){this.rueck.ort?.(w.n);this.vorladen()}else this.#voll(w.b).catch(()=>{});w.fertig?.()}}
+    if(this.weg){this.#miss(dt);this.schmutz=weiter=true;if(this.weg.flug)this.#flugTakt(this.weg,dt);else this.#direktTakt(this.weg,dt)}
     if(t-(this.wetterT||-1e9)>200){this.wetterT=t;this.wetter=this.rueck.wetter?.()||null}else if(this.wetter&&this.rueck.wetter)this.wetter.weg=this.rueck.wetter(true)
     const feuer=!this.weg&&!this.ruhig.matches&&(this.#feuerSicht()||this.#luftSicht());if(feuer&&!weiter&&t-(this.letztesFeuer||0)<30){this.raf=requestAnimationFrame(q=>this.#takt(q));return}
+    if(this.frei){if(weiter||this.bilder.length)this.raf=this.raf||requestAnimationFrame(q=>this.#takt(q));return}
     this.#groesse();if(this.schmutz||feuer){if(feuer&&!this.weg&&!this.schmutz&&this.letztesFeuer)this.#ruhemass(t-this.letztesFeuer);this.schmutz=false;this.letztesFeuer=t;this.#zeichne(t);this.rueck.bild?.()}
     if(weiter||feuer||this.bilder.length||this.schmutz)this.raf=this.raf||requestAnimationFrame(q=>this.#takt(q));else this.letzt=0}
   #setz(o,e,ort,t,scharf,yaw=this.yaw,pitch=this.pitch){const gl=this.gl,u=o.u,A=this.achsen(yaw,pitch),T=this.welt.tafel,bind=(i,x,n)=>{gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,x);gl.uniform1i(u[n],i)};gl.useProgram(o.p);bind(0,scharf&&e.bild||e.vor,'bild');bind(1,e.tiefe,'tiefe');bind(3,e.vor,'davor');this.#luft(u,e)
@@ -247,18 +294,19 @@ export class Raum{
   // Wird der Stand zu langsam, sinkt erst die Zahl der Flocken, danach ruht die Luft. Nach ruhigen Fenstern kommt sie zurück, höchstens dreimal.
   #ruhemass(dt){if(globalThis.ORVIA_PRUEFSTAND||dt>400)return;const m=this.luftM||(this.luftM={n:0,s:0,gut:0,hoch:0});m.n++;m.s+=dt;if(m.n<45)return;const d=m.s/m.n;m.n=m.s=0;if(d>48){m.gut=0;this.dichte=(this.dichte??1)>.6?.5:0}else if((this.dichte??1)<1&&d<38&&m.hoch<3&&++m.gut>=6){m.gut=0;m.hoch++;this.dichte=1}}
   #zeichne(t){const gl=this.gl;gl.viewport(0,0,this.c.width,this.c.height)
-    if(this.weg?.direkt&&this.weg.A){this.#zeichneDirekt(this.weg,t);return}
-    if(!this.weg||this.weg.direkt){const e=this.jetzt;gl.disable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.bindVertexArray(this.vF);const b=this.#setz(this.flach,e,this.pos,t,true);b(3,e.vor,'davor');gl.uniform1f(this.flach.u.alt,e.bild?1-this.misch:0);gl.drawArrays(gl.TRIANGLES,0,3);return}
-    const w=this.weg,e=gang(w),mix=(u,v,k)=>u.map((x,i)=>x+(v[i]-x)*k);gl.bindVertexArray(this.vG);gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.clearColor(.02,.02,.025,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
-    const mal=(k,ort,auge,a,echt,yaw,pitch)=>{this.#setz(this.gang,k,ort,t,true,yaw,pitch);const u=this.gang.u;gl.uniform4f(u.wisch,0,0,0,0);const L=this.#spalten(k,ort,auge,yaw,pitch)||[[0,64]],n=this.nB;gl.uniform3fv(u.auge,auge);gl.uniform2f(u.schirm,this.c.width,this.c.height);gl.uniform1f(u.deck,a);gl.uniform1f(u.echt,echt);gl.uniform1f(u.scharf,echt);gl.clear(gl.DEPTH_BUFFER_BIT);const zug=()=>{for(const [i,z] of L)gl.drawElements(gl.TRIANGLES,z*n,gl.UNSIGNED_INT,i*n*4)}
-      if(a<1){gl.colorMask(false,false,false,false);zug();gl.colorMask(true,true,true,true);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA)}zug();gl.disable(gl.BLEND)}
-    if(w.sprung||this.ruhig.matches){const s=w.sprung||{ab:w.p,an:w.q,ya:w.y0,yb:w.y1},r=this.ruhig.matches,h=klemm((w.t-.30)/.40,0,1),m=h*h*(3-2*h),k=x=>1-(1-x)*(1-x),ea=r?0:w.t*w.t*(3-2*w.t)*1.0,eb=r?1:k(w.t)
-      if(m<1)mal(w.a,w.p,mix(w.p,s.ab,ea),1,0,w.y0+(s.ya-w.y0)*(r?0:weich(Math.min(1,w.t*1.6))),w.p0*(1-ea));if(m>0)mal(w.b,w.q,mix(s.an,w.q,eb),m,0,s.yb+wickel(w.y1-s.yb)*(r?1:eb),w.p1);gl.disable(gl.DEPTH_TEST);return}
-    const o=mix(w.p,w.q,e);o[2]+=Math.sin(e*Math.PI*Math.round(Math.hypot(w.q[0]-w.p[0],w.q[1]-w.p[1])/1.5))*(Math.abs(w.q[2]-w.p[2])>1?0:.010)
-    // Reihenfolge: gedehntes Startbild als Untergrund, echtes Zielbild, darüber echtes Startbild, das ausblendet
-    const s=klemm((e-.22)/.5,0,1),m=s*s*(3-2*s),y=this.yaw,g=this.pitch;if(e<.5)mal(w.a,w.p,o,1,0,y,g);else mal(w.b,w.q,o,1,0,y,g);if(m>0)mal(w.b,w.q,o,1,1,y,g);if(m<1)mal(w.a,w.p,o,1-m,1,y,g);gl.disable(gl.DEPTH_TEST)}
+    if(this.frei){const k=this.frei,e=this.jetzt,B=this.c.width/this.c.height,f=this.fov;this.#beginne();this.#netz(e,this.pos,k.p,1,0,k.g,k.n,t,[.5/k.f,.5/k.f/B],[2*k.m[0]-1,1-2*k.m[1]*B]);gl.disable(gl.DEPTH_TEST);return}
+    if(this.weg?.flug&&this.weg.q){this.#zeichneFlug(this.weg,t);return}
+    if(this.weg?.direkt&&this.weg.B){this.#zeichneDirekt(this.weg,t);return}
+    {const e=this.jetzt;gl.disable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.bindVertexArray(this.vF);const b=this.#setz(this.flach,e,this.pos,t,true);b(3,e.vor,'davor');gl.uniform1f(this.flach.u.alt,e.bild?1-this.misch:0);gl.drawArrays(gl.TRIANGLES,0,3);return}}
+  #beginne(){const gl=this.gl;gl.bindVertexArray(this.vG);gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.clearColor(.02,.02,.025,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)}
+  // Ein Raumbild auf seiner Tiefe, gesehen von auge. echt: nur Flächen, die wirklich im Bild sind, sonst auch gedehnte Übergänge.
+  #netz(k,ort,auge,deck,echt,yaw,pitch,t,linse,mitte){const gl=this.gl;this.#setz(this.gang,k,ort,t,true,yaw,pitch);const u=this.gang.u,L=linse?[[0,64]]:this.#spalten(k,ort,auge,yaw,pitch)||[[0,64]],n=this.nB;gl.uniform4f(u.wisch,0,0,0,0);gl.uniform3fv(u.auge,auge);gl.uniform2f(u.schirm,this.c.width,this.c.height);gl.uniform1f(u.deck,deck);gl.uniform1f(u.echt,echt);gl.uniform1f(u.scharf,k.bild?1:0);gl.uniform1f(u.alt,k.neu?k.neu():0);gl.uniform2fv(u.mitte,mitte||[0,0]);if(linse)gl.uniform2fv(u.linse,linse)
+    gl.clear(gl.DEPTH_BUFFER_BIT);const zug=()=>{for(const [i,z] of L)gl.drawElements(gl.TRIANGLES,z*n,gl.UNSIGNED_INT,i*n*4)};if(deck<1){gl.colorMask(false,false,false,false);zug();gl.colorMask(true,true,true,true);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA)}zug();gl.disable(gl.BLEND)}
+  // Zwei Standpunkte zugleich: der nähere trägt das Bild, der andere füllt verdeckte Stellen mit echten Flächen und übernimmt in der Mitte
+  #zeichneFlug(w,t){const gl=this.gl,q=w.q,a=w.L.get(q.hop.a),b=w.L.get(q.hop.b),P=alleOrte(this.welt),y=this.yaw,g=this.pitch;this.#beginne();const mal=(e,d,echt)=>this.#netz(e,P[e.n].pos,q.p,d,echt,y,g,t)
+    if(a===b){mal(b,1,0);return}const s=klemm((q.f-.2)/.6,0,1),m=s*s*(3-2*s),x=q.f<.5?a:b,z=q.f<.5?b:a,d=q.f<.5?m:1-m;mal(x,1,0);if(q.f>.06&&q.f<.94){mal(z,1,1);mal(x,1,1);if(d>0)mal(z,d,1)}gl.disable(gl.DEPTH_TEST)}
   #zeichneDirekt(w,t){const gl=this.gl,r=this.ruhig.matches,m=w.m*w.m*(3-2*w.m),dunkel=1-.10*Math.sin(Math.PI*w.m);gl.clearColor(.02,.02,.025,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
-    const bild=(k,ort,vor,L,wisch)=>{this.fov=L[2];gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.bindVertexArray(this.vG);const nah=vor?ort.map((x,i)=>x+vor[i]):ort;this.#setz(this.gang,k,ort,t,true,L[0],L[1]);const u=this.gang.u,S=this.#spalten(k,ort,nah,L[0],L[1])||[[0,64]],n=this.nB;gl.uniform3fv(u.auge,nah);gl.uniform2f(u.schirm,this.c.width,this.c.height);gl.uniform1f(u.deck,r&&wisch?m:1);gl.uniform1f(u.echt,0);gl.uniform1f(u.scharf,1)
+    const bild=(k,ort,vor,L,wisch)=>{this.fov=L[2];gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.bindVertexArray(this.vG);const nah=vor?ort.map((x,i)=>x+vor[i]):ort;this.#setz(this.gang,k,ort,t,true,L[0],L[1]);const u=this.gang.u,S=this.#spalten(k,ort,nah,L[0],L[1])||[[0,64]],n=this.nB;gl.uniform3fv(u.auge,nah);gl.uniform2f(u.schirm,this.c.width,this.c.height);gl.uniform1f(u.deck,r&&wisch?m:1);gl.uniform1f(u.echt,0);gl.uniform1f(u.scharf,1);gl.uniform1f(u.alt,0);gl.uniform2f(u.mitte,0,0)
       if(wisch&&!r){const f=w.m,q=[0,1].map(i=>w.na[i]+(w.nb[i]-w.na[i])*f),l=Math.hypot(q[0],q[1])||1;gl.uniform4f(u.ankerL,w.S[0],w.S[1],q[0]/l,q[1]/l);const weit=2.75*Math.pow(f,1.22);gl.uniform4f(u.wisch,weit-.20,.13+.27*f,w.linie*(1-.35*f),w.ganz?.30*Math.pow(Math.sin(Math.PI*Math.min(1,f*1.15)),2):0)}else gl.uniform4f(u.wisch,0,0,0,0)
       const zug=()=>{for(const [i,z] of S)gl.drawElements(gl.TRIANGLES,z*n,gl.UNSIGNED_INT,i*n*4)};gl.clear(gl.DEPTH_BUFFER_BIT);if(wisch){gl.colorMask(false,false,false,false);zug();gl.colorMask(true,true,true,true);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA)}zug();gl.disable(gl.BLEND)}
     const schub=(d,x)=>d&&!r?d.map(v=>v*x):null,f=this.fov

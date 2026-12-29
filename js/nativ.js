@@ -28,5 +28,5 @@
   var vor=null;function pruefe(){var b=document.body,h=document.documentElement,z=!(h.classList.contains('orvia-gated')||h.classList.contains('hm-an')||b.classList.contains('story-open')||document.querySelector('.gm-page.on,.gm-story.on,.wo-overlay:not(.hide),.onboarding.show,.orvia-sheet-backdrop,.sheet.on,dialog[open]'));if(z!==vor){vor=z;sende('leisteSichtbar',{an:z});}}
   var q=0;function bald(){if(!q)q=root.setTimeout(function(){q=0;pruefe();},60);}
   new MutationObserver(bald).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['class','open']});new MutationObserver(bald).observe(document.documentElement,{attributes:true,attributeFilter:['class']});
-  root.addEventListener('load',function(){var m=document.querySelector('meta[name="orvia-build"]');sende('bereit',{web:m?m.content:'?'});pruefe();});
+  root.addEventListener('load',function(){var m=document.querySelector('meta[name="orvia-build"]');sende('bereit',{web:m?m.content:'?'});vor=null;pruefe();});
 })(window);

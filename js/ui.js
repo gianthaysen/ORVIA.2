@@ -159,7 +159,7 @@ function gmSetFeatureFlag(id,on){try{localStorage.setItem('orvia_flag_'+id,on?'1
 /* Abend-Check-in: kontextuell ab 17 Uhr — oder wenn fuer den Tag bereits Daten da sind. */
 function gmEveVisible(hour,e){
   if(!gmFeatureFlag('eveCheckin'))return false;
-  var hasData=!!(e&&e.eve&&Object.keys(e.eve).length);
+  var hasData=!!(e&&e.eve&&e.eve.ts);
   if(hasData)return true;
   if(cur!==todayStr())return false;          /* Vergangenheit ohne Daten: nichts nachtragen suggerieren */
   return hour>=17;
@@ -7859,7 +7859,7 @@ function gmModEvening(d){
   var e=null;try{e=entry(cur);}catch(_){ }
   var ev=(e&&e.eve)||null;
   var filled=ev?Object.keys(ev).filter(function(k){return ev[k]!=null&&ev[k]!=='';}).length:0;
-  var done=filled>0;
+  var done=filled>0&&!!ev.ts;
   var bits=[];
   try{if(ev){if(ev.prot!=null)bits.push(fmtDe(ev.prot)+'' + _uiT('ui.g_protein') + '');if(ev.knee!=null)bits.push('' + _uiT('ui.knie') + ''+ev.knee);if(ev.note)bits.push('Notiz');}}catch(_){ }
   return '<div class="card tap gm-ext" role="button" tabindex="0" onclick="gmGotoEveningCheckin()" onkeydown="if(event.key===\'Enter\')gmGotoEveningCheckin()"><span class="taphint">'+icon('chev','xs')+'</span>'+
