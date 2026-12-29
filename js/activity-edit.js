@@ -19,7 +19,7 @@
   var O = root.ORVIA;
   function E() { if (O.activityEffective) return O.activityEffective; try { return typeof require === 'function' ? require('./activity-effective.js') : null; } catch (e) { return null; } }
   function C() { return O.activityConfig || null; }
-  function num(v) { if (v == null || v === '') return null; var n = typeof v === 'number' ? v : parseFloat(String(v).replace(',', '.')); return isFinite(n) ? n : null; }
+  function num(v) { if (v == null || v === '') return null; var n = typeof v === 'number' ? v : /^\s*[+-]?\d+([.,]\d+)?\s*$/.test(String(v)) ? parseFloat(String(v).replace(',', '.')) : NaN; return isFinite(n) ? n : null; }
   /* Reihenfolge in der Oberflaeche: erst was den Inhalt bestimmt, dann Messwerte, dann Ausschluesse. */
   var ORDER = ['sport', 'kind', 'title', 'start', 'duration', 'distance', 'pool', 'environment', 'rpe', 'hrExcluded', 'loadExcluded'];
   var METER_SPORTS = { swimming: 1, rowing: 1 };

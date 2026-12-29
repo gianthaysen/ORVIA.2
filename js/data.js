@@ -89,7 +89,10 @@ function isDateEditable(date){return date===todayStr();}
 /* ---- Validierungs-Helfer ---- */
 function clamp(x,a,b){return Math.max(a,Math.min(b,x));}
 function numBound(v,min,max){const n=+v;if(v===''||v==null||isNaN(n))return null;return clamp(n,min,max);}
-function numIn(id,min,max){const e=document.getElementById(id);if(!e||e.value==='')return null;return numBound(e.value,min,max);}
+function numIn(id,min,max){const e=document.getElementById(id);if(!e)return null;
+  /* v8-544: Unklares oder Unmögliches wird nicht gekappt und nicht gelöscht. Bis zur Korrektur gilt der zuletzt gespeicherte Wert (defaultValue). */
+  if((e.validity&&e.validity.badInput)||(e.value!==''&&(function(w){return !isFinite(w)||w<min||w>max;})(ORVIA.zahl.streng(e.value)))){const alt=ORVIA.zahl.streng(e.defaultValue);return isFinite(alt)?numBound(alt,min,max):null;}
+  if(e.value==='')return null;return numBound(ORVIA.zahl.streng(e.value),min,max);}
 // Feld-Grenzen (eine Stelle, nachvollziehbar)
 const LIM={rhr:[25,120],bb:[0,100],weight:[30,200],hrvMs:[10,250],prot:[0,400],hydL:[0,12],
   runKm:[0.1,200],runMin:[1,900],hr:[40,230],elev:[0,5000],radKm:[0.1,500],radMin:[1,1200],

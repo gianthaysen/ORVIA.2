@@ -178,7 +178,7 @@ function openEditActivity(date, typ) {
   document.body.appendChild(wrap); window._editModal = wrap;
   wrap.addEventListener('click', function (ev) { if (ev.target === wrap) closeEditActivity(); });
 }
-function _eaNum(id) { var el = document.getElementById(id); if (!el || el.value === '') return null; var n = parseFloat(el.value.replace(',', '.')); return isNaN(n) ? null : n; }
+function _eaNum(id) { var el = document.getElementById(id); if (!el || el.value === '') return null; var n = ORVIA.zahl.streng(el.value); return isNaN(n) ? null : n; }
 function _mvInvalidate() {
   try { if (typeof invalidateDecision === 'function') invalidateDecision(); } catch (e) {}
   try { _goalCache = null; } catch (e) {}
@@ -1052,7 +1052,7 @@ function _maReadVals(sportId) {
   schema.fields.forEach(function (fld) {
     if (fld.type === 'enum') { var seg = document.querySelector('.ma-seg[data-key="' + fld.key + '"] .on'); if (seg) out[fld.key] = seg.dataset.v; return; }
     var el = document.getElementById('ma_' + fld.key); if (!el) return; var val = (el.value || '').trim(); if (val === '') return;
-    out[fld.key] = (fld.type === 'number') ? parseFloat(val.replace(',', '.')) : val;
+    out[fld.key] = (fld.type === 'number') ? ORVIA.zahl.streng(val) : val;
   });
   return out;
 }
@@ -1168,7 +1168,7 @@ function _crossDupForceSave(keep) { _closeCrossDup(); window._maForce = true; wi
 function dupOpenExisting(date, typ) { _closeDup(); closeManualActivity(); if (typeof openWorkoutCard === 'function') openWorkoutCard(date, typ); }
 function dupMerge() { _closeDup(); window._maForce = true; saveManualActivity(); }        // Felder feldweise mergen
 function dupReplace(date, typ) { _closeDup(); try { var e = entry(date); if (e.sessions) delete e.sessions[typ]; } catch (e2) {} window._maForce = true; saveManualActivity(); } // Slot ersetzen
-function _numv(id) { var el = document.getElementById(id); if (!el || el.value === '') return null; var n = parseFloat(el.value.replace(',', '.')); return isNaN(n) ? null : n; }
+function _numv(id) { var el = document.getElementById(id); if (!el || el.value === '') return null; var n = ORVIA.zahl.streng(el.value); return isNaN(n) ? null : n; }
 function saveManualActivity() {
   var cfg = ORVIA.activityConfig;
   var sportId = window._maType || 'other';

@@ -2545,7 +2545,7 @@ function gymRowsHTML(list){
 function readGymRows(){
   var rows=[],els=document.querySelectorAll('#g_ex_rows .gymrow');
   for(var i=0;i<els.length;i++){var el=els[i];
-    var st=parseInt((el.querySelector('.gx-sets')||{}).value,10),rp=parseInt((el.querySelector('.gx-reps')||{}).value,10),kg=parseFloat((((el.querySelector('.gx-kg')||{}).value)||'').replace(',','.'));
+    var st=parseInt((el.querySelector('.gx-sets')||{}).value,10),rp=parseInt((el.querySelector('.gx-reps')||{}).value,10),kg=ORVIA.zahl.streng((((el.querySelector('.gx-kg')||{}).value)||''));
     rows.push({n:el.getAttribute('data-n'),sets:isNaN(st)?null:st,reps:isNaN(rp)?null:rp,kg:isNaN(kg)?null:kg});}
   return rows;
 }
@@ -3086,7 +3086,7 @@ function blockMob(d){return `<div class="sescard"><div class="seshead">${ic('str
 function durMin(id,lo,hi){var s=(v(id)||'').trim();if(!s)return null;var m;
   try{var PIn=(window.ORVIA||{}).performanceInput;if(PIn&&PIn.normalizeTimeText)s=PIn.normalizeTimeText(s);}catch(_){}
   if(s.indexOf(':')>=0){var p=s.split(':');var mm=parseInt(p[0],10),ss=parseInt(p[1],10);if(isNaN(mm)||isNaN(ss)||ss<0||ss>=60)return null;m=mm+ss/60;}
-  else{m=parseFloat(s.replace(',','.'));if(isNaN(m))return null;}
+  else{m=ORVIA.zahl.streng(s);if(isNaN(m))return null;}
   if(lo!=null)m=Math.max(lo,Math.min(hi,m));return m;}
 function fmtDurInput(min){if(min==null)return '';var m=Math.floor(min),s=Math.round((min-m)*60);if(s===60){m++;s=0;}return m+':'+String(s).padStart(2,'0');}
 function updRun(){const el=document.getElementById('l_calc');if(!el)return;const di=numIn('l_dist',...LIM.runKm),du=durMin('l_dur',LIM.runMin[0],LIM.runMin[1]);
@@ -4349,7 +4349,7 @@ function _peNum(el){
   if(!el)return null;
   var v=String(el.value==null?'':el.value).trim().replace(',','.');
   if(!v)return null;
-  var n=parseFloat(v);
+  var n=ORVIA.zahl.streng(v);
   return isFinite(n)?n:NaN;
 }
 function peToggleEx(di,ii){
@@ -5508,7 +5508,7 @@ function gmPick(btn,boxId){var box=document.getElementById(boxId);if(!box)return
 function parseTimeToMin(s){s=(s||'').trim();if(!s)return null;
   if(s.indexOf(':')>=0){var m=s.split(':');if(m.length!==2)return null;var h=parseInt(m[0],10),mi=parseInt(m[1],10);
     if(isNaN(h)||isNaN(mi)||h<0||mi<0||mi>=60)return null;return h*60+mi;}
-  var n=parseFloat(s.replace(',','.'));return(isNaN(n)||n<=0)?null:n;}
+  var n=ORVIA.zahl.streng(s);return(isNaN(n)||n<=0)?null:n;}
 /* G0 (2026-07-19): LEGACY/DEBUG-ONLY. Der alte Laufdistanz-Race-Editor. Er ist
    NICHT mehr der produktive Zieleditor und wird von keinem produktiven UI-Pfad
    aufgerufen — der vollständige sportübergreifende Wizard in profile.js
@@ -5542,7 +5542,7 @@ function saveGoal(){
   var tEl=document.getElementById('gmTime');var targetMin=parseTimeToMin(tEl?tEl.value:'');
   var prio=prioEl?prioEl.dataset.v:'solide';
   var dist;
-  if(type==='custom'){var dEl2=document.getElementById('gmDist');dist=dEl2?parseFloat((dEl2.value||'').replace(',','.')):null;if(!dist||dist<=0)dist=null;}
+  if(type==='custom'){var dEl2=document.getElementById('gmDist');dist=dEl2?ORVIA.zahl.streng((dEl2.value||'')):null;if(!dist||dist<=0)dist=null;}
   else dist=RACE_DIST[type]||21.0975;
   var label=RACE_LABELS_P[type]||(type==='custom'?(dist?dist+' km':'' + _uiT('ui.freie_distanz') + ''):type);
   // H2: KANONISCH in goals[] schreiben (goalAdd/goalUpdate → commitGoals → _profileSave

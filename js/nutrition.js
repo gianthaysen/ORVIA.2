@@ -294,9 +294,9 @@ function saveNutrition() {
   var goal = (document.querySelector('#nuGoal .on') || {}).dataset; goal = goal ? goal.v : 'maintain';
   var act = (document.querySelector('#nuAct .on') || {}).dataset; act = act ? act.v : 'moderate';
   var sex = (document.querySelector('#nuSex .on') || {}).dataset; sex = sex ? sex.v : 'm';
-  var prot = parseFloat(((document.getElementById('nuProt') || {}).value || '1.9').replace(',', '.'));
-  var def = parseInt((((document.getElementById('nuDef') || {}).value) || '').replace(',', '.'), 10);
-  var tw = parseFloat(((document.getElementById('nuTw') || {}).value || '').replace(',', '.'));
+  var prot = ORVIA.zahl.streng(((document.getElementById('nuProt') || {}).value || '1.9'));
+  var def = Math.round(ORVIA.zahl.streng(((document.getElementById('nuDef') || {}).value) || ''));
+  var tw = ORVIA.zahl.streng(((document.getElementById('nuTw') || {}).value || ''));
   if (isNaN(prot) || prot <= 0) prot = 1.9;
   PROFILE.sex = sex;
   PROFILE.nutrition = {

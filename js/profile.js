@@ -114,7 +114,7 @@ function saveGear(){
   if(!PROFILE&&typeof ensureProfile==='function')ensureProfile();
   var nEl=document.getElementById('gear_n');var n=(nEl?nEl.value:'').trim();if(!n){if(typeof toast==='function')toast('' + T('pf.name_fehlt') + '');return;}
   var td=(document.querySelector('#gear_t .on')||{}).dataset;var t=td?td.v:'shoe';
-  var sk=parseFloat(((document.getElementById('gear_s')||{}).value||'').replace(',','.'));if(isNaN(sk)||sk<0)sk=0;
+  var sk=ORVIA.zahl.streng(((document.getElementById('gear_s')||{}).value||''));if(isNaN(sk)||sk<0)sk=0;
   var l=parseInt(((document.getElementById('gear_l')||{}).value),10);if(isNaN(l)||l<=0)l=null;
   // P6: direkt kanonisch anlegen (devices.equipment mit wear) — kein neues gear[] mehr.
   var M=pmModel();PROFILE.devices=(PROFILE.devices&&typeof PROFILE.devices==='object')?PROFILE.devices:{};
@@ -932,7 +932,7 @@ function _gwCollect(){var d=window._gw.draft;var st=GW_STEPS[window._gw.step].ke
   function val(id){var e=document.getElementById(id);return e?e.value:undefined;}
   if(st==='type'){var c=_segVal('gw_cat');if(c!=null&&c!=='')d.category=c;var t=val('gw_title');if(t!=null)d.title=t.trim();var ds=val('gw_desc');if(ds!=null)d.description=ds;
     var cc=val('gw_customcat');if(cc!=null)d.customCategory=cc.trim()||null;var mv=val('gw_motiv');if(mv!=null)d.motivation=mv;}
-  else if(st==='details'){var M=pmModel();M.categoryFieldsFor(d.category).forEach(function(f){if(f.type==='link')return;if(f.type==='select'){var sv=_segVal('gwf_'+f.key);if(sv!=null)d.categoryData[f.key]=sv;return;}var e=document.getElementById('gwf_'+f.key);if(!e)return;if(f.type==='bool')d.categoryData[f.key]=e.checked;else if(f.type==='number'){d.categoryData[f.key]=e.value===''?null:(isNaN(parseFloat(e.value.replace(',','.')))?e.value:parseFloat(e.value.replace(',','.')));}else d.categoryData[f.key]=e.value;});
+  else if(st==='details'){var M=pmModel();M.categoryFieldsFor(d.category).forEach(function(f){if(f.type==='link')return;if(f.type==='select'){var sv=_segVal('gwf_'+f.key);if(sv!=null)d.categoryData[f.key]=sv;return;}var e=document.getElementById('gwf_'+f.key);if(!e)return;if(f.type==='bool')d.categoryData[f.key]=e.checked;else if(f.type==='number'){d.categoryData[f.key]=e.value===''?null:(isNaN(ORVIA.zahl.streng(e.value))?e.value:ORVIA.zahl.streng(e.value));}else d.categoryData[f.key]=e.value;});
     var fc=document.getElementById('gw_focus');if(fc)d.categoryData.focus=Array.prototype.slice.call(fc.querySelectorAll('.on')).map(function(b){return b.dataset.v;});}
   else if(st==='sports'){var sc=document.getElementById('gw_sports');if(sc)d.sports=Array.prototype.slice.call(sc.querySelectorAll('.on')).map(function(b){return b.dataset.v;});}
   else if(st==='metrics'){var hz=_segVal('gw_hz');if(hz!=null&&hz!=='')d.timeHorizon=hz;var dt=val('gw_date');d.targetDate=dt||null;
@@ -943,7 +943,7 @@ function _gwCollect(){var d=window._gw.draft;var st=GW_STEPS[window._gw.step].ke
       if(rr.target.ok)d.targetValue=rr.target.seconds;if(rr.current.ok)d.currentValue=rr.current.seconds;d.unit='s';d.metricType='time';}
     else{d.currentValue=_gwNum('gw_cur');d.targetValue=_gwNum('gw_tgt');var u=val('gw_unit');d.unit=(u||'').trim()||null;}}
   else if(st==='role'){var r=_segVal('gw_role');if(r!=null&&r!=='')d.role=r;}}
-function _gwNum(id){var el=document.getElementById(id);if(!el||el.value==='')return null;var n=parseFloat(String(el.value).replace(',','.'));return isNaN(n)?el.value.trim()||null:n;}
+function _gwNum(id){var el=document.getElementById(id);if(!el||el.value==='')return null;var n=ORVIA.zahl.streng(String(el.value));return isNaN(n)?el.value.trim()||null:n;}
 function gwNext(){_gwCollect();var d=window._gw.draft;var st=GW_STEPS[window._gw.step].key;
   if(st==='type'&&!d.title.trim()){var e=document.getElementById('gw_err');if(e)e.textContent='' + T('pf.bitte_gib_deinem_ziel_einen') + '';return;}
   if(st==='metrics'&&!_gwTimesOk())return;
@@ -1125,7 +1125,7 @@ function openProfileSection(id){
     '<button class="btn sec" style="margin-top:10px" onclick="cancelProfileSection()">' + T('pf.abbrechen') + '</button>');}
 function _secCollect(){var def=SECTION_DEFS[window._secEd.id];var d=window._secEd.data;
   def.fields.forEach(function(f){if(f.type==='select'){var sv=_segVal('gwf_'+f.key);if(sv!=null)d[f.key]=sv;return;}var e=document.getElementById('gwf_'+f.key);if(!e)return;
-    if(f.type==='bool')d[f.key]=e.checked;else if(f.type==='number')d[f.key]=e.value===''?null:(isNaN(parseFloat(e.value.replace(',','.')))?e.value:parseFloat(e.value.replace(',','.')));else d[f.key]=e.value;});}
+    if(f.type==='bool')d[f.key]=e.checked;else if(f.type==='number')d[f.key]=e.value===''?null:(isNaN(ORVIA.zahl.streng(e.value))?e.value:ORVIA.zahl.streng(e.value));else d[f.key]=e.value;});}
 function cancelProfileSection(){_secCollect();var S=window._secEd;
   if(pmModel().diffState(JSON.parse(S.orig),S.data)){
     _modal('_secDiscard','<h3>' + T('pf.aenderungen_verwerfen') + '</h3><p class="modtext" style="margin:0 0 14px">' + T('pf.deine_letzten_anpassungen_wurden_noch') + '</p>'+
@@ -1279,7 +1279,7 @@ function sppVariantChange(){var M=pmModel();var E=window._sppEd;_sppCollectInto(
   renderSportProfileEditor();}
 function _sppCollectInto(sp){var M=pmModel();var sc=M.sportProfileSchema(window._sppEd.sportId);
   function v(id){var e=document.getElementById(id);return e?e.value:undefined;}
-  function n(id){var x=v(id);return x===undefined||x===''?null:(isNaN(parseFloat(x))?x:parseFloat(x));}
+  function n(id){var x=v(id);return x===undefined||x===''?null:(isNaN(ORVIA.zahl.streng(x))?x:ORVIA.zahl.streng(x));}
   function chips(id){var c=document.getElementById(id);return c?Array.prototype.slice.call(c.querySelectorAll('.on')).map(function(b){return b.dataset.v;}):null;}
   window._sppEd.role=_segVal('spp_sportrole')||window._sppEd.role;
   sp.competitionLevel=_segVal('spp_level')||sp.competitionLevel;
@@ -1644,7 +1644,7 @@ function openMetricOverride(metricId){var R=window.ORVIA&&ORVIA.metricRegistry;v
     '<span class="ob2-err" id="mo_err" role="alert"></span>',
     actions:'<button class="btn" onclick="saveMetricOverride(\''+metricId+'\')">' + T('pf.speichern') + '</button><button class="btn sec" onclick="_closeM(\'_perfSub\')">' + T('pf.abbrechen') + '</button>'});}
 function saveMetricOverride(metricId){var R=window.ORVIA&&ORVIA.metricRegistry;var def=R&&R.byId(metricId);if(!def)return;
-  var e=document.getElementById('mo_val');var v=e&&e.value!==''?parseFloat(e.value.replace(',','.')):null;
+  var e=document.getElementById('mo_val');var v=e&&e.value!==''?ORVIA.zahl.streng(e.value):null;
   var err=document.getElementById('mo_err');
   if(v==null||!isFinite(v)){if(err)err.textContent='' + T('pf.bitte_einen_gueltigen_wert_eingeben') + '';return;}
   if(def.plausible&&(v<def.plausible[0]||v>def.plausible[1])){if(err)err.textContent='' + T('pf.wert_ausserhalb_des_plausiblen_bereichs') + ''+def.plausible[0]+'–'+def.plausible[1]+(def.unit?' '+def.unit:'')+').';return;}
@@ -1663,7 +1663,7 @@ function openBodyEditor(){var perf=window._perfEd.perf;var b=perf.body;
   openSheet({id:'_perfSub',title:'' + T('pf.koerperdaten') + '',size:'large',
     body:f('height','' + T('pf.groesse') + '','cm')+f('weight','' + T('pf.gewicht') + '','kg')+f('bodyFat','Körperfett','%')+f('leanMass','' + T('pf.fettfreie_masse') + '','kg')+f('waist','Taillenumfang','cm')+f('restingHr','Ruhepuls','bpm')+f('maxHr','' + T('pf.maximale_herzfrequenz') + '','bpm')+'<span class="ob2-err" id="bd_err" role="alert"></span>',
     actions:'<button class="btn" onclick="saveBodyEditor()">' + T('pf.speichern') + '</button><button class="btn sec" onclick="_closeM(\'_perfSub\')">' + T('pf.abbrechen') + '</button>'});}
-function saveBodyEditor(){var perf=window._perfEd.perf;var b=perf.body;function val(k){var e=document.getElementById('bd_'+k);return e&&e.value!==''?parseFloat(e.value.replace(',','.')):null;}
+function saveBodyEditor(){var perf=window._perfEd.perf;var b=perf.body;function val(k){var e=document.getElementById('bd_'+k);return e&&e.value!==''?ORVIA.zahl.streng(e.value):null;}
   var bf=val('bodyFat');if(bf!=null&&(bf<0||bf>100)){document.getElementById('bd_err').textContent='' + T('pf.koerperfett_muss_zwischen_0_und') + '';return;}
   var h=val('height'),w=val('weight');if((h!=null&&h<=0)||(w!=null&&w<=0)){document.getElementById('bd_err').textContent='' + T('pf.werte_muessen_positiv_sein') + '';return;}
   // Phase 5 (Garmin, 2026-07-17): welche der vier kanonisch gemappten Felder wurden
@@ -1680,7 +1680,7 @@ function saveBodyEditor(){var perf=window._perfEd.perf;var b=perf.body;function 
 function openWeightAdd(){openSheet({id:'_perfSub',title:'Gewichtsmessung',size:'large',
   body:'<div class="gm-field"><label>' + T('pf.gewicht_kg') + '</label><input type="number" id="wa_val"></div><div class="gm-field"><label>' + T('pf.datum') + '</label><input type="date" id="wa_date" value="'+_today()+'"></div><span class="ob2-err" id="wa_err" role="alert"></span>',
   actions:'<button class="btn" onclick="saveWeightAdd()">' + T('pf.speichern') + '</button><button class="btn sec" onclick="_closeM(\'_perfSub\')">' + T('pf.abbrechen') + '</button>'});}
-function saveWeightAdd(){var v=document.getElementById('wa_val');var val=v&&v.value!==''?parseFloat(v.value.replace(',','.')):null;if(!(val>0)){document.getElementById('wa_err').textContent='' + T('pf.bitte_ein_gueltiges_gewicht_eingeben') + '';return;}
+function saveWeightAdd(){var v=document.getElementById('wa_val');var val=v&&v.value!==''?ORVIA.zahl.streng(v.value):null;if(!(val>0)){document.getElementById('wa_err').textContent='' + T('pf.bitte_ein_gueltiges_gewicht_eingeben') + '';return;}
   window._perfEd.perf.weightHistory.unshift({id:'w:'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),valueKg:val,measuredAt:(document.getElementById('wa_date')||{}).value||_today(),source:'manual'});_closeM('_perfSub');_perfSave(['weight']);}
 function perfDelWeight(id){window._perfEd.perf.weightHistory=window._perfEd.perf.weightHistory.filter(function(e){return e.id!==id;});_perfSave(['weight']);}
 /* Ausdauerwerte */
@@ -1694,7 +1694,7 @@ function openEnduranceEditor(){var M=_perfM();var perf=window._perfEd.perf;var s
     '<div class="gm-field"><label>' + T('pf.2_000_m_rudern_z') + '</label><input id="en_row" value="'+(perf.rowing2k.timeSeconds?M.formatDuration(perf.rowing2k.timeSeconds):'')+'"></div>'+
     '<span class="ob2-err" id="en_err" role="alert"></span>',
     actions:'<button class="btn" onclick="saveEnduranceEditor()">' + T('pf.speichern') + '</button><button class="btn sec" onclick="_closeM(\'_perfSub\')">' + T('pf.abbrechen') + '</button>'});}
-function saveEnduranceEditor(){var M=_perfM();var perf=window._perfEd.perf;function num(id){var e=document.getElementById(id);return e&&e.value!==''?parseFloat(e.value.replace(',','.')):null;}
+function saveEnduranceEditor(){var M=_perfM();var perf=window._perfEd.perf;function num(id){var e=document.getElementById(id);return e&&e.value!==''?ORVIA.zahl.streng(e.value):null;}
   var vo2=num('en_vo2');perf.vo2max=Object.assign(_metricSet(perf.vo2max,vo2,null),{sportId:_segVal('en_vo2sport')||null});
   var ftp=num('en_ftp');perf.ftp=Object.assign(_metricSet(perf.ftp,ftp,'W'),{valueWatts:ftp,wattsPerKg:null});
   perf.thresholdPace=Object.assign(_metricSet(perf.thresholdPace,1,null),{secondsPerKm:M.parsePace((document.getElementById('en_tp')||{}).value)});
@@ -1730,7 +1730,7 @@ function openSrEditor(id){var M=_perfM();var perf=window._perfEd.perf;var r=id?p
     actions:'<button class="btn" onclick="saveSrEditor(\''+(id||'')+'\')">' + T('pf.speichern') + '</button><button class="btn sec" onclick="_closeM(\'_perfSub\')">' + T('pf.abbrechen') + '</button>'});}
 function saveSrEditor(id){var M=_perfM();var perf=window._perfEd.perf;var ex=(document.getElementById('sr_ex')||{}).value||'';
   if(!ex.trim()){document.getElementById('sr_err').textContent='' + T('pf.bitte_eine_uebung_angeben') + '';return;}
-  function num(i){var e=document.getElementById(i);return e&&e.value!==''?parseFloat(e.value.replace(',','.')):null;}
+  function num(i){var e=document.getElementById(i);return e&&e.value!==''?ORVIA.zahl.streng(e.value):null;}
   var rec={id:id||null,exerciseName:ex.trim(),weightKg:num('sr_w'),repetitions:num('sr_r'),setType:_segVal('sr_type')||'working',measuredAt:(document.getElementById('sr_date')||{}).value||_today(),source:'manual',notes:(document.getElementById('sr_notes')||{}).value||''};
   if(id)perf.strengthRecords=perf.strengthRecords.map(function(x){return x.id===id?M.normalizeStrengthRecord(Object.assign({},x,rec,{estimatedOneRepMax:null})):x;});else perf.strengthRecords.push(M.normalizeStrengthRecord(rec));
   _closeM('_perfSub');_perfSave([]);}
@@ -1756,7 +1756,7 @@ function openRecoveryEditor(){var M=pmModel();var r=M.normalizeRecovery(PROFILE.
     '<div class="gm-field"><label>' + T('pf.aktuelle_ernaehrungssituation') + '</label>'+segHTML('rc_nut',[['deficit','Kaloriendefizit'],['maintain','' + T('pf.gewicht_halten') + ''],['surplus','Kalorienüberschuss'],['unknown','Unbekannt']],ns.mode)+'</div>'+
     '<div class="gm-field gm-inline"><input type="checkbox" id="rc_eal"'+(ns.energyAvailabilityLimited?' checked':'')+'><label>' + T('pf.energieverfuegbarkeit_aktuell_eingeschraenkt') + '</label></div>'+
     '<div class="gm-field gm-inline"><input type="checkbox" id="rc_arec"'+(rp.activeRecoveryAllowed?' checked':'')+'><label>' + T('pf.aktive_regeneration_erlaubt') + '</label></div>'});}
-function _recCollect(){var r=window._recEd.r;function num(id){var e=document.getElementById(id);return e&&e.value!==''?parseFloat(e.value.replace(',','.')):null;}function val(id){var e=document.getElementById(id);return e?e.value:'';}
+function _recCollect(){var r=window._recEd.r;function num(id){var e=document.getElementById(id);return e&&e.value!==''?ORVIA.zahl.streng(e.value):null;}function val(id){var e=document.getElementById(id);return e?e.value:'';}
   r.sleep.averageHours=num('rc_sleepH');r.sleep.quality=_segVal('rc_sleepQ')||'';r.sleep.consistency=_segVal('rc_sleepC')||'';r.sleep.bedtime=val('rc_bed');r.sleep.wakeTime=val('rc_wake');
   r.stress.generalLevel=_segVal('rc_stress')||'';r.stress.workSchoolLevel=_segVal('rc_work')||'';
   r.workPattern.physicallyDemanding=_segVal('rc_phys')||'';r.workPattern.shiftType=_segVal('rc_shift')||'';
@@ -1854,7 +1854,7 @@ function openEquipmentEditor(id){var M=_devM();var dev=window._devEd.dev;var e=i
     '<div class="gm-field"><label>' + T('pf.notiz_optional') + '</label><input id="eq_notes" value="'+escH(e?e.notes:'')+'"></div>'+
     '<div class="gm-modal-actions"><button class="btn" onclick="saveEquipmentEditor(\''+(id||'')+'\')">' + T('pf.speichern') + '</button><button class="btn sec" style="margin-top:10px" onclick="_closeM(\'_devSub\')">' + T('pf.abbrechen') + '</button></div>');}
 function saveEquipmentEditor(id){var M=_devM();var dev=window._devEd.dev;
-  function num(i){var el=document.getElementById(i);if(!el||el.value==='')return null;var n=parseFloat(String(el.value).replace(',','.'));return isNaN(n)?null:n;}
+  function num(i){var el=document.getElementById(i);if(!el||el.value==='')return null;var n=ORVIA.zahl.streng(String(el.value));return isNaN(n)?null:n;}
   var startKm=num('eq_startkm'),limitKm=num('eq_limitkm');
   var rec={id:id||null,type:_segVal('eq_type')||'other',label:(document.getElementById('eq_label')||{}).value||'',available:(document.getElementById('eq_avail')||{}).checked,notes:(document.getElementById('eq_notes')||{}).value||''};
   if(startKm!=null||limitKm!=null)rec.wear={limitKm:limitKm,startKm:startKm||0,since:(id&&dev.equipment.filter(function(x){return x.id===id;})[0]||{}).wear?dev.equipment.filter(function(x){return x.id===id;})[0].wear.since:(typeof todayStr==='function'?todayStr():null)};

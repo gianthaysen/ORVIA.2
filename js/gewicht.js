@@ -7,10 +7,12 @@
   'use strict';
   root.ORVIA=root.ORVIA||{};
   /* ---- reine Rechenteile, einzeln geprüft */
-  /* „75,7" und „75.7", auch mit Leerzeichen und kg. Alles andere ist keine Zahl. */
-  function lies(t){t=String(t==null?'':t).trim().replace(/\s*(kg|g|l|liter)$/i,'').replace(/\s/g,'');if(!/^\d{1,4}([.,]\d{1,2})?$/.test(t))return null;var v=parseFloat(t.replace(',','.'));return isFinite(v)?v:null;}
+  /* Jede Art kennt nur ihre eigenen Einheiten. „75 g", „75 l" und „7 5" sind kein Gewicht und werden erklärt abgelehnt (js/zahl.js). */
+  var LESART={gewicht:{einheiten:{kg:1,kilo:1,kilogramm:1},einheit:'kg',was:'Gewicht',stellen:2,beispiel:'75,7'},protein:{einheiten:{g:1,gramm:1},einheit:'g',was:'Protein',stellen:1,beispiel:'130'},wasser:{einheiten:{l:1,liter:1,ml:.001,milliliter:.001},einheit:'l',was:'Flüssigkeit',stellen:2,beispiel:'2,5'}};
+  function pruefe(t,art){return root.ORVIA.zahl.lies(t,LESART[art||'gewicht']);}
+  function lies(t,art){var r=pruefe(t,art);return r.ok?r.wert:null;}
   function ort(d,morgen){return morgen&&morgen.weight!=null&&+morgen.weight>0?'morgen':'profil';}
-  root.ORVIA.gewicht={lies:lies,ort:ort};
+  root.ORVIA.gewicht={lies:lies,pruefe:pruefe,ort:ort};
   if(typeof document==='undefined')return;
   function M(){return ORVIA.profileModel;}
   function de(v,s){return (+v).toLocaleString('de-DE',{minimumFractionDigits:s===1?1:0,maximumFractionDigits:s==null?1:s});}
@@ -43,7 +45,7 @@
   function wer(){return (ORVIA.user&&ORVIA.user.id)||'';}
   function eintragen(k){
     var a=ART[k];if(!a)return false;bau();laeuft=false;var heute=todayStr(),q=entwurf[k]&&entwurf[k].wer===wer()&&entwurf[k].tag===heute?entwurf[k]:null;sh.setAttribute('aria-label',a.titel);
-    sh.innerHTML='<div class="grab"></div><div class="sh-head"><div><h3>'+a.titel+'</h3></div></div><form class="wert-form" novalidate><label for="wertFeld">'+a.feld+'</label><div class="wert-zeile"><input id="wertFeld" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" maxlength="6" aria-describedby="wertDa wertFehl"><span>'+a.einheit+'</span></div>'+
+    sh.innerHTML='<div class="grab"></div><div class="sh-head"><div><h3>'+a.titel+'</h3></div></div><form class="wert-form" novalidate><label for="wertFeld">'+a.feld+'</label><div class="wert-zeile"><input id="wertFeld" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" maxlength="12" aria-describedby="wertDa wertFehl"><span>'+a.einheit+'</span></div>'+
       (a.datum?'<label for="wertTag">Datum</label><input id="wertTag" type="date" max="'+heute+'" value="'+(q&&q.d||heute)+'">':'')+'<p id="wertDa" class="wert-da" aria-live="polite"></p><p id="wertFehl" class="wert-fehl" role="alert"></p><div class="sheet-cta"><button type="button" class="sec" data-ab>Abbrechen</button><button type="submit" class="prim">Speichern</button></div></form>';
     var f=sh.querySelector('form'),i=f.querySelector('#wertFeld'),t=f.querySelector('#wertTag'),da=f.querySelector('#wertDa'),fehl=f.querySelector('#wertFehl'),knopf=f.querySelector('.prim');
     function tagDa(){return t?t.value:heute;}
@@ -51,7 +53,7 @@
     if(q)i.value=q.v;stand();
     i.oninput=function(){fehl.textContent='';i.removeAttribute('aria-invalid');entwurf[k]={wer:wer(),tag:heute,v:i.value,d:tagDa()};};if(t)t.onchange=stand;
     f.querySelector('[data-ab]').onclick=function(){delete entwurf[k];gmCloseSheets();};
-    f.onsubmit=function(e){e.preventDefault();if(laeuft)return;var v=lies(i.value);if(v==null){fehl.textContent='Gib eine Zahl ein, zum Beispiel '+({gewicht:'75,7',protein:'130',wasser:'2,5'})[k]+'.';i.setAttribute('aria-invalid','true');i.focus();return;}
+    f.onsubmit=function(e){e.preventDefault();if(laeuft)return;var r=pruefe(i.value,k),v=r.wert;if(!r.ok){fehl.textContent=r.text;i.setAttribute('aria-invalid','true');i.focus();return;}
       laeuft=true;knopf.disabled=true;try{a.sichere(v,tagDa());}catch(x){fehl.textContent=x.message;laeuft=false;knopf.disabled=false;knopf.textContent='Erneut versuchen';i.focus();return;}
       delete entwurf[k];try{if(document.activeElement)document.activeElement.blur();}catch(_){}gmCloseSheets();try{window.dispatchEvent(new CustomEvent('orvia:eingetragen',{detail:{art:k}}));}catch(_){}
       try{if(typeof renderDay==='function')renderDay();}catch(_){}if(typeof toast==='function')toast({gewicht:'Gewicht gespeichert',protein:'Protein gespeichert',wasser:'Flüssigkeit gespeichert'}[k]);};

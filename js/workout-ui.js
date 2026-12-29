@@ -596,7 +596,7 @@
   }
   function isSetBased(sport) { return (sport === 'Gym' || (sport || '').toLowerCase() === 'gym' || (sport || '').toLowerCase() === 'krafttraining'); }
   function isDistanceSport(sport) { return ['Laufen', 'Rad', 'Schwimmen'].indexOf(sport) >= 0; }
-  O.workoutUI._setLiveDist = function (v) { const n = parseFloat(String(v).replace(',', '.')); O.workoutUI._liveDist = isNaN(n) ? null : n; };
+  O.workoutUI._setLiveDist = function (v) { const n = ORVIA.zahl.streng(String(v)); O.workoutUI._liveDist = isNaN(n) ? null : n; };
 
   // ---- Schwimm-Detailmodus: Bahnen-Zähler → Distanz (m) + Pace/100m, kein Sensor ----
   function swimPanelHTML() {
@@ -777,7 +777,7 @@
     _finishing = false;
     if (!r.success) { all.forEach(b => b.disabled = false); if (btn) btn.textContent = 'Training beenden'; try { console.error('[finish]', r.error); } catch (e) {} toastIt('Training konnte nicht beendet werden. Fehlercode: ' + ((r.error && r.error.code) || 'unbekannt')); return; }
     // Distanz aus dem Abschluss-Sheet (oder Live-Eingabe) übernehmen.
-    let distKm = null; { const de = document.getElementById('woFinishDist'); if (de && de.value !== '') { const n = parseFloat(String(de.value).replace(',', '.')); if (!isNaN(n)) distKm = n; } else if (O.workoutUI._liveDist != null) distKm = O.workoutUI._liveDist; }
+    let distKm = null; { const de = document.getElementById('woFinishDist'); if (de && de.value !== '') { const n = ORVIA.zahl.streng(String(de.value)); if (!isNaN(n)) distKm = n; } else if (O.workoutUI._liveDist != null) distKm = O.workoutUI._liveDist; }
     recordLiveToActivity(r.data, distKm);   // SSOT: in die lokale Aktivitätsquelle übernehmen (Insights/Plan/Heute)
     O.workoutUI._liveDist = null; O.workoutUI._finishSport = null;
     closeSheet();
