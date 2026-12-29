@@ -4,6 +4,7 @@
 // Fassung 2 (v8-541): Tiefe 1024×512, Objektmaske in 20er-Schritten (bis zwölf Gegenstände), Bilder 6144×3072 in
 // feinen Streifen übertragen, Wege jederzeit umlenkbar, Medaillenwand als Fläche im Raum. Die Bilder liegen in
 // einem eigenen Ordner (welt.json → ordner), alte und neue Dateien können sich deshalb nie mischen.
+const GRUND=-.13;                                             // leicht gesenkter Blick: Leiste und Raumwahl verdecken unten rund ein Fünftel
 export function supported(){try{const c=document.createElement('canvas');return !!c.getContext('webgl2')}catch{return false}}
 
 const KOPF=`#version 300 es
@@ -58,7 +59,7 @@ function spaltenweite(d,W,H){const o=new Float32Array(64),n=W/64,h=x=>{const e=x
 export class Raum{
   // pfad: Ordner mit welt.json · rueck: {gegenstand,weg,bewegt,fehler}
   constructor(canvas,welt,pfad,rueck={}){
-    this.c=canvas;this.welt=welt;this.pfad=pfad;this.rueck=rueck;this.lager=new Map();this.yaw=0;this.pitch=0;this.fov=1;this.vy=0;this.vp=0;this.licht1=[0,0,1,1];this.glut=0;this.zGlut=0;this.misch=1;this.t0=performance.now();this.bilder=[];this.aktiv=false;this.hoechst=Math.min(3,devicePixelRatio||1);this.stufe=1
+    this.c=canvas;this.welt=welt;this.pfad=pfad;this.rueck=rueck;this.lager=new Map();this.yaw=0;this.pitch=GRUND;this.fov=1;this.vy=0;this.vp=0;this.licht1=[0,0,1,1];this.glut=0;this.zGlut=0;this.misch=1;this.t0=performance.now();this.bilder=[];this.aktiv=false;this.hoechst=Math.min(3,devicePixelRatio||1);this.stufe=1
     this.ruhig=matchMedia('(prefers-reduced-motion: reduce)');this.gl=null;this.#start()
     canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();this.verloren=true})
     canvas.addEventListener('webglcontextrestored',()=>{this.verloren=false;this.weg?.nein();this.weg=null;this.lager.clear();this.bilder.length=0;this.#start();if(this.tafelB)this.tafel(this.tafelB);if(this.schlaf||!this.ort)return;this.oeffne(this.ort,this.licht,false).catch(x=>this.rueck.fehler?.(x))})
@@ -94,7 +95,7 @@ export class Raum{
   #raeume(behalte){const gl=this.gl;let n=this.lager.size;for(const [k,e] of this.lager){if(behalte.includes(e)||!e.vor)continue;if(e.bild){gl.deleteTexture(e.bild);e.bild=null}if(n>6||e.laedt){for(const t of [e.vor,e.tiefe])gl.deleteTexture(t);e.weg=true;this.lager.delete(k);n--}}}
   /** Nachbarräume leise vorladen, damit der nächste Weg sofort beginnt */
   vorladen(){const c=navigator.connection;if(c?.saveData||/2g/.test(c?.effectiveType||''))return;const n=this.ort,l=this.licht;setTimeout(async()=>{for(const z of this.welt.orte[n]?.wege||[]){if(this.ort!==n||!this.aktiv||this.weg||this.jetzt?.laedt)return;try{await this.#grund(z,l)}catch{}}},900)}
-  async oeffne(n,l,blick){const e=await this.#grund(n,l);this.jetzt=e;this.ort=n;this.licht=l;this.pos=this.welt.orte[n].pos;if(blick!==false){this.yaw=(blick??this.welt.orte[n].blick)*Math.PI/180;this.pitch=0}this.misch=1;this.#raeume([e]);this.wecke();this.rueck.ort?.(n);this.#voll(e).then(()=>this.vorladen()).catch(x=>this.rueck.fehler?.(x));return e}
+  async oeffne(n,l,blick){const e=await this.#grund(n,l);this.jetzt=e;this.ort=n;this.licht=l;this.pos=this.welt.orte[n].pos;if(blick!==false){this.yaw=(blick??this.welt.orte[n].blick)*Math.PI/180;this.pitch=GRUND}this.misch=1;this.#raeume([e]);this.wecke();this.rueck.ort?.(n);this.#voll(e).then(()=>this.vorladen()).catch(x=>this.rueck.fehler?.(x));return e}
   async licht_(l){if(l===this.licht)return;const n=this.ort;if(!n){this.licht=l;return}await this.oeffne(n,l,false)}
   /** Kürzeste Folge von Standpunkten. Ohne Verbindung: direkte Blende. */
   route(von,nach){const Q=[[von]],S=new Set([von]);while(Q.length){const r=Q.shift(),k=r[r.length-1];if(k===nach)return r.slice(1);for(const z of this.welt.orte[k]?.wege||[])if(!S.has(z)){S.add(z);Q.push([...r,z])}}return [nach]}
@@ -114,9 +115,9 @@ export class Raum{
     let s=null;if(sprung){const e=sprung[0]?P[sprung[0]].pos:p,f=sprung[1]?P[sprung[1]].pos:q,k=(u,v,t)=>u.map((x,i)=>x+(v[i]-x)*t),lang=(u,v)=>Math.min(.42,1.9/Math.max(.1,Math.hypot(v[0]-u[0],v[1]-u[1])));s={ab:k(p,e,sprung[0]?lang(p,e):0),an:k(q,f,sprung[1]?lang(q,f):0),ya:sprung[0]?lauf(p,e):this.yaw,yb:0}}
     const y1=opt.blick!=null?opt.blick*Math.PI/180:opt.halte?this.yaw:weiter||!s?lauf(p,q):Z.blick*Math.PI/180
     if(s){s.yb=sprung[1]?lauf(P[sprung[1]].pos,q):y1;const d=wickel(s.yb-y1);if(Math.abs(d)>1)s.yb=y1+Math.sign(d)*.55;s.ya=this.yaw+klemm(wickel(s.ya-this.yaw),-.8,.8)}
-    this.weg={a,b,n,p,q,sprung:s,y0:this.yaw,dy:wickel(y1-this.yaw),y1,p0:this.pitch,p1:opt.neigung??0,f0:this.fov,t:0,eile:1,ein:!fliegt,aus:!weiter,ms:this.ruhig.matches?260:s?1250:klemm(620+m*170,900,1700)*(fliegt||weiter?.82:1)};this.rueck.weg?.(n);this.wecke();return new Promise(r=>{this.weg.fertig=()=>r(true);this.weg.nein=()=>r(false)})}
+    this.weg={a,b,n,p,q,sprung:s,y0:this.yaw,dy:wickel(y1-this.yaw),y1,p0:this.pitch,p1:opt.neigung??GRUND,f0:this.fov,t:0,eile:1,ein:!fliegt,aus:!weiter,ms:this.ruhig.matches?260:s?1250:klemm(620+m*170,900,1700)*(fliegt||weiter?.82:1)};this.rueck.weg?.(n);this.wecke();return new Promise(r=>{this.weg.fertig=()=>r(true);this.weg.nein=()=>r(false)})}
   /** Blick ruhig in eine Richtung drehen */
-  dreh(y,neigung=0){this.zoom={y0:this.yaw,dy:wickel(y-this.yaw),p0:this.pitch,p1:neigung,f0:this.fov,f1:1,t:0,ms:this.ruhig.matches?1:620};this.wecke()}
+  dreh(y,neigung=GRUND){this.zoom={y0:this.yaw,dy:wickel(y-this.yaw),p0:this.pitch,p1:neigung,f0:this.fov,f1:1,t:0,ms:this.ruhig.matches?1:620};this.wecke()}
   /** Persönliche Fläche (Medaillenwand): Leinwand übernehmen oder leeren */
   tafel(bild){this.tafelB=bild||null;const gl=this.gl;if(this.tafelT){gl.deleteTexture(this.tafelT);this.tafelT=null}if(bild){const t=this.tafelT=this.#tex(gl.LINEAR,false);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,bild);gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);const x=gl.getExtension('EXT_texture_filter_anisotropic');if(x)gl.texParameterf(gl.TEXTURE_2D,x.TEXTURE_MAX_ANISOTROPY_EXT,8)}this.wecke()}
   /** Bildschirmpunkt → Lage auf der Medaillenwand (0…1) */

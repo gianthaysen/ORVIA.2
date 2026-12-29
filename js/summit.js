@@ -718,6 +718,8 @@
     /** Heute ↔ Plan fahren. swap: Seiten tauschen (unsichtbar), land: nach der Ankunft */
     travel(name,hooks){return api.flies&&(trip||(name==='plan')!==inPlan)?travel(name,hooks):false},
     halt,ready,view:VIEW,layer,
+    /** Linker Rand des sichtbaren Ausschnitts in Bildbreiten */
+    blickX:canvasX,
     /** Lage des Hauses im aktuellen Bild, in CSS-Pixeln des Bildschirms (nur Heute, ohne Scrollen) */
     hausLage(){if(!layer.clientWidth||detail||inPlan)return null;const w=layer.clientWidth,x=canvasX();return {x:layer.getBoundingClientRect().left+(VIEW.haus[0]-x)*w,y:VIEW.haus[1]*w,w:w*.24}},get travelling(){return !!trip},get progress(){return rig?(rig[0].currentTime||0)/VIEW.ms:0},
     get state(){return {inPlan,reading,renderWidth:canvas.width,renderHeight:canvas.height,ready:!!scene,failed,freeze,step,intro,scroll,env,stats:scene&&scene.stats}}

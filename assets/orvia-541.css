@@ -4,8 +4,14 @@
 /* ------------------------------------------------------------ Bühnen */
 html[data-orbit="0"]:not([data-theme=light]):not(.orvia-gated) body>.summit-object.halten{display:block;inset:0 0 auto;margin:auto;max-width:480px;background:#090a0d;z-index:-2;pointer-events:none;overflow:hidden}
 body>.summit-object,#see{transform-origin:0 0;backface-visibility:hidden}
-#see{position:fixed;inset:0;margin:auto;max-width:480px;z-index:-2;background:#04161f;overflow:hidden;pointer-events:none}#see[hidden]{display:none}
-#see>*{position:absolute;inset:0;width:100%;height:100%}.see-bild{background:top center/100% auto no-repeat}#see canvas{opacity:0;transition:opacity .5s}
+#see{position:fixed;inset:0;margin:auto;max-width:480px;z-index:-3;background:#04161f;overflow:hidden;pointer-events:none}#see[hidden]{display:none}
+#see>*{position:absolute;inset:0;width:100%;height:100%}.see-bild{background:var(--see) top center/100% auto no-repeat}
+/* Nur während der Fahrt Berg ↔ See: Bild über seinen Rand hinaus gespiegelt, damit keine Kante sichtbar wird */
+#see>.see-rand{display:none;background:var(--see) top center/100% auto no-repeat}#see>.see-rand::after{content:"";position:absolute;inset:0;background:linear-gradient(#040c1a73,#040c1a1f 13%,#0000 24%,#0000 52%,#05090eb0 74%,#070a0ef2 92%)}
+.see-rand.l{transform:translateX(-99.9%) scaleX(-1)}.see-rand.o{transform:translateY(-99.95%) scaleY(-1)}.see-rand.lo{transform:translate(-99.9%,-99.95%) scale(-1,-1)}.see-rand:is(.o,.lo)::after{background:#040c1a73!important}
+@media(max-width:480px){html[data-fahrt*=akt] #see,html[data-fahrt*=akt] body>.summit-object.halten{overflow:visible!important;background:none!important}html[data-fahrt*=akt] #see>.see-rand{display:block}
+html[data-fahrt*=akt] body>.summit-object .summit-cam::after{left:-90%;right:-90%}html[data-fahrt*=akt] body>.summit-object>:is(.summit-dusk,.summit-low){left:-90%;right:-90%}html[data-fahrt*=akt] body>.summit-object>.summit-dusk{height:320vh}}
+html[data-fahrt*=basis] #see>.see-rand{display:none!important}#see canvas{opacity:0;transition:opacity .5s}
 .see-schleier{background:#070b10;opacity:0}
 #see::after{content:"";position:absolute;inset:0;background:linear-gradient(#040c1a73,#040c1a1f 13%,#0000 24%,#0000 52%,#05090eb0 74%,#070a0ef2 92%)}
 html[data-orbit="0"]:not([data-theme=light]) body .screen:has(:is(#tab-akt,#tab-dash):not(.hide))::before{content:none!important}
@@ -37,7 +43,7 @@ html[data-orbit]:not([data-theme=light]) :is(#detailSheet,.sheet){overscroll-beh
 .nur-vorlesen{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 #tab-heute.hm-seite:not(.hide){display:flex;flex-wrap:wrap;align-items:stretch;align-content:flex-start;column-gap:12px;padding-inline:18px!important}
 #tab-heute.hm-seite>*{flex:0 0 100%;max-width:100%;order:1}
-html[data-orbit] #tab-heute.hm-seite>:is(.hdr,#syncLine,#banners,#pauseBanner,#adaptBox,#confBox,#resumeBanner,#raceModeToday,#runReaction,#readyOut,#ampelOut,#insights,#nutritionBox,#extraCheckin,#todaySummary,#routinesCard,#eveCard){flex-basis:calc(100% + 36px);max-width:calc(100% + 36px);margin-left:-18px}
+html[data-orbit] #tab-heute.hm-seite>:is(.hdr,#syncLine,#banners,#pauseBanner,#adaptBox,#confBox,#resumeBanner,#raceModeToday,#readyOut,#ampelOut,#insights,#nutritionBox,#extraCheckin,#todaySummary,#routinesCard,#eveCard){flex-basis:calc(100% + 36px);max-width:calc(100% + 36px);margin-left:-18px}
 html[data-orbit] #tab-heute.hm-seite>#syncLine{margin-left:0;flex-basis:auto;margin-right:40%}
 #tab-heute.hm-seite>:is(#nutritionBox,#extraCheckin,#todaySummary,#routinesCard,#eveCard){order:900}
 #tab-heute.hm-seite>:is(#command,#modules),#tab-heute.hm-seite #command>.hero,#tab-heute.hm-seite #modules>.kgrid{display:contents}
@@ -48,10 +54,10 @@ html[data-orbit] #tab-heute.hm-seite>#syncLine{margin-left:0;flex-basis:auto;mar
 #tab-heute.hm-seite #modules .hm-halb:not(.hm-paar){flex:0 0 calc(50% - 6px);max-width:calc(50% - 6px)}#tab-heute.hm-seite .hm-halb:not(.hm-paar)>*:not(.hm-weg){height:100%}
 #tab-heute.hm-seite .hm-paar{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 #tab-heute.hm-seite #command>.hero>:is(.hero-top,.reco,.orb-training,#sun-home,#pl-today,.batt){margin-bottom:14px!important;margin-top:0!important;position:relative}
-#tab-heute.hm-seite>:is(#checkinCompact,#checkinCard){margin:0 0 14px!important;position:relative}
+#tab-heute.hm-seite>:is(#checkinCompact,#checkinCard,#runReaction){margin:0 0 14px!important;position:relative}
 /* Tagesform steht unter dem Haus, Training bleibt im ersten Bildschirm */
 html[data-orbit="0"]:not([data-theme=light]) body #tab-heute.hm-seite .hdr{padding-bottom:0!important}
-html[data-orbit="0"]:not([data-theme=light]) body #tab-heute.hm-seite>#syncLine{margin-top:0;margin-bottom:calc(var(--haus-y,430px) - 176px)}
+html[data-orbit="0"]:not([data-theme=light]) body #tab-heute.hm-seite>#syncLine{margin-top:0;margin-bottom:calc(var(--haus-y,430px) - 138px)}
 html[data-orbit="0"]:not([data-theme=light]) #tab-heute.hm-seite #command .hero-top{min-height:128px;gap:18px}
 html[data-orbit="0"]:not([data-theme=light]) #tab-heute.hm-seite #command .hero-top .ring-wrap{width:128px;flex:0 0 128px}
 #tab-heute.hm-seite #command .hero-right .lead{margin:4px 0}

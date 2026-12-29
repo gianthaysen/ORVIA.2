@@ -27,9 +27,9 @@
   root.ORVIA.see={stuecke:stuecke,einpassen:einpassen,abstand:abstand};
   if(typeof document==='undefined')return;
   var html=document.documentElement,ruhig=root.matchMedia('(prefers-reduced-motion: reduce)');
-  var el=document.createElement('div');el.id='see';el.hidden=true;el.setAttribute('aria-hidden','true');el.innerHTML='<div class="see-bild"></div><canvas></canvas><div class="see-schleier"></div>';
+  var el=document.createElement('div');el.id='see';el.hidden=true;el.setAttribute('aria-hidden','true');el.innerHTML='<div class="see-bild"></div><canvas></canvas><div class="see-schleier"></div><i class="see-rand l"></i><i class="see-rand o"></i><i class="see-rand lo"></i>';
   document.body.prepend(el);
-  var bildEl=el.firstChild,cv=el.querySelector('canvas'),schleier=el.lastChild,gl=null,U=null,T={},raf=0,an=false,name='',geladen='',nr=0,wahl=null,zeich=0,welle=[0,0,-9],t0=performance.now(),letzt=0,gross=0,puls=0,fehl=false,fein=1,mess=[0,0],still=false;
+  var cv=el.querySelector('canvas'),schleier=el.querySelector('.see-schleier'),gl=null,U=null,T={},raf=0,an=false,name='',geladen='',nr=0,wahl=null,zeich=0,welle=[0,0,-9],t0=performance.now(),letzt=0,gross=0,puls=0,fehl=false,fein=1,mess=[0,0],still=false;
   function umwelt(){try{var e=root.ORVIA.summit.state.env;return (e.season.winter>.5?'winter':'sommer')+'-'+e.period;}catch(_){var h=new Date().getHours();return 'winter-'+(h<7||h>=19?'nacht':h<9?'morgen':h<16?'tag':'abend');}}
   function passt(){return html.dataset.orbit==='0'&&html.dataset.theme!=='light';}
   var V='#version 300 es\nin vec2 p;out vec2 q;void main(){q=p*.5+.5;gl_Position=vec4(p,0,1);}';
@@ -56,7 +56,7 @@
   function tex(q){var t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);[[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.LINEAR],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]].forEach(function(a){gl.texParameteri(gl.TEXTURE_2D,a[0],a[1]);});gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,q);return t;}
   function hol(u){return fetch(new URL('assets/see/'+u,document.baseURI)).then(function(r){if(!r.ok)throw Error(u+' '+r.status);return r.blob();}).then(function(b){return createImageBitmap(b);});}
   function lade(){
-    var n=umwelt(),i=++nr;if(n!==name){name=n;bildEl.style.backgroundImage='url("'+new URL('assets/see/'+n+'.webp',document.baseURI)+'")';}
+    var n=umwelt(),i=++nr;if(n!==name){name=n;el.style.setProperty('--see','url("'+new URL('assets/see/'+n+'.webp',document.baseURI)+'")');}
     if(geladen===n||!start())return;
     Promise.all([hol(n+'.webp'),hol('maske-'+n.split('-')[0]+'.webp')]).then(function(b){
       if(i!==nr||!gl){b.forEach(function(x){x.close();});return;}
@@ -91,7 +91,7 @@
   var api=root.ORVIA.see;
   api.el=el;api.passt=passt;
   api.zeige=function(v){v=v&&passt();el.hidden=!v;if(v===an)return;an=v;if(v){lade();gross=0;sicht=1;schleier.style.opacity='0';wecke();}else if(raf){cancelAnimationFrame(raf);raf=0;}};
-  api.vorladen=function(){if(passt()){var n=umwelt();if(n!==name){name=n;bildEl.style.backgroundImage='url("'+new URL('assets/see/'+n+'.webp',document.baseURI)+'")';}}};
+  api.vorladen=function(){if(passt()){var n=umwelt();if(n!==name){name=n;el.style.setProperty('--see','url("'+new URL('assets/see/'+n+'.webp',document.baseURI)+'")');}}};
   /* a: {route,puls} · route nur aus der gespeicherten Einheit */
   api.waehle=function(a){var teile=einpassen(stuecke(a&&a.route));wahl=a?{teile:teile}:null;zeich=0;still=false;puls=a&&!teile.length&&a.puls>30&&a.puls<230?60/a.puls:0;if(gl)linie();welle=[FELD.x,FELD.z,(performance.now()-t0)/1000];wecke();return teile.length;};
   Object.defineProperty(api,'stand',{get:function(){return {an:an,bild:name,geladen:geladen,strecke:wahl?wahl.teile.length:0,fortschritt:zeich,puls:puls,ersatz:!gl,fein:fein,still:still};}});

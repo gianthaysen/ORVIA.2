@@ -42,10 +42,20 @@
   function endlage(n){return n==='dash'?ANA:RUHE;}
   function lage(von,nach,rolle){                             /* rolle 'aus': Endlage der alten Bühne, 'ein': Anfangslage der neuen */
     var k=von+'>'+nach,tauch={s:5.2,p:haus()};
-    if(rolle==='aus')return {'heute>basis':tauch,'plan>basis':{s:1.7,p:[0,.62]},'dash>basis':{s:1.15,p:[.1,.6]},'heute>akt':{s:1.6,p:[.55,.50]},'plan>akt':{s:1.35,p:[.5,.62]},'dash>akt':{s:1.6,p:[.55,.5]},'akt>heute':{s:1.28,p:[.5,.24]},'akt>plan':{s:1.45,p:[.48,.10]},'akt>dash':{s:1.45,p:[.48,.10]},'akt>basis':{s:1.7,p:[0,.34]},'basis>heute':{s:1.05,p:[.5,.5]},'basis>plan':{s:1.12,p:[.6,.3]},'basis>akt':{s:1.12,p:[.5,.6]}}[k]||RUHE;
-    return {'basis>heute':{s:3.4,p:haus()},'basis>plan':{s:1.5,p:[0,.6]},'basis>dash':{s:1.15,p:[.1,.6]},'akt>heute':{s:1.5,p:[.55,.50]},'akt>plan':{s:1.25,p:[.5,.66]},'akt>dash':{s:1.3,p:[.5,.5]},'heute>akt':{s:1.22,p:[.48,.22]},'plan>akt':{s:1.3,p:[.48,.12]},'dash>akt':{s:1.22,p:[.48,.22]},'basis>akt':{s:1.5,p:[0,.34]},'heute>basis':{s:1.10,p:[.5,.55]},'plan>basis':{s:1.12,p:[.5,.6]},'dash>basis':{s:1.08,p:[.5,.5]},'akt>basis':{s:1.12,p:[.5,.62]}}[k]||RUHE;
+    if(rolle==='aus')return {'heute>basis':tauch,'plan>basis':{s:1.7,p:[0,.62]},'dash>basis':{s:1.15,p:[.1,.6]},'akt>basis':{s:1.7,p:[0,.34]},'basis>heute':{s:1.05,p:[.5,.5]},'basis>plan':{s:1.12,p:[.6,.3]},'basis>akt':{s:1.12,p:[.5,.6]}}[k]||RUHE;
+    return {'basis>heute':{s:3.4,p:haus()},'basis>plan':{s:1.5,p:[0,.6]},'basis>dash':{s:1.15,p:[.1,.6]},'basis>akt':{s:1.5,p:[0,.34]},'heute>basis':{s:1.10,p:[.5,.55]},'plan>basis':{s:1.12,p:[.5,.6]},'dash>basis':{s:1.08,p:[.5,.5]},'akt>basis':{s:1.12,p:[.5,.62]}}[k]||RUHE;
   }
-  var DAUER={'heute>basis':950,'basis>heute':900,'plan>basis':850,'basis>plan':850,'akt>basis':850,'basis>akt':850,'heute>akt':700,'akt>heute':700,'plan>akt':720,'akt>plan':720};
+  var DAUER={'heute>basis':950,'basis>heute':900,'plan>basis':850,'basis>plan':850,'akt>basis':850,'basis>akt':850,'heute>akt':820,'akt>heute':820,'plan>akt':900,'akt>plan':900,'dash>akt':900,'akt>dash':900};
+  /* Berg ↔ See: beide Bilder zeigen denselben Gipfel. Ihre Lage zueinander ist an über 800 gemeinsamen Bildpunkten gemessen.
+     Während der Fahrt liegt der Berg der neuen Bühne deshalb genau auf dem der alten. Längen in Bildbreiten. */
+  var SEEBLICK={s:.9,x:-.2075,y:-.163};
+  function kamera(n){if(n==='plan'){var p=S.view.plan;return {x:p.x,z:p.zoom};}var x=.035;try{x=S.view.home.x;if(n===seite&&!S.state.inPlan)x=S.blickX();}catch(e){}return {x:x,z:1};}
+  function zumSee(n){var k=kamera(n);return {s:SEEBLICK.s/k.z,x:SEEBLICK.x+SEEBLICK.s*k.x,y:SEEBLICK.y};}
+  function mal(a,b){return {s:a.s*b.s,x:a.x+a.s*b.x,y:a.y+a.s*b.y};}
+  function umkehr(a){return {s:1/a.s,x:-a.x/a.s,y:-a.y/a.s};}
+  function lies(t,w){var z=new DOMMatrixReadOnly(t);return {s:z.a,x:z.e/w,y:z.f/w};}
+  function alsLage(l,el){var w=el.offsetWidth||innerWidth,h=el.offsetHeight||innerHeight;return {s:l.s,x:(1-l.s)*l.p[0],y:(1-l.s)*l.p[1]*h/w};}
+  function css(a,w){return 'matrix('+a.s.toFixed(5)+',0,0,'+a.s.toFixed(5)+','+(a.x*w).toFixed(2)+','+(a.y*w).toFixed(2)+')';}
   function m(l,el){var w=el.offsetWidth||innerWidth,h=el.offsetHeight||innerHeight;return 'matrix('+l.s+',0,0,'+l.s+','+((1-l.s)*l.p[0]*w).toFixed(2)+','+((1-l.s)*l.p[1]*h).toFixed(2)+')';}
   function jetzt(el){var c=getComputedStyle(el);return {t:c.transform==='none'?'matrix(1,0,0,1,0,0)':c.transform,o:+c.opacity};}
   function bewege(el,von,nach,ms,deckung,kurve){             /* ersetzt eine laufende Bewegung ab deren sichtbarer Lage */
@@ -66,7 +76,7 @@
   function markiereVorab(n){[].forEach.call(wrap.querySelectorAll('button[data-tab]'),function(k){k.classList.toggle('on',k.dataset.tab===n);});if(window._orviaTabSync&&n!=='basis')window._orviaTabSync();window.dispatchEvent(new Event('resize'));}
   function fahre(von,nach,fort){
     var t=fahrt=fort||{von:von,nach:nach},x=B[BUEHNE[von]],y=B[BUEHNE[nach]],k=von+'>'+nach,ms=ruhig.matches?200:(DAUER[k]||650),gleich=x===y;
-    html.dataset.fahrt=k;x.an(true);document.body.classList.remove('basecamp-an');
+    html.dataset.fahrt=k;hausknopf();x.an(true);document.body.classList.remove('basecamp-an');
     /* Haus noch nicht geladen: langsam darauf zu gehen, statt eine leere Fläche zu zeigen */
     if(nach==='basis'&&!(app&&app.bereit)&&!t.wartete){
       t.wartete=true;markiereVorab('basis');oeffne(null);var z=x.el;if(z&&!ruhig.matches){var n0=jetzt(z);bewege(z,n0,m({s:1.32,p:lage(von,nach,'aus').p},z),2600,[[0,n0.o],[1,1]],'cubic-bezier(.3,.5,.4,1)');}
@@ -83,9 +93,14 @@
       if(ruhig.matches){if(!gleich){if(y.el)ps.push(bewege(y.el,{t:m(endlage(nach),y.el)},m(endlage(nach),y.el),ms,[[0,0],[1,1]],'linear'));}else ruhe(x.el,endlage(nach));}
       else if(gleich){if(x.el){var j=jetzt(x.el);ps.push(bewege(x.el,j,m(endlage(nach),x.el),ms,[[0,j.o],[1,1]],ein));}}
       else{
-        var a=x.el&&jetzt(x.el),c=y.el&&jetzt(y.el),wieder=y.el&&y.el._weg;   /* wieder: Ziel war eben noch sichtbar, aus dieser Lage weiter */
-        if(x.el){x.el.style.zIndex='';ps.push(bewege(x.el,a,m(lage(von,nach,'aus'),x.el),ms,[[0,a.o],[.42,a.o],[.86,0],[1,0]],'cubic-bezier(.5,0,.7,.4)'));}
-        if(y.el)ps.push(bewege(y.el,wieder?c:{t:m(lage(von,nach,'ein'),y.el)},m(endlage(nach),y.el),ms,[[0,wieder?c.o:0],[.30,wieder?Math.max(c.o,.15):0],[.72,1],[1,1]],'cubic-bezier(.2,.6,.25,1)'));
+        var a=x.el&&jetzt(x.el),c=y.el&&jetzt(y.el),wieder=y.el&&y.el._weg,seeweg=BUEHNE[von]==='see'&&BUEHNE[nach]==='berg'||BUEHNE[von]==='berg'&&BUEHNE[nach]==='see';   /* wieder: Ziel war eben noch sichtbar, aus dieser Lage weiter */
+        if(seeweg&&x.el&&y.el){
+          var hin2=BUEHNE[nach]==='see',berg=hin2?x.el:y.el,see=hin2?y.el:x.el,w=berg.offsetWidth||innerWidth,M=zumSee(hin2?von:nach),N=umkehr(M),bk='cubic-bezier(.45,.05,.25,1)';
+          var b0,b1,s0,s1;if(hin2){b0=lies(a.t,w);b1=M;s0=wieder?lies(c.t,w):mal(b0,N);s1={s:1,x:0,y:0};}else{s0=lies(a.t,w);b1=alsLage(endlage(nach),berg);s1=mal(b1,N);b0=wieder?lies(c.t,w):mal(s0,M);}
+          var bo=hin2?a.o:wieder?c.o:0;
+          ps.push(bewege(see,{t:css(s0,w)},css(s1,w),ms,[[0,1],[1,1]],bk),bewege(berg,{t:css(b0,w)},css(b1,w),ms,hin2?[[0,bo],[.26,bo],[.68,0],[1,0]]:[[0,bo],[.28,bo],[.66,1],[1,1]],bk));
+        }else{if(x.el){x.el.style.zIndex='';ps.push(bewege(x.el,a,m(lage(von,nach,'aus'),x.el),ms,[[0,a.o],[.42,a.o],[.86,0],[1,0]],'cubic-bezier(.5,0,.7,.4)'));}
+        if(y.el)ps.push(bewege(y.el,wieder?c:{t:m(lage(von,nach,'ein'),y.el)},m(endlage(nach),y.el),ms,[[0,wieder?c.o:0],[.30,wieder?Math.max(c.o,.15):0],[.72,1],[1,1]],'cubic-bezier(.2,.6,.25,1)'));}
       }
     }
     if(nach==='basis')oeffne(t.ziel);
@@ -175,9 +190,11 @@
     if(o.von&&o.von!=='basis'&&!offen)herkunft={seite:seite,y:window.scrollY,name:{heute:'Heute',plan:'Plan',akt:'Aktivitäten',dash:'Analyse'}[seite]||'Zurück'};
     var Z={objekt:objekt,ort:o.ort||null},neu=!app;if(neu)wartet=Z;
     if(!offen)tab('basis');
-    return oeffne(Z).then(function(x){if(nr!==lauf||!x)return false;x.rueckweg(herkunft?herkunft.name:'');return Promise.resolve(x.erst).then(function(){if(nr!==lauf||!offen&&!fahrt)return false;return x.bringe({objekt:objekt,ort:o.ort});});})
+    return oeffne(Z).then(function(x){if(nr!==lauf||!x)return false;x.rueckweg(herkunft?herkunft.name:'');return Promise.resolve(x.erst).then(function(){if(nr!==lauf||!offen&&!fahrt)return false;return x.bringe({objekt:objekt,ort:o.ort});});}).then(function(da){return da&&angekommen(nr);})
       .then(function(da){if(!da||nr!==lauf||!offen)return false;if(id==='medaillen'&&o.von)return true;if(z&&!o.nurOrt){if(z.karte)starte(id,o);else return new Promise(function(r){setTimeout(function(){if(nr===lauf&&offen)starte(id,o);r(true);},ruhig.matches?0:360);});}return true;}).catch(function(e){melde(e);if(nr===lauf&&z)z.auf(o);return false;});
   }
+  /* Steht die Kamera schon am Ziel, ist der Weg im Haus sofort fertig. Die Karte wartet trotzdem, bis die Seite gewechselt hat. */
+  function angekommen(nr){return new Promise(function(r){(function pruefe(){if(nr!==lauf)r(false);else if(offen&&!fahrt)r(true);else if(!fahrt)r(false);else setTimeout(pruefe,40);})();});}
   function zurueck(){lauf++;var h=herkunft;herkunft=null;if(app){app.rueckweg('');app.schliesse();}if(!h)return tab('heute');tab(h.seite);setTimeout(function(){if(seite===h.seite)window.scrollTo({top:h.y,behavior:'auto'});},ruhig.matches?120:180);}
   function gehe(id){return zu(id,{von:offen?'basis':seite});}
   /* Eine Handbewegung auf der Hotbar beendet offene Zielfahrten */
