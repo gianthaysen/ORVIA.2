@@ -21,7 +21,7 @@ Alle Orte liegen im selben Koordinatensystem: Meter, Ursprung ist die Hausmitte 
 `js/weg.js` (`fluege`) steuert Inhalte und Ankunft. Alte Inhalte lösen sich in den ersten 120 ms, neue erscheinen ab 80 Prozent der Strecke.
 Eine neue Auswahl übernimmt Ort, Richtung und Tempo der laufenden Fahrt. Die Zeit zählt höchstens 40 ms je Bild, ein Ruckler verkürzt also nie den Weg.
 
-Dauer: Heute → Aktivitäten 1,29 s, Plan → Aktivitäten 1,33 s, Heute → Basecamp 1,46 s, Heute → Plan 1,05 s, Räume 0,7 bis 1,54 s, Raum → draußen höchstens 1,79 s.
+Dauer: Heute → Aktivitäten 1,32 s, Plan → Aktivitäten 1,36 s, Heute → Basecamp 1,49 s, Heute → Plan 1,05 s, Räume 0,7 bis 1,54 s, Raum → draußen höchstens 1,81 s.
 
 Spiegelung: Auf offenem Wasser steht in der Tiefe die Entfernung des Spiegelbilds, nicht die der Wasserfläche. Nur so passen die Spiegelungen zweier Ansichten zusammen.
 `welt.json`: `stationen` (Rundbild ohne eigenen Raum, zurzeit `luft` in der Hallenmitte), `flugpunkte` (Bahn), `durch` (Türöffnungen), `umweg` (Strecken, die über eine Station führen).

@@ -91,7 +91,7 @@
     if(alt){var j=alt.jetzt();P=alt.P;if(o.x!=null&&nach==='H')P=haltungen(h,o.x);var r1=weg(j.u,nach),r2=weg(j.v,nach),b=bahn(j.u,j.v).ms,d1=r1?lang(r1)+j.t*b:1e9,d2=r2?lang(r2)+(1-j.t)*b:1e9;
       if(r1&&r1[1]===j.v||d2<=d1&&r2&&r2[1]!==j.u){R=[j.u].concat(r2&&r2[0]===j.v?r2:[j.v]);s0=j.t*b;v0=j.tempo;}else{R=[j.v].concat(r1);s0=(1-j.t)*b;v0=-j.tempo;}alt.still=true;}
     else R=weg(von,nach);
-    if(!R||R.length<2)return null;if(!alt&&o.v0)v0=o.v0;var L=lang(R),v1=o.v1||0,ms=Math.max(420,Math.min(1500,(L-s0)*(1-.25*v0-.25*v1)+(alt?180:120)))*(o.zeit||1),F=lauf(s0,v0,L,ms,v1),um=0,raf=0,letzt=0,z={P:P,nach:nach,ms:ms,still:false,strecke:R};
+    if(!R||R.length<2)return null;if(!alt&&o.v0)v0=o.v0;var L=lang(R),v1=o.v1||0,ms=Math.max(420,Math.min(1500,(L-s0)*(1-.25*v0-.25*v1)+(alt?180:145)))*(o.zeit||1),F=lauf(s0,v0,L,ms,v1),um=0,raf=0,letzt=0,z={P:P,nach:nach,ms:ms,still:false,strecke:R};
     z.wo=function(s){s=Math.max(0,Math.min(L,s));for(var i=0;i<R.length-1;i++){var b=bahn(R[i],R[i+1]).ms;if(s<=b||i===R.length-2)return {u:R[i],v:R[i+1],t:Math.max(0,Math.min(1,s/b))};s-=b;}};
     z.jetzt=function(){var q=F(um),w=z.wo(q.s);w.tempo=q.v;return w;};
     z.ab=function(gut){if(z.aus)return;z.aus=true;cancelAnimationFrame(raf);if(lauft===z)lauft=null;z.auf(gut);};
