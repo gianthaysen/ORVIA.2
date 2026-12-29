@@ -8,3 +8,7 @@ input[aria-invalid=true]{border-color:#ff8f7e!important;outline-color:#ff8f7e!im
 [data-theme=light] .tz{background:#fff;border-color:#0000001a;color:#1b2230}[data-theme=light] .tz-reihe+.tz-reihe{border-color:#0000001a}[data-theme=light] .tz input[type=time]{background:#0000000a;border-color:#00000026}[data-theme=light] .tz-ein{background:#00000012}
 .tz-reihe,.tz-reihe span{color:inherit!important;text-transform:none}label.tz-reihe{margin:0}
 .unit-zeit{font-weight:640;font-variant-numeric:tabular-nums}
+/* Aktivitäten: der Hauptknopf steht ganz über der Leiste statt halb darunter */
+.see-held{height:calc(min(100dvh,1000px) - 356px - env(safe-area-inset-bottom)*.5)!important;min-height:236px!important}
+.hk-balken{position:absolute;left:0;right:0;bottom:4px;height:6px;border-radius:3px;background:#ffffff24;overflow:hidden}.hk-balken i{display:block;height:100%;border-radius:3px;background:var(--gold)}[data-theme=light] .hk-balken{background:#0000001c}
+.hm-rueck{position:fixed;z-index:9999;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 104px);display:flex;align-items:center;gap:8px;padding:6px 8px 6px 20px;border-radius:28px;background:#1a1f28f2;border:1px solid #ffffff33;color:#fff;font:560 15px Inter,system-ui;white-space:nowrap}.hm-rueck button{min-height:44px;padding:0 14px;border:0;background:none;color:var(--gold);font:640 15px Inter,system-ui}

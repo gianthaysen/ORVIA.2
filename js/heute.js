@@ -27,11 +27,22 @@
     vo2lauf:{t:'VO₂max Laufen',d:'Aktueller Wert und Verlauf',m:'vo2max_running',g:'Leistung',n:180},vo2rad:{t:'VO₂max Radfahren',d:'Aktueller Wert und Verlauf',m:'vo2max_cycling',g:'Leistung',n:180},
     ftp:{t:'FTP Radfahren',d:'Schwellenleistung',m:'cycling_ftp',e:' W',ziel:'leistung',g:'Leistung',n:180},
     hrv:{t:'HRV',d:'Nachtwert und Verlauf',m:'hrv_ms',g:'Erholung',n:14},ruhepuls:{t:'Ruhepuls',d:'Nachtwert und Verlauf',m:'resting_hr',g:'Erholung',n:14},schlaf:{t:'Schlaf',d:'Dauer der letzten Nacht',m:'sleep_duration_min',g:'Erholung',n:14},stress2:{t:'Stress',d:'Tagesmittel',m:'stress_avg',ziel:'stress',g:'Erholung',n:14},
+    bereitschaft2:{t:'Readiness',d:'Trainingsbereitschaft von Garmin',m:'training_readiness',ziel:'bereitschaft',g:'Erholung',n:14},belastung2:{t:'Trainingsbelastung',d:'Akute Belastung und Verlauf',m:'acute_load',ziel:'last',g:'Leistung',n:30},
+    gewicht2:{t:'Gewicht',d:'Letzter Eintrag und Verlauf',hole:gewicht,ziel:'gewicht',g:'Körper'},protein:{t:'Protein',d:'Heute eingetragen, mit Tagesziel',hole:protein,ziel:'protein-neu',g:'Körper'},wasser:{t:'Flüssigkeit',d:'Heute eingetragen',hole:wasser,ziel:'wasser-neu',g:'Körper'},
+    aktivitaeten:{t:'Aktivitäten',d:'Deine letzte Einheit',hole:letzte,ziel:'aktivitaeten',g:'Übersicht'},labor:{t:'Performance Lab',d:'VO₂max, FTP und Ausdauer',bild:'galerie',ziel:'lab',g:'Basecamp'},meilensteine:{t:'Meilensteine',d:'Deine nächsten Stufen',bild:'medaillen',ziel:'meilensteine',g:'Basecamp'},
     analyse:{t:'Analyse',d:'Entwicklung und Zusammenhänge',bild:'wohnen',ziel:'analyse',g:'Basecamp'},lab:{t:'Galerie',d:'Performance Lab und Erfolge',bild:'galerie',ziel:'lab',raum:'galerie',g:'Basecamp'},erholung:{t:'Wohnen',d:'Energie',bild:'sofa',ziel:'energie',raum:'wohnen',g:'Basecamp'},
     bibliothek:{t:'Bibliothek',d:'Archiv',bild:'bibliothek',ziel:'archiv',raum:'bibliothek',g:'Basecamp'},medaillen:{t:'Medaillen',d:'Deine Erfolge',bild:'medaillen',ziel:'medaillen',g:'Basecamp'},rekorde:{t:'Bestzeiten',d:'Persönliche Rekorde',bild:'medaillen',ziel:'rekorde',g:'Basecamp'},
     kueche:{t:'Küche',d:'Ernährung',bild:'kueche',ziel:'ernaehrung',raum:'kueche',g:'Basecamp'},schlafen:{t:'Schlafzimmer',d:'Schlaf',bild:'schlafen',ziel:'schlaf',raum:'schlafen',g:'Basecamp'},bad:{t:'Bad',d:'Gewicht',bild:'bad',ziel:'gewicht',raum:'bad',g:'Basecamp'},sauna:{t:'Sauna',d:'Erholung',bild:'sauna',ziel:'erholung',raum:'sauna',g:'Basecamp'},
     garmin:{t:'Garmin und Geräte',d:'Verbindung und Abgleich',bild:'arbeit',ziel:'garmin',g:'Basecamp'}
   };
+  /* Selbst eingetragene Werte. Fehlt etwas, steht das da: nichts wird geschätzt. */
+  function vom(d){return d===todayStr()?'heute':new Date(d+'T12:00').toLocaleDateString('de-DE',{day:'numeric',month:'short'});}
+  function gewicht(){var R=ORVIA.gewicht&&ORVIA.gewicht.reihe?ORVIA.gewicht.reihe():[],l=R[R.length-1];return l?{w:wert('gewicht',l.kg!=null?l.kg:l.value,' kg'),stand:vom(l.date),kurve:R.slice(-30).map(function(e){return +(e.kg!=null?e.kg:e.value);})}:{leer:'Noch kein Gewicht'};}
+  function abendwert(k){var e=(DB[todayStr()]||{}).eve||{},v=e[k];return v!=null&&v!==''&&isFinite(v)?+v:null;}
+  function protein(){var v=abendwert('prot'),t=null;try{t=nutToday();}catch(e){}var z=t&&t.protein?+t.protein:null;return {w:v!=null?wert('protein',v,' g'):null,leer:'Noch nichts eingetragen',stand:z?'Ziel '+fmtDe(z)+' g':'heute',anteil:v!=null&&z?v/z:null};}
+  function wasser(){var v=abendwert('hydL');return {w:v!=null?wert('wasser',v,' l'):null,leer:'Noch nichts eingetragen',stand:'heute'};}
+  function letzte(){var a=null,V=null;try{a=(listActivitiesUnified(1)||[])[0];V=a&&activityDetailViewModel(a);}catch(e){}if(!a)return {leer:'Noch keine Einheit'};var m=a.summary||a,km=m.distanceKm!=null?+m.distanceKm:m.distance_m!=null?m.distance_m/1000:null,T=(V&&(V.sportLabel||V.title))||'',D=(V&&V.date)||String(a.startedAt||a.date||'').slice(0,10);
+    return {w:km?wert('km',Math.round(km*10)/10,' km'):V&&V.durationLabel?'<span class="hk-lang">'+esc(V.durationLabel)+'</span>':null,leer:T||'Einheit',stand:[T,D?vom(D):''].filter(Boolean).join(' · ')};}
   var GRUPPE={readinessPro:'Heute',recovery:'Erholung',loadPro:'Leistung',loadSimple:'Leistung',vitals:'Erholung',vitalsFull:'Erholung',stress:'Erholung',activity:'Heute',activitySimple:'Heute',next:'Heute',nextSimple:'Heute',contrib:'Leistung',goal:'Übersicht',goalSimple:'Übersicht',sleepSimple:'Erholung',pain:'Körper',nutrition:'Körper',evening:'Körper',supplements:'Körper'};
   var FOLGE=['Heute','Erholung','Leistung','Körper','Übersicht','Basecamp'];
   Object.keys(KACHEL).forEach(function(k){var x=KACHEL[k];ALLMOD[k]={t:x.t,d:x.d,lvl:1,neu:1};GM_REND[k]=function(){return kachel(k,x);};});
@@ -40,8 +51,8 @@
   var HALB={recovery:1,activity:1};Object.keys(KACHEL).forEach(function(k){HALB[k]=1;});
   var bekannt={};FEST.forEach(function(k){bekannt[k]=1;});
   /* Kennzahl-Karten aus der bisherigen Verwaltung (GM_EXTRA) bleiben wählbar */
-  var DOPPELT={hrv_ms:1,resting_hr:1,vo2max_running:1,vo2max_cycling:1};   /* als neue Kachel vorhanden. Bereits gewählte bleiben stehen */
-  function alle(){var o=FEST.slice();try{(LEVELMOD[gmLevel()]||[]).concat(typeof GM_EXTRA!=='undefined'?GM_EXTRA:[]).forEach(function(k){if(o.indexOf(k)<0&&ALLMOD[k]&&!DOPPELT[k])o.push(k);});}catch(e){}Object.keys(KACHEL).forEach(function(k){o.push(k);});return o;}
+  var DOPPELT={training_readiness:1,hrv_ms:1,resting_hr:1,vo2max_running:1,vo2max_cycling:1};   /* als neue Kachel vorhanden. Bereits gewählte bleiben stehen */
+  function alle(){var o=FEST.slice();try{(LEVELMOD[gmLevel()]||[]).concat(gmLevel()==='a'?['recovery']:[],typeof GM_EXTRA!=='undefined'?GM_EXTRA:[]).forEach(function(k){if(o.indexOf(k)<0&&ALLMOD[k]&&!DOPPELT[k])o.push(k);});}catch(e){}Object.keys(KACHEL).forEach(function(k){o.push(k);});return o;}
   function istBekannt(){var b={};Object.keys(ALLMOD).forEach(function(k){b[k]=1;});FEST.forEach(function(k){b[k]=1;});return b;}
   function titel(k){return NAME[k]?NAME[k][0]:(ALLMOD[k]||{}).t||k;}
   function unter(k){return NAME[k]?NAME[k][1]:(ALLMOD[k]||{}).d||'';}
@@ -78,6 +89,7 @@
       var zusatz='';if(k==='medaillen'){try{var a=gmAchievements();if(a&&a.medals.length)zusatz=a.medals.length===1?'1 Medaille':a.medals.length+' Medaillen';}catch(e){}}
       return '<button type="button" class="hk hk-raum" data-kachel="'+k+'"><img src="assets/basecamp/v3/kacheln/'+x.bild+'-'+bildlicht()+'.webp" alt="" loading="lazy" decoding="async" onerror="this.remove()"><span><b>'+esc(x.t)+'</b><small>'+esc(zusatz||x.d)+'</small></span></button>';
     }
+    if(x.hole){var o={};try{o=x.hole()||{};}catch(e){}return '<button type="button" class="hk hk-wert" data-kachel="'+k+'"><b>'+esc(x.t)+'</b>'+(o.w?'<strong>'+o.w+'</strong>':'<em>'+esc(o.leer||'Keine Angabe')+'</em>')+'<div class="hk-lauf">'+(o.kurve?kurve(o.kurve):o.anteil!=null?'<i class="hk-balken"><i style="width:'+Math.round(Math.min(1,o.anteil)*100)+'%"></i></i>':'')+'</div><small>'+esc(o.stand||x.d)+'</small></button>';}
     var r=null,s=null;try{r=gmMetric(x.m);s=gmMetricSeries(x.m,x.n)||gmMetricSeries(x.m,14);}catch(e){}
     var def=(typeof GM_METRIC_DEFS!=='undefined'&&GM_METRIC_DEFS[x.m])||{},w=wert(x.m,r&&r.value,x.e!=null?x.e:(def.unit||'')),stand='';
     if(r&&r.metricDate){stand=r.metricDate===todayStr()?'heute':'Stand '+new Date(r.metricDate+'T12:00').toLocaleDateString('de-DE',{day:'numeric',month:'short'});}
@@ -180,16 +192,18 @@
     sh.innerHTML='<div class="grab"></div><h3>Karten für Heute</h3><div class="sh-sub">Füge Karten hinzu oder ändere die Reihenfolge.</div><label class="hm-schalter"><span>Karten im Basecamp öffnen<small>Kurzer Weg durchs Haus. Aus: Werte öffnen sofort.</small></span><button type="button" class="sw'+(imHaus()?' on':'')+'" role="switch" aria-checked="'+imHaus()+'" data-haus aria-label="Karten im Basecamp öffnen"></button></label>'+
       '<div class="sectlabel">Auf der Startseite</div>'+(l.length?l.map(function(k,i){return zeile(k,true,i);}).join(''):'<p class="hm-leer">Deine Startseite ist leer. Wähle unten eine Karte.</p>')+
       FOLGE.filter(function(x){return g[x];}).map(function(x){return '<div class="sectlabel">'+x+'</div>'+g[x].map(function(k){return zeile(k,false,-1);}).join('');}).join('')+
-      '<div class="sheet-cta"><button type="button" class="sec" data-std>Standard</button><button type="button" class="prim" data-zu>Fertig</button></div>';
+      '<div class="sheet-cta"><button type="button" class="sec" data-std>Standard wiederherstellen</button><button type="button" class="prim" data-zu>Fertig</button></div>';
     if(auf)sh.scrollTop=y;
     sh.onclick=function(e){
       var b=e.target.closest('button');if(!b)return;if(b.dataset.haus!=null){try{localStorage.setItem(IM_HAUS,imHaus()?'0':'1');}catch(_){}return root.gmRenderMM();}
       if(b.dataset.zu!=null){gmCloseSheets();return;}
-      if(b.dataset.std!=null){if(bearbeitet)setze(standard());else sichere(standard());stil();root.renderModules();return root.gmRenderMM();}
+      if(b.dataset.std!=null){if(bearbeitet)setze(standard());else{var davor=liste().slice();sichere(standard());rueckweg('Startseite zurückgesetzt',function(){sichere(davor);stil();root.renderModules();root.gmRenderMM();});}stil();root.renderModules();return root.gmRenderMM();}
       var k=b.closest('[data-k]');if(!k)return;k=k.dataset.k;if(b.dataset.d){schiebe(k,+b.dataset.d);root.gmRenderMM();var f=sh.querySelector('[data-k="'+k+'"] [data-d="'+b.dataset.d+'"]');if(f&&!f.disabled)f.focus();return;}
       var a=liste().slice(),i=a.indexOf(k);if(i>=0)a.splice(i,1);else a.push(k);if(bearbeitet)setze(a);else{sichere(a);stil();}root.renderModules();root.gmRenderMM();var s=sh.querySelector('[data-k="'+k+'"] .sw');if(s)s.focus();sag(titel(k)+(i>=0?' ausgeblendet.':' hinzugefügt.'));
     };
   };
+  /* Außerhalb des Bearbeitens lässt sich ein Zurücksetzen noch acht Sekunden lang zurücknehmen */
+  function rueckweg(t,f){var a=document.querySelector('.hm-rueck');if(a)a.remove();a=document.createElement('div');a.className='hm-rueck';a.setAttribute('role','status');a.innerHTML='<span>'+esc(t)+'</span><button type="button">Rückgängig</button>';a.querySelector('button').onclick=function(){a.remove();f();sag('Rückgängig gemacht.');};document.body.appendChild(a);setTimeout(function(){a.remove();},8000);}
   root.gmMMDone=function(){gmCloseSheets();};root.gmToggleMod=function(k){if(k==='tagesform')return;var a=liste().slice(),i=a.indexOf(k);if(i>=0)a.splice(i,1);else a.push(k);sichere(a);stil();root.renderModules();};
   root.addEventListener('orvia:hydration-end',stil);
   var api=ORVIA.heute;api.liste=liste;api.standard=standard;api.beginne=beginne;api.fertig=fertig;api.abbrechen=abbrechen;api.setze=function(l){sichere(l);stil();root.renderModules();};Object.defineProperty(api,'bearbeitet',{get:function(){return bearbeitet;}});

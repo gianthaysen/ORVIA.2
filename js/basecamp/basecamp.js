@@ -87,7 +87,8 @@ export async function erstelle(host,{pfad='assets/basecamp/',licht=()=>'gold',zi
   H.beiLaden=m=>{if(m&&m.ort===namen)kopfzeile(m.ort,m)}
   function kopfzeile(n,m){namen=n;h1.textContent=m?.titel||text.titel?.(n)||O[n].name;const s=m?.sichten;sichten.hidden=!s;sichten.innerHTML=s?s.map(x=>`<button type="button" data-sicht="${x.id}" aria-pressed="${x.id===m.sicht}"><span>${esc(x.name)}</span></button>`).join(''):''}
   sichten.onclick=e=>{const b=e.target.closest('[data-sicht]');if(!b||b.getAttribute('aria-pressed')==='true')return;for(const q of sichten.children)q.setAttribute('aria-pressed',String(q===b));haptik('wahl');H.zeige(raum.ort,{sicht:b.dataset.sicht})}
-  const wort=(n)=>{ortname.querySelector('b').textContent=O[n].name;ortname.setAttribute('aria-label','Orvia/'+O[n].name+', Raum wählen')}
+  let amName=null
+  const wort=(n)=>{amName=n;ortname.querySelector('b').textContent=O[n].name;ortname.setAttribute('aria-label','Orvia/'+O[n].name+', Raum wählen')}
   const hier=n=>{for(const q of w.querySelectorAll('[data-ort]'))if(q.dataset.ort===n)q.setAttribute('aria-current','location');else q.removeAttribute('aria-current')}
   const oben=d=>{h1.style.opacity=d;sichten.style.opacity=d}
   raum=new Raum(c,welt,pfad,{
@@ -96,9 +97,10 @@ export async function erstelle(host,{pfad='assets/basecamp/',licht=()=>'gold',zi
       for(const [id,g] of offen){const m=o.gegenstaende[id];if(!m||!(o.zeigt||[]).includes(+id))continue;const b=el('button','bc-marke weg',`<i></i>${esc(g.name)}`);b.type='button';b.setAttribute('aria-label',g.name+' öffnen');b.onclick=()=>+id===2?ziel('analyse',2):waehle(+id);schilder.append(b);S.push({b,m,id:+id,v:+id===10?-.46:+id===9?.16:.30})}
       for(const t of o.tueren||[]){const q=O[t.ort],h=(q.stufe||0)-(o.stufe||0),b=el('button','bc-marke tuer weg'+(Math.abs(h)>1?h>0?' hoch':' tief':''),`<i></i>${esc(q.name)}`);b.type='button';b.setAttribute('aria-label','Weiter: '+q.name);b.onclick=()=>geh(t.ort,{tuer:true});schilder.append(b);W.push({b,t})}
       schilder.inert=false;schilder.style.opacity=1;stelle();api.beiOrt?.(n)},
-    weg(n){schilder.inert=true;schilder.style.opacity=0;richten.hidden=true;tipp.style.opacity=0;wahlAn(false);kopf.classList.add('unterwegs');wort(n);hier(n);fertigLaden()},
+    weg(n){schilder.inert=true;schilder.style.opacity=0;richten.hidden=true;tipp.style.opacity=0;wahlAn(false);kopf.classList.add('unterwegs');fertigLaden()},
     // Alte Werte lösen sich auf dem ersten Stück des Wegs. Neue erscheinen nur, wenn sie ausdrücklich gewählt wurden, und erst am Ziel.
-    takt(e){if(!detail)return;const d=1-glatt(e/.14);H.setze(1,d);oben(d);if(d<=0)frei()},
+    // Der Raumname folgt der Kamera, nicht dem Ziel.
+    takt(e,n,zeigt,hier_){if(hier_&&hier_!==amName)wort(hier_);if(!detail)return;const d=1-glatt(e/.14);H.setze(1,d);oben(d);if(d<=0)frei()},
     laedt(n){tipp.textContent=O[n].name+' wird geladen';tipp.style.opacity=1;tipp.dataset.laedt='1'},
     fehlt(n){fertigLaden();const g=G[WERT[n]];wort(raum.ort);karteAn(O[n].name+' ist gerade nicht erreichbar','Prüfe deine Verbindung. Die Werte öffnen sich auch ohne den Raum.',`<button type="button" class="bc-ziel" data-nochmal="${n}">Erneut versuchen</button>`+(g?g.ziele.map(zeile).join(''):''));gewaehlt=-1;stelle()},
     bild(){stelle();bild?.()},wetter:wetter||undefined,
