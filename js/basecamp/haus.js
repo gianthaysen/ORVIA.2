@@ -19,7 +19,7 @@ float lese(float y){return smoothstep(frei.x-.14,frei.x+.04,y)*(1.-smoothstep(fr
 vec3 kubik(sampler2D b,vec2 g,vec2 u){vec2 s=u*g-.5,f=fract(s);s=floor(s)+.5;vec2 a=f*(-.5+f*(1.-.5*f)),b1=1.+f*f*(-2.5+1.5*f),c=f*(.5+f*(2.-1.5*f)),e=f*f*(-.5+.5*f),w=b1+c,m=(s+c/w)/g,l=(s-1.)/g,r=(s+2.)/g;
  vec4 q=vec4(textureLod(b,vec2(m.x,l.y),0.).rgb,1.)*w.x*a.y+vec4(textureLod(b,vec2(l.x,m.y),0.).rgb,1.)*a.x*w.y+vec4(textureLod(b,m,0.).rgb,1.)*w.x*w.y+vec4(textureLod(b,vec2(r.x,m.y),0.).rgb,1.)*e.x*w.y+vec4(textureLod(b,vec2(m.x,r.y),0.).rgb,1.)*w.x*e.y;return clamp(q.rgb/q.a,0.,1.);}
 // Anteil der Umgebung dieses Bildpunkts, den der Standpunkt sieht. Der kleine Ring hält Farbsäume der Möbelkanten fern.
-float sieht(samplerCube t,vec3 q,float d,float c){vec3 a=normalize(cross(q,abs(q.z)<.9?vec3(0,0,1):vec3(1,0,0))),b=cross(q,a);float s=0.,e=.014+d*.0024/max(c,.12);
+float sieht(samplerCube t,vec3 q,float d,float c){vec3 a=normalize(cross(q,abs(q.z)<.9?vec3(0,0,1):vec3(1,0,0))),b=cross(q,a);float s=0.,e=.014+d*.0028/max(c,.05);
  for(int i=0;i<5;i++){vec2 o=i==0?vec2(0):.0021*vec2(i<3?1.:-1.,(i==1||i==3)?1.:-1.);s+=1.-smoothstep(e,e*2.,d-textureLod(t,q+a*o.x+b*o.y,0.).r);}s=smoothstep(.55,1.,s*.2);if(s<=0.)return 0.;
  // Weicher Auslauf zu verdeckten Stellen: Glanz und Licht sehen von jedem Standpunkt etwas anders aus, der Wechsel darf keine Kante zeigen.
  float f=0.;for(int i=0;i<8;i++){float w=float(i)*.7854+.35,r=i%2==0?.030:.013;vec3 z=q+a*cos(w)*r+b*sin(w)*r;f+=1.-smoothstep(.05+e,.10+e*2.5,d-textureLod(t,z,0.).r);}return s*mix(.03,1.,smoothstep(.15,1.,f*.125));}

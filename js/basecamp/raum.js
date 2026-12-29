@@ -284,7 +284,7 @@ export class Raum{
     if(this.misch<1){this.misch=Math.min(1,this.misch+dt/360);weiter=true;this.schmutz=true}
     if(this.weg){this.#miss(dt);this.schmutz=weiter=true;if(this.weg.flug)this.#flugTakt(this.weg,dt);else this.#direktTakt(this.weg,dt)}
     if(t-(this.wetterT||-1e9)>200){this.wetterT=t;this.wetter=this.rueck.wetter?.()||null}else if(this.wetter&&this.rueck.wetter)this.wetter.weg=this.rueck.wetter(true)
-    const feuer=!this.weg&&!this.ruhig.matches&&(this.#feuerSicht()||this.#luftSicht());if(feuer&&!weiter&&t-(this.letztesFeuer||0)<30){this.raf=requestAnimationFrame(q=>this.#takt(q));return}
+    const feuer=!this.weg&&!this.ruhig.matches&&(this.#feuerSicht()||this.#luftSicht());if(feuer&&!weiter&&t-(this.letztesFeuer||0)<38){this.raf=requestAnimationFrame(q=>this.#takt(q));return}
     if(this.frei){if(weiter||this.bilder.length)this.raf=this.raf||requestAnimationFrame(q=>this.#takt(q));return}
     this.#groesse();if(this.schmutz||feuer){if(feuer&&!this.weg&&!this.schmutz&&this.letztesFeuer)this.#ruhemass(t-this.letztesFeuer);this.schmutz=false;this.letztesFeuer=t;this.#zeichne(t);this.rueck.bild?.()}
     if(weiter||feuer||this.bilder.length||this.schmutz)this.raf=this.raf||requestAnimationFrame(q=>this.#takt(q));else this.letzt=0}

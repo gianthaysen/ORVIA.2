@@ -44,6 +44,10 @@
     if((treibt.length||!fahne.hidden)&&!document.hidden&&layer.isConnected)wehtT=setTimeout(weht,500)
   }
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)weht()})
+  // Im Haus ist die Landschaft verdeckt: Schneefall und Fahne ruhen, bis man wieder hinausgeht (v8-544)
+  let ruhT=0,ruht=false
+  function ruhe(an){ruht=an;for(const a of flurry.getAnimations?.({subtree:true})||[])an?a.pause():a.play();if(fahnenzug)an||fahne.hidden?fahnenzug.pause():fahnenzug.play();if(an)clearTimeout(wehtT);else weht()}
+  addEventListener('orvia:seite',e=>{clearTimeout(ruhT);if(e.detail.seite==='basis')ruhT=setTimeout(()=>{if(document.body.classList.contains('basecamp-an'))ruhe(true)},1200);else if(ruht)ruhe(false)})
   function snowflakes(amount){
     const n=still.matches||amount<.12?0:Math.ceil(amount*3)
     if(n===flurryOn)return

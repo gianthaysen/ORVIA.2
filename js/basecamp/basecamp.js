@@ -148,7 +148,7 @@ export async function erstelle(host,{pfad='assets/basecamp/',licht=()=>'gold',zi
   let wunsch=0,bereit=false
   const start=async(Z=null)=>{const nr=++wunsch;laden.style.visibility='visible';laden.style.opacity=1;laden.innerHTML='<span>Basecamp wird geöffnet</span><div class="bc-balken"></div>';try{
       const L=lichtName(),n=(Z?.objekt?(G[Z.objekt].von||[])[0]:Z?.ort)||welt.ankunft[0];raum.an()
-      await raum.oeffne(n,L);medaillenNeu();laden.style.opacity=0;laden.style.visibility='hidden';blende.style.opacity=0;bereit=true
+      await raum.oeffne(n,L);medaillenNeu();laden.style.opacity=0;laden.style.visibility='hidden';laden.replaceChildren();blende.style.opacity=0;bereit=true
       if(!getippt&&nr===wunsch&&!Z){tipp.style.opacity=1;setTimeout(()=>{if(!tipp.dataset.laedt)tipp.style.opacity=0},5000)}
     }catch(e){console.warn('[Basecamp]',e);laden.style.visibility='visible';laden.style.opacity=1;laden.innerHTML='<span>Das Basecamp konnte nicht geladen werden. Prüfe deine Verbindung.</span>';const b=el('button','','Erneut laden');b.type='button';b.onclick=()=>start(Z);const l=el('button','','Alle Bereiche als Liste');l.type='button';l.style.cssText='background:none;color:inherit;text-decoration:underline';l.onclick=()=>listeAn(true);laden.append(b,l)}}
   new ResizeObserver(()=>{raum.wecke();clearTimeout(ruhe2);ruhe2=setTimeout(()=>{if(detail&&H.m)H.lade()},180)}).observe(c)
