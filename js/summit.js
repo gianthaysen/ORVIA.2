@@ -21,11 +21,33 @@
   seat()
   const still=matchMedia('(prefers-reduced-motion: reduce)')
   const flurry=document.createElement('div');flurry.className='summit-flurry';layer.append(flurry,low)
-  let flurryOn=0
+  let flurryOn=0,treibt=[],wehtT=0
+  // Schneefahne am Gipfelgrat: liegt auf derselben Fläche wie das Bild und fährt deshalb mit ihm
+  const fahne=document.createElement('div');fahne.className='summit-fahne';fahne.innerHTML='<i><b></b></i>';fahne.hidden=true;cam.append(fahne)
+  let fahnenzug=null
+  function fahneAn(da){
+    da=da&&!still.matches
+    if(da&&!fahnenzug){
+      const c=document.createElement('canvas');c.width=512;c.height=96;const g=c.getContext('2d')
+      for(let i=0;i<150;i++){const x=Math.random()*512,y=30+Math.random()*60*(.4+Math.random()*.6),l=40+Math.random()*110,a=.03+Math.random()*.075
+        for(const X of [x-512,x,x+512]){const q=g.createLinearGradient(X,0,X+l,0);q.addColorStop(0,'#fff0');q.addColorStop(.35,`rgba(255,250,244,${a})`);q.addColorStop(1,'#fff0');g.fillStyle=q;g.beginPath();g.ellipse(X+l/2,y,l/2,2+Math.random()*7,-.05,0,7);g.fill()}}
+      const b=fahne.querySelector('b');b.style.backgroundImage=`url(${c.toDataURL()})`
+      fahnenzug=b.animate([{transform:'translate3d(-50%,0,0)'},{transform:'none'}],{duration:9000,iterations:Infinity})
+    }
+    fahne.hidden=!da;fahnenzug?.[da?'play':'pause']();weht()
+  }
+  // Zweimal je Sekunde reicht: die Böen sind weich, bewegt wird auf dem Compositor
+  function weht(){
+    clearTimeout(wehtT);const v=window.ORVIA?.wind?.stark??.7
+    for(const a of treibt)a.updatePlaybackRate?.(.35+v)
+    if(!fahne.hidden){fahnenzug?.updatePlaybackRate?.(.5+1.1*v);fahne.style.opacity=clamp(.25+.85*v,0,1).toFixed(2)}
+    if((treibt.length||!fahne.hidden)&&!document.hidden&&layer.isConnected)wehtT=setTimeout(weht,500)
+  }
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)weht()})
   function snowflakes(amount){
     const n=still.matches||amount<.12?0:Math.ceil(amount*3)
     if(n===flurryOn)return
-    flurryOn=n;flurry.replaceChildren()
+    flurryOn=n;flurry.replaceChildren();treibt=[]
     for(let l=0;l<n;l++){
       const size=[260,340,440][l],c=document.createElement('canvas');c.width=c.height=size*2
       const g=c.getContext('2d'),fall=[15,10.5,7][l],blur=[2.2,4.4,8][l]
@@ -38,8 +60,12 @@
         }
       }
       const el=document.createElement('i');el.style.cssText=`background:url(${c.toDataURL()}) 0 0/${size}px ${size}px;inset:-${size}px 0 0 -${size}px`
-      flurry.append(el);el.animate([{transform:'translate3d(0,0,0)'},{transform:`translate3d(${size}px,${size}px,0)`}],{duration:fall*1000,iterations:Infinity})
+      // Fallen und Treiben sind getrennt: der gemeinsame Wind ändert nur das Tempo der seitlichen Bewegung
+      const zug=document.createElement('i');zug.style.cssText='inset:0;background:none';zug.append(el);flurry.append(zug)
+      el.animate([{transform:'translate3d(0,0,0)'},{transform:`translate3d(0,${size}px,0)`}],{duration:fall*1000,iterations:Infinity})
+      treibt.push(zug.animate([{transform:'translate3d(0,0,0)'},{transform:`translate3d(${size}px,0,0)`}],{duration:fall*1000,iterations:Infinity}))
     }
+    weht()
   }
 
   /* ------------------------------------------------ Sonne, Mond, Jahreszeit */
@@ -126,6 +152,7 @@
     css('--sky-top',`rgb(${c(1)} ${c(2)} ${c(3)})`);css('--sky-low',`rgb(${c(4)} ${c(5)} ${c(6)})`)
     // Im Winter immer ein Hauch Eiskristalle, bei Schneefall mehr
     snowflakes(env.fx!==undefined&&!(env.fx&256)?0:env.season.winter>.8?Math.max(env.snowfall,.14):env.snowfall)
+    fahneAn(env.season.winter>.55&&!(env.fx!==undefined&&!(env.fx&256)))
     css('--scrim',mix(.35,1,ease(clamp((e+9)/20,0,1))).toFixed(3))
     // Absolute Adresse: url() in einer Variable löst sonst relativ zur vista.css auf
     css('--poster',`url("${new URL(`assets/summit/${env.season.winter>.5?'winter':'sommer'}-${env.period}.webp`,document.baseURI)}")`)
@@ -151,11 +178,11 @@
     const eye=[0,.47,0],aim=scene.summit
     return {eye,lens:3.75/WIDE,horizon:0,yaw:Math.atan2(aim[0],aim[2])+.015}
   }
-  let pane,wideMode,offset,drift,nativeFailed=false
+  let pane,wideMode,offset,drift,mit,nativeFailed=false
   // Only the horizontal translation follows scroll. One panorama for the whole timeline.
   function followScroll(wide){
     if(!wide||still.matches||intro<1||pane!==canvas||inPlan||trip){
-      drift?.cancel();drift=null
+      drift?.cancel();drift=null;mit?.cancel();mit=null
       return false
     }
     if(!drift&&!nativeFailed&&window.ScrollTimeline){
@@ -167,7 +194,8 @@
         })
         drift=canvas.animate(keys,{timeline,fill:'both',duration:'auto'})
         if(drift.timeline!==timeline)throw Error('timeline')
-      }catch{drift?.cancel();drift=null;nativeFailed=true}
+        mit=fahne.animate(keys,{timeline,fill:'both',duration:'auto'})
+      }catch{drift?.cancel();drift=null;mit?.cancel();mit=null;nativeFailed=true}
     }
     return !!drift
   }
@@ -180,11 +208,12 @@
       pane=canvas;wideMode=wide;offset=null
       canvas.style.width=wide?'130%':'100%'
       canvas.style.aspectRatio=wide?'1.3 / 1.42':'1 / 1.42'
+      fahne.classList.toggle('weg',!wide)
     }
     if(linked){offset=null;return}
     if(x===offset)return
     offset=x
-    canvas.style.transform='translate3d('+(-100*x/w)+'%,0,0)'
+    canvas.style.transform='translate3d('+(-100*x/w)+'%,0,0)';if(wide)fahne.style.transform=canvas.style.transform
   }
   // Keep the summit above and to the right of the fixed target time.
   function goalCamera(){
@@ -251,7 +280,7 @@
     const from=canvasX()
     trip=t;inPlan=to
     if(to&&!old&&Math.abs(from-VIEW.home.x)>.0005){      // gescrollte Startseite: seitlichen Schwenk mitnehmen
-      drift?.cancel();drift=null;offset=null;scroll=0;pan()
+      drift?.cancel();drift=null;mit?.cancel();mit=null;offset=null;scroll=0;pan()
       canvas.animate([{transform:`translate3d(${-100*from/WIDE}%,0,0)`},{transform:`translate3d(${-100*VIEW.home.x/WIDE}%,0,0)`}],{duration:VIEW.ms,easing:'cubic-bezier(.42,0,.38,1)'})
     }
     if(veil>0){shade.animate([{opacity:VEIL*veil},{opacity:0}],{duration:260});shade.style.opacity='0'}

@@ -13,6 +13,8 @@ const KOPF=`#version 300 es
 precision highp float;precision highp sampler2D;
 const float PI=3.14159265359;
 uniform sampler2D bild,tiefe,tafel,davor;uniform float alt;uniform vec2 gr;uniform float zeit,glut,deck,heben,tafelAn;uniform vec3 tE,tR,tU;uniform vec4 fokus;uniform vec4 feuer[2];uniform vec3 auge,ort;
+// Luft: x Flocken, y innen, z Staub, w Beschlag · zug: Versatz der drei Flockenebenen in Zellen · dunst: warme Quelle, rauch: Höhe, Deckung, Breite oben
+uniform vec4 luft,dunst;uniform vec2 zug[3];uniform vec3 schein,rauch;float FREI=1.;
 vec2 ab(vec3 d){return vec2(atan(d.x,d.y)/(2.*PI)+.5,acos(clamp(d.z,-1.,1.))/PI);}
 vec3 kub(vec2 u){vec2 s=u*gr-.5,f=fract(s);s=floor(s)+.5;vec2 a=f*(-.5+f*(1.-.5*f)),b=1.+f*f*(-2.5+1.5*f),c=f*(.5+f*(2.-1.5*f)),e=f*f*(-.5+.5*f),w=b+c,m=(s+c/w)/gr,l=(s-1.)/gr,r=(s+2.)/gr;
  vec4 q=vec4(texture(bild,vec2(m.x,l.y)).rgb,1.)*w.x*a.y+vec4(texture(bild,vec2(l.x,m.y)).rgb,1.)*a.x*w.y+vec4(texture(bild,m).rgb,1.)*w.x*w.y+vec4(texture(bild,vec2(r.x,m.y)).rgb,1.)*e.x*w.y+vec4(texture(bild,vec2(m.x,r.y)).rgb,1.)*w.x*e.y;return q.rgb/q.a;}
@@ -31,11 +33,23 @@ vec3 brand(vec3 o,vec3 d,vec4 f,float weit){
  return form*mix(vec3(.95,.26,.03),vec3(1.,.83,.42),smoothstep(.12,.70,hell))*(.80+.35*hell);}
 // Persönliche Medaillen: eine Ebene vor der leeren Wand, verdeckt durch die gespeicherte Tiefe
 vec4 wand(vec3 o,vec3 d,float weit){vec3 n=cross(tR,tU);float t=dot(tE-o,n)/dot(d,n);if(t<=0.||t>weit+.16)return vec4(0);vec3 p=o+d*t-tE;vec2 u=vec2(dot(p,tR)/dot(tR,tR),dot(p,tU)/dot(tU,tU));if(u.x<0.||u.y<0.||u.x>1.||u.y>1.)return vec4(0);return texture(tafel,u);}
+// Flocken auf Zylindern um den Standpunkt: nah wenige große, fern viele kleine. Jede Ebene endet an der gespeicherten Tiefe.
+float flocken(vec3 d,float R,float zelle,float r,vec2 off,float dichte,float weit){if(R>weit||abs(d.z)>.88)return 0.;float n=floor(6.2831853*R/zelle),h=length(d.xy);vec2 p=vec2((atan(d.x,d.y)/6.2831853+.5)*n,-R*d.z/h/zelle)-off,i=floor(p),f=p-i-.5;i=vec2(mod(i.x,n),mod(i.y,128.));
+ float z=hash(i+R);if(z>dichte)return 0.;f-=(vec2(hash(i+7.3),hash(i+3.1))-.5)*.56+.07*vec2(sin(zeit*1.3+z*60.),0.);f.y*=.82;float g=r/zelle*(.7+.6*hash(i+1.7));return (1.-smoothstep(g*.35,g,length(f)))*(.55+.45*hash(i+5.9));}
+// Dampf: schmaler Faden über einer warmen Quelle, löst sich nach oben auf
+float faden(vec3 o,vec3 d,float weit){vec3 z=dunst.xyz-o;float e=length(z.xy);if(dunst.w<=0.||e<.05)return 0.;vec2 n=z.xy/e;float k=dot(d.xy,n);if(k<.2)return 0.;float t=e/k;if(t>weit+.5)return 0.;vec3 p=o+d*t-dunst.xyz;float y=p.z/rauch.x;if(y<-.02||y>1.)return 0.;
+ float x=dot(p.xy,vec2(n.y,-n.x)),w=mix(dunst.w,rauch.z,y);x+=(fbm(vec2(y*2.1-zeit*.16,1.7))-.47)*w*2.2*y;float q=exp(-x*x/(w*w));float s=fbm(vec2(x/w*1.1+4.,y*rauch.x*5.-zeit*.55));return q*smoothstep(-.02,.10,y)*(1.-smoothstep(.35,1.,y))*smoothstep(.25,.68,s)*rauch.y;}
+vec3 atmo(vec3 c,vec3 d,float w){float a=0.;
+ if(luft.w>0.&&w>16.){float m=0.;for(int i=0;i<8;i++){float q=float(i)*.7854;vec3 e=normalize(d+.075*(cos(q)*vec3(d.y,-d.x,0.)+sin(q)*vec3(0,0,1)));if(texture(tiefe,ab(e)).r<16.)m+=.125;}float b=smoothstep(.05,.5,m)*(.45+.75*fbm(d.xz*26.+d.yx*19.));c=mix(c,texture(davor,ab(d)).rgb*.92+schein*.07,clamp(b*luft.w,0.,.8));}
+ if(luft.x>0.){bool in_=luft.y>.5;a=flocken(d,in_?17.:2.2,in_?1.05:.46,in_?.052:.021,zug[0],luft.x*.55,w)*(in_?.75:.62)+flocken(d,in_?28.:6.,in_?1.30:.80,in_?.072:.036,zug[1],luft.x*.75,w)*.72+flocken(d,in_?46.:15.,in_?1.75:1.35,in_?.095:.060,zug[2],luft.x*.9,w)*.58;}
+ c=mix(c,schein,clamp(a*FREI,0.,.8));c=mix(c,schein*.92,faden(ort,d,w)*FREI);
+ if(luft.z>0.){float L=smoothstep(.34,.80,max(c.r,max(c.g,c.b))),s=flocken(d,1.5,.30,.0036,vec2(zeit*.02,-zeit*.012),.10,w)+flocken(d,2.6,.42,.0052,vec2(-zeit*.014,zeit*.01),.12,w);c+=s*L*luft.z*vec3(1.,.86,.62)*FREI;}
+ return c;}
 // Schatten anheben, helle Flächen bleiben unverändert. Feines Rauschen gegen Farbstufen.
 vec3 hebe(vec3 c){float L=max(c.r,max(c.g,c.b));c*=1.+heben*(1.-smoothstep(0.,.62,L));return c+(hash(gl_FragCoord.xy*.013)-.5)/255.;}
 vec3 farbe(vec3 d,float scharf){
  vec2 u=ab(d);vec3 c=scharf>.5?kub(u):texture(bild,u).rgb;if(alt>0.)c=mix(c,texture(davor,u).rgb,alt);   /* Vorschau weicht dem scharfen Bild, Feuer und Medaillen bleiben */
-float w=texture(tiefe,u).r;
+float w=texture(tiefe,u).r;c=atmo(c,d,w);
  vec3 g=brand(ort,d,feuer[0],w)+brand(ort,d,feuer[1],w);c=1.-(1.-c)*(1.-clamp(g,0.,1.));
  if(tafelAn>0.){vec4 m=wand(ort,d,w);c=c*(1.-m.a)+m.rgb*tafelAn;}
  // Auswahl: der Gegenstand bekommt ruhiges, warmes Licht, die Umgebung tritt leicht zurück. Keine Umrisslinie.
@@ -45,13 +59,15 @@ float w=texture(tiefe,u).r;
 const V1=`#version 300 es
 in vec2 p;out vec2 q;void main(){q=p;gl_Position=vec4(p,0,1);}`
 const F1=KOPF+`in vec2 q;out vec4 aus;uniform vec3 rechts,hoch,vor;uniform vec2 linse;
-void main(){vec3 d=normalize(vor+rechts*q.x*linse.x+hoch*q.y*linse.y);vec3 c=farbe(d,1.);
+uniform vec2 frei;float lese(float y){return smoothstep(frei.x-.14,frei.x+.04,y)*(1.-smoothstep(frei.y-.04,frei.y+.10,y));}
+void main(){vec3 d=normalize(vor+rechts*q.x*linse.x+hoch*q.y*linse.y);FREI=lese(q.y);vec3 c=farbe(d,1.);
  c=hebe(c);c*=1.-.10*dot(q,q)*.5;aus=vec4(c*deck,1);}`
 const V2=`#version 300 es
 precision highp float;in vec2 g;uniform sampler2D tiefe;uniform vec3 auge,ort,rechts,hoch,vor;uniform vec2 linse;out vec3 r;
 void main(){float a=(g.x-.5)*6.28318531,e=g.y*3.14159265;vec3 d=vec3(sin(a)*sin(e),cos(a)*sin(e),cos(e));float w=min(textureLod(tiefe,vec2(g.x,clamp(g.y,.002,.998)),0.).r,90.);r=d*w;vec3 k=r+ort-auge;
  float z=dot(k,vor);gl_Position=vec4(dot(k,rechts)/linse.x,dot(k,hoch)/linse.y,z-.05,z);}`
-const F2=KOPF+`in vec3 r;out vec4 aus;uniform vec2 schirm;uniform float echt,scharf;uniform vec4 ankerL,wisch;uniform vec3 rechts,hoch,vor;void main(){float w=length(r);if(echt>.5){float k=texture(tiefe,ab(r/w)).r;if(abs(min(k,90.)-w)>.025+w*.030)discard;}vec2 q=gl_FragCoord.xy/schirm*2.-1.;vec3 c=hebe(farbe(normalize(r),scharf));c*=1.-.10*dot(q,q)*.5;float D=deck;
+const F2=KOPF+`in vec3 r;out vec4 aus;uniform vec2 schirm;uniform float echt,scharf;uniform vec4 ankerL,wisch;uniform vec3 rechts,hoch,vor;uniform vec2 frei;float lese(float y){return smoothstep(frei.x-.14,frei.x+.04,y)*(1.-smoothstep(frei.y-.04,frei.y+.10,y));}
+void main(){float w=length(r);if(echt>.5){float k=texture(tiefe,ab(r/w)).r;if(abs(min(k,90.)-w)>.025+w*.030)discard;}vec2 q=gl_FragCoord.xy/schirm*2.-1.;FREI=lese(q.y);vec3 c=hebe(farbe(normalize(r),scharf));c*=1.-.10*dot(q,q)*.5;float D=deck;
  // wisch: Weite, weiche Kante, Anteil Linie, Leuchten. Das neue Bild öffnet sich vom Motiv aus.
  if(wisch.y>0.){vec2 a=(q-ankerL.xy)*vec2(1.,schirm.y/schirm.x);float e=mix(length(a),abs(dot(a,ankerL.zw)),wisch.z)-wisch.x;D*=1.-smoothstep(-wisch.y,wisch.y,e);c+=vec3(1.,.66,.32)*wisch.w*exp(-pow(e/(wisch.y*.9),2.));}
  aus=vec4(c,D);}`
@@ -144,7 +160,7 @@ export class Raum{
   #punkt(d,y,p,f){const {vor,rechts,hoch}=this.achsen(y,p),l=this.linseF(f),s=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],z=s(d,vor);return z<=.08?null:[s(d,rechts)/z/l[0],s(d,hoch)/z/l[1]]}
   #standbild(){const gl=this.gl;try{this.#zeichne(performance.now());if(!this.standT)this.standT=this.#tex(gl.LINEAR,false);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.standT);gl.copyTexImage2D(gl.TEXTURE_2D,0,gl.RGB,0,0,this.c.width,this.c.height,0);return !gl.getError()}catch{return false}}
   // Ein Zeitwert für Kamera, Maske, Licht und Beschriftung. Umkehr läuft aus der aktuellen Lage weich zurück.
-  #direktTakt(w,dt){w.v+=((w.um?-1:1)-w.v)*Math.min(1,dt/45);w.t=klemm(w.t+dt/w.ms*w.v,0,1);const e=glatt(w.t);w.e=e;const k=glatt(klemm(e/.80,0,1)),j=glatt(klemm((e-.26)/.74,0,1)),m=(a,b,t)=>[a[0]+wickel(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];w.A=m(w.A0,w.A1,k);w.B=m(w.B0,w.B1,j);w.k=k;w.j=j;w.m=klemm((e-.24)/.48,0,1);[this.yaw,this.pitch,this.fov]=w.m<.5?w.A:w.B;this.rueck.takt?.(e,w.n,w.von)
+  #direktTakt(w,dt){w.v+=((w.um?-1:1)-w.v)*Math.min(1,dt/45);w.t=klemm(w.t+dt/w.ms*w.v,0,1);const e=glatt(w.t);w.e=e;const k=glatt(klemm(e/.80,0,1)),j=glatt(klemm((e-.26)/.74,0,1)),m=(a,b,t)=>[a[0]+wickel(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t];w.A=m(w.A0,w.A1,k);w.B=m(w.B0,w.B1,j);w.k=k;w.j=j;w.m=klemm((w.t-.25)/.50,0,1);[this.yaw,this.pitch,this.fov]=w.m<.5?w.A:w.B;this.rueck.takt?.(e,w.n,w.von)
     if(w.um&&w.t<=0){this.weg=null;[this.yaw,this.pitch,this.fov]=w.A0;this.#raeume([w.a]);this.rueck.ort?.(this.ort,true);w.auf(true)}
     else if(!w.um&&w.t>=1){this.weg=null;this.zuletzt={von:w.n,n:w.von,t:performance.now()};this.jetzt=w.b;this.ort=w.n;this.pos=w.q;this.ruhF=this.ankunft(w.n)[2];[this.yaw,this.pitch,this.fov]=w.B1;this.zoom=null;this.misch=1;this.#raeume([w.b]);this.rueck.ort?.(w.n);this.vorladen();w.auf(true)}}
   async #fahre(){let fliegt=false;for(let schutz=0;schutz<24;schutz++){const A=this.auftrag;if(!A)return;if(this.ort===A.n){if(A.opt.blick!=null&&!fliegt)this.dreh(A.opt.blick*Math.PI/180);A.absage(true);this.auftrag=null;return}
@@ -211,13 +227,23 @@ export class Raum{
     if(this.weg?.direkt){this.#miss(dt);this.schmutz=weiter=true;this.#direktTakt(this.weg,dt)}else if(this.weg){const w=this.weg;this.#miss(dt);if(w.um){w.t=Math.max(0,w.t-dt/w.ms*1.15)}else w.t=Math.min(1,w.t+dt*w.eile/w.ms);this.schmutz=weiter=true;const e=gang(w);this.yaw=w.y0+w.dy*weich(Math.min(1,w.t*1.15));this.pitch=w.p0+(w.p1-w.p0)*e;this.fov=w.f0+(w.f1-w.f0)*e
       if(w.um&&w.t<=0){this.weg=null;this.#raeume([w.a]);const A=this.auftrag;if(A&&A.n===w.a.n){A.absage(true);this.auftrag=null;this.rueck.ort?.(this.ort)}w.nein()}else
       if(w.t>=1){this.weg=null;this.jetzt=w.b;this.ort=w.n;this.pos=w.q;this.ruhF=this.ankunft(w.n)[2];this.misch=1;this.#raeume([w.b]);if(w.aus&&(!this.auftrag||this.auftrag.n===w.n)){this.rueck.ort?.(w.n);this.vorladen()}else this.#voll(w.b).catch(()=>{});w.fertig?.()}}
-    const feuer=!this.weg&&!this.ruhig.matches&&this.#feuerSicht();if(feuer&&!weiter&&t-(this.letztesFeuer||0)<30){this.raf=requestAnimationFrame(q=>this.#takt(q));return}
-    this.#groesse();if(this.schmutz||feuer){this.schmutz=false;this.letztesFeuer=t;this.#zeichne(t);this.rueck.bild?.()}
+    if(t-(this.wetterT||-1e9)>200){this.wetterT=t;this.wetter=this.rueck.wetter?.()||null}else if(this.wetter&&this.rueck.wetter)this.wetter.weg=this.rueck.wetter(true)
+    const feuer=!this.weg&&!this.ruhig.matches&&(this.#feuerSicht()||this.#luftSicht());if(feuer&&!weiter&&t-(this.letztesFeuer||0)<30){this.raf=requestAnimationFrame(q=>this.#takt(q));return}
+    this.#groesse();if(this.schmutz||feuer){if(feuer&&!this.weg&&!this.schmutz&&this.letztesFeuer)this.#ruhemass(t-this.letztesFeuer);this.schmutz=false;this.letztesFeuer=t;this.#zeichne(t);this.rueck.bild?.()}
     if(weiter||feuer||this.bilder.length||this.schmutz)this.raf=this.raf||requestAnimationFrame(q=>this.#takt(q));else this.letzt=0}
-  #setz(o,e,ort,t,scharf,yaw=this.yaw,pitch=this.pitch){const gl=this.gl,u=o.u,A=this.achsen(yaw,pitch),T=this.welt.tafel,bind=(i,x,n)=>{gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,x);gl.uniform1i(u[n],i)};gl.useProgram(o.p);bind(0,scharf&&e.bild||e.vor,'bild');bind(1,e.tiefe,'tiefe')
+  #setz(o,e,ort,t,scharf,yaw=this.yaw,pitch=this.pitch){const gl=this.gl,u=o.u,A=this.achsen(yaw,pitch),T=this.welt.tafel,bind=(i,x,n)=>{gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,x);gl.uniform1i(u[n],i)};gl.useProgram(o.p);bind(0,scharf&&e.bild||e.vor,'bild');bind(1,e.tiefe,'tiefe');bind(3,e.vor,'davor');this.#luft(u,e)
     gl.uniform2fv(u.gr,scharf&&e.bild?e.bg:e.vg);gl.uniform1f(u.zeit,this.ruhig.matches?3:(t-this.t0)/1000%600);gl.uniform1f(u.glut,this.glut);gl.uniform4fv(u.fokus,this.licht1);gl.uniform1f(u.deck,1);gl.uniform1f(u.heben,this.welt.heben?.[e.l]||0)
     const an=T&&this.tafelT;bind(2,an?this.tafelT:e.vor,'tafel');gl.uniform1f(u.tafelAn,an?T.licht?.[e.l]??.8:0);if(an){gl.uniform3fv(u.tE,T.ecke);gl.uniform3fv(u.tR,T.rechts);gl.uniform3fv(u.tU,T.runter)}
     const F=new Float32Array(8);(this.welt.feuer||[]).slice(0,2).forEach((f,i)=>F.set((f[4]||[]).includes(e.n)?f.slice(0,4):[0,0,0,0],i*4));gl.uniform4fv(u.feuer,F);gl.uniform3fv(u.ort,ort);gl.uniform3fv(u.rechts,A.rechts);gl.uniform3fv(u.hoch,A.hoch);gl.uniform3fv(u.vor,A.vor);gl.uniform2fv(u.linse,this.linse());return bind}
+  // Luft je Raum: Flocken nur draußen (innen hinter den Scheiben), Dampf an einer Stelle, Beschlag nur im Bad. Nichts davon liegt auf Schrift oder Werten.
+  #luft(u,e){const gl=this.gl,L=this.welt.luft?.[e.n]||{},W=this.wetter||{},k=this.ruhig.matches?0:this.dichte??1,z=new Float32Array(6),fall=(performance.now()-this.t0)/1000;gl.uniform4f(u.luft,L.schnee?(W.schnee||0)*k:0,L.schnee===2?0:1,L.staub?.5*k:0,L.beschlag||0)
+    if(L.schnee){const in_=L.schnee!==2,R=in_?[17,28,46]:[2.2,6,15],C=in_?[1.05,1.30,1.75]:[.46,.80,1.35],V=in_?[1.0,1.15,1.3]:[.62,.85,1.05];for(let i=0;i<3;i++){const n=Math.floor(TAU*R[i]/C[i]);z[i*2]=(W.weg||0)*(W.richtung||1)*V[i]*.9/C[i]%n;z[i*2+1]=fall*V[i]/C[i]%128}}gl.uniform2fv(u.zug,z)
+    gl.uniform3fv(u.schein,{tag:[.96,.97,1],gold:[1,.87,.76],nacht:[.52,.58,.74]}[e.l]||[1,1,1]);const D=k>0&&L.dampf;gl.uniform4fv(u.dunst,D?[...D.ort,D.unten]:[0,0,0,0]);gl.uniform3fv(u.rauch,D?[D.hoehe,D.deckung*(e.l==='nacht'?.8:1),D.oben]:[1,0,1]);gl.uniform2fv(u.frei,L.frei||[-.02,.68])}
+  /** Bewegt sich in diesem Raum gerade etwas in der Luft? Nur dann wird im Stand weitergezeichnet. */
+  #luftSicht(){if(this.ruhig.matches||this.dichte===0)return false;const L=this.welt.luft?.[this.ort];if(!L)return false;if(L.dampf){const o=this.pos,{vor}=this.achsen(),z=[L.dampf.ort[0]-o[0],L.dampf.ort[1]-o[1],L.dampf.ort[2]+L.dampf.hoehe*.5-o[2]],n=Math.hypot(...z);if((z[0]*vor[0]+z[1]*vor[1]+z[2]*vor[2])/n>.72)return true}
+    return !!(L.schnee&&this.wetter?.schnee>.02)}
+  // Wird der Stand zu langsam, sinkt erst die Zahl der Flocken, danach ruht die Luft. Nach ruhigen Fenstern kommt sie zurück, höchstens dreimal.
+  #ruhemass(dt){if(globalThis.ORVIA_PRUEFSTAND||dt>400)return;const m=this.luftM||(this.luftM={n:0,s:0,gut:0,hoch:0});m.n++;m.s+=dt;if(m.n<45)return;const d=m.s/m.n;m.n=m.s=0;if(d>48){m.gut=0;this.dichte=(this.dichte??1)>.6?.5:0}else if((this.dichte??1)<1&&d<38&&m.hoch<3&&++m.gut>=6){m.gut=0;m.hoch++;this.dichte=1}}
   #zeichne(t){const gl=this.gl;gl.viewport(0,0,this.c.width,this.c.height)
     if(this.weg?.direkt&&this.weg.A){this.#zeichneDirekt(this.weg,t);return}
     if(!this.weg||this.weg.direkt){const e=this.jetzt;gl.disable(gl.DEPTH_TEST);gl.disable(gl.BLEND);gl.bindVertexArray(this.vF);const b=this.#setz(this.flach,e,this.pos,t,true);b(3,e.vor,'davor');gl.uniform1f(this.flach.u.alt,e.bild?1-this.misch:0);gl.drawArrays(gl.TRIANGLES,0,3);return}
@@ -231,7 +257,7 @@ export class Raum{
     const s=klemm((e-.22)/.5,0,1),m=s*s*(3-2*s),y=this.yaw,g=this.pitch;if(e<.5)mal(w.a,w.p,o,1,0,y,g);else mal(w.b,w.q,o,1,0,y,g);if(m>0)mal(w.b,w.q,o,1,1,y,g);if(m<1)mal(w.a,w.p,o,1-m,1,y,g);gl.disable(gl.DEPTH_TEST)}
   #zeichneDirekt(w,t){const gl=this.gl,r=this.ruhig.matches,m=w.m*w.m*(3-2*w.m),dunkel=1-.10*Math.sin(Math.PI*w.m);gl.clearColor(.02,.02,.025,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
     const bild=(k,ort,vor,L,wisch)=>{this.fov=L[2];gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);gl.bindVertexArray(this.vG);const nah=vor?ort.map((x,i)=>x+vor[i]):ort;this.#setz(this.gang,k,ort,t,true,L[0],L[1]);const u=this.gang.u,S=this.#spalten(k,ort,nah,L[0],L[1])||[[0,64]],n=this.nB;gl.uniform3fv(u.auge,nah);gl.uniform2f(u.schirm,this.c.width,this.c.height);gl.uniform1f(u.deck,r&&wisch?m:1);gl.uniform1f(u.echt,0);gl.uniform1f(u.scharf,1)
-      if(wisch&&!r){const f=w.m,q=[0,1].map(i=>w.na[i]+(w.nb[i]-w.na[i])*f),l=Math.hypot(q[0],q[1])||1;gl.uniform4f(u.ankerL,w.S[0],w.S[1],q[0]/l,q[1]/l);const weit=2.9*Math.pow(f,1.5);gl.uniform4f(u.wisch,weit-.16,.10+.16*f,w.linie*(1-.35*f),w.ganz?.30*Math.pow(Math.sin(Math.PI*Math.min(1,f*1.15)),2):0)}else gl.uniform4f(u.wisch,0,0,0,0)
+      if(wisch&&!r){const f=w.m,q=[0,1].map(i=>w.na[i]+(w.nb[i]-w.na[i])*f),l=Math.hypot(q[0],q[1])||1;gl.uniform4f(u.ankerL,w.S[0],w.S[1],q[0]/l,q[1]/l);const weit=2.75*Math.pow(f,1.22);gl.uniform4f(u.wisch,weit-.20,.13+.27*f,w.linie*(1-.35*f),w.ganz?.30*Math.pow(Math.sin(Math.PI*Math.min(1,f*1.15)),2):0)}else gl.uniform4f(u.wisch,0,0,0,0)
       const zug=()=>{for(const [i,z] of S)gl.drawElements(gl.TRIANGLES,z*n,gl.UNSIGNED_INT,i*n*4)};gl.clear(gl.DEPTH_BUFFER_BIT);if(wisch){gl.colorMask(false,false,false,false);zug();gl.colorMask(true,true,true,true);gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA)}zug();gl.disable(gl.BLEND)}
     const schub=(d,x)=>d&&!r?d.map(v=>v*x):null,f=this.fov
     if(w.m<1){if(w.stand){gl.disable(gl.DEPTH_TEST);gl.useProgram(this.still.p);gl.bindVertexArray(this.vF);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,this.standT);gl.uniform1i(this.still.u.stand,0);gl.uniform4f(this.still.u.lage,w.S[0],w.S[1],1+(r?0:.10*w.k),dunkel);gl.drawArrays(gl.TRIANGLES,0,3)}else bild(w.a,w.p,schub(w.da,.07*w.k),w.A,false)}

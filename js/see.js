@@ -30,7 +30,7 @@
   function insBild(x,z){return [((x-KAM.x)/z/KAM.half+1)/2,(KAM.top+KAM.h/z)/(KAM.top-KAM.bottom)];}
   /* Ganze Strecke proportional so groß wie möglich in die freie Fläche legen, Seitenverhältnis und Norden bleiben */
   function aufWasser(teile){
-    if(!teile.length)return [];var z,k,i,best=null,gut=function(P){return P.every(function(t){return t.every(function(p){return p[0]>=SICHER.l&&p[0]<=SICHER.r&&p[1]>=SICHER.o&&p[1]<=SICHER.u;});});};
+    if(!teile.length)return null;var z,k,i,best=null,gut=function(P){return P.every(function(t){return t.every(function(p){return p[0]>=SICHER.l&&p[0]<=SICHER.r&&p[1]>=SICHER.o&&p[1]<=SICHER.u;});});};
     for(k=FELD.r;k>.05&&!best;k*=.94)for(i=0;i<9;i++){z=.44+i*.045;if(z-k<.12)continue;var P=teile.map(function(t){return t.map(function(p){return insBild(FELD.x+p[0]*k,z+p[1]*k);});});if(gut(P)){best={teile:P,z:z,r:k};break;}}
     return best;}
   root.ORVIA.see={stuecke:stuecke,einpassen:einpassen,abstand:abstand,insBild:insBild,aufWasser:aufWasser,sicher:SICHER};
@@ -42,11 +42,11 @@
   function umwelt(){try{var e=root.ORVIA.summit.state.env;return (e.season.winter>.5?'winter':'sommer')+'-'+e.period;}catch(_){var h=new Date().getHours();return 'winter-'+(h<7||h>=19?'nacht':h<9?'morgen':h<16?'tag':'abend');}}
   function passt(){return html.dataset.orbit==='0'&&html.dataset.theme!=='light';}
   var V='#version 300 es\nin vec2 p;out vec2 q;void main(){q=p*.5+.5;gl_Position=vec4(p,0,1);}';
-  var F='#version 300 es\nprecision highp float;in vec2 q;out vec4 aus;uniform sampler2D bild,maske,linie;uniform float zeit,hoehe,zeig,puls,dunkel;uniform vec3 welle,lage;'+
+  var F='#version 300 es\nprecision highp float;in vec2 q;out vec4 aus;uniform sampler2D bild,maske,linie;uniform float zeit,hoehe,zeig,puls,dunkel,treibt,wind;uniform vec3 welle,lage;'+
     'float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}'+
     'void main(){vec2 u=vec2(q.x,(1.-q.y)*hoehe);float m=u.y>1.?1.:smoothstep(.35,.9,texture(maske,u).r);if(m<.004){aus=vec4(0);return;}vec3 c=u.y>1.?texture(bild,vec2(u.x,.9995)).rgb:texture(bild,u).rgb;'+
     'if(u.y<=1.){vec2 k=vec2((u.x*2.-1.)*'+KAM.half.toFixed(3)+','+KAM.top.toFixed(3)+'-u.y*'+(KAM.top-KAM.bottom).toFixed(3)+');float t='+KAM.h.toFixed(3)+'/max(.02,-k.y);vec2 w=vec2('+KAM.x.toFixed(3)+'+k.x*t,t);'+   /* w: Punkt auf dem Wasser, y = Entfernung */
-    'float a=n(w*vec2(26.,60.)+vec2(zeit*.22,zeit*.5)),b=n(w.yx*vec2(130.,48.)+vec2(-zeit*.8,zeit*.3)),g=smoothstep(.35,.75,n(w*3.+zeit*.03));vec2 o=vec2((a-.5)*.0016+(b-.5)*.0009,(b-.5)*.0042+(a-.5)*.0030)*(.35+g)*smoothstep(1.9,.3,t);'+
+    'float a=n(w*vec2(26.,60.)+vec2(-treibt*.55,zeit*.42)),b=n(w.yx*vec2(130.,48.)+vec2(zeit*.55,-treibt*1.1)),g=smoothstep(.35,.75,n(w*3.+zeit*.03));vec2 o=vec2((a-.5)*.0016+(b-.5)*.0009,(b-.5)*.0042+(a-.5)*.0030)*(.35+g)*(.55+.62*wind)*smoothstep(1.9,.3,t);'+
     'float r=distance(w,welle.xy),s=zeit-welle.z,ring=0.;if(s>0.&&s<4.5){ring=sin((r-s*.11)*130.)*exp(-pow((r-s*.11)*17.,2.))*exp(-s*.75);o.y+=ring*.006;}'+
     'if(puls>0.){float z=mod(zeit,puls),e=(r-z*.20)*22.;float q2=exp(-e*e)*exp(-z*1.1);ring+=q2*.5;o.y+=q2*.002;}'+
     'float ml=texture(maske,u+o).r;c=mix(c,texture(bild,u+o*step(.5,ml)).rgb,m);c+=(ring*.10+.02*(b-.5)*g)*mix(vec3(1.),vec3(1.,.85,.6),.4)*m*mix(.8,.35,dunkel);'+
@@ -58,7 +58,7 @@
     gl=cv.getContext('webgl2',{alpha:true,premultipliedAlpha:true,antialias:false,depth:false,powerPreference:'low-power'});if(!gl){fehl=true;return false;}
     var p=gl.createProgram();[[gl.VERTEX_SHADER,V],[gl.FRAGMENT_SHADER,F]].forEach(function(x){var s=gl.createShader(x[0]);gl.shaderSource(s,x[1]);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)&&!gl.isContextLost()){console.warn('[See]',gl.getShaderInfoLog(s));fehl=true;}gl.attachShader(p,s);});
     gl.bindAttribLocation(p,0,'p');gl.linkProgram(p);if(fehl){gl=null;return false;}gl.useProgram(p);var b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
-    U={};['bild','maske','linie','zeit','hoehe','zeig','puls','welle','lage','dunkel'].forEach(function(k){U[k]=gl.getUniformLocation(p,k);});return true;
+    U={};['bild','maske','linie','zeit','hoehe','zeig','puls','welle','lage','dunkel','treibt','wind'].forEach(function(k){U[k]=gl.getUniformLocation(p,k);});return true;
   }
   cv.addEventListener('webglcontextlost',function(e){e.preventDefault();gl=null;U=null;T={};geladen='';cv.style.opacity='0';});
   cv.addEventListener('webglcontextrestored',function(){if(an)lade();});
@@ -101,7 +101,7 @@
       if(d>50){ruhigSeit=0;if(fein>.45){fein=Math.max(.4,fein*.7);gross=0;}else still=true;}else if(d<37){still=false;if(++ruhigSeit>=3&&fein<1){ruhigSeit=0;fein=Math.min(1,fein*1.2);gross=0;}}else ruhigSeit=0;}}if(!gross)groesse();
     if(zeich<1&&wahl){zeich=ruhig.matches?1:Math.min(1,zeich+.033/1.7);}
     gl.viewport(0,0,cv.width,cv.height);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT);[['bild',0],['maske',1],['linie',2]].forEach(function(k){gl.activeTexture(gl.TEXTURE0+k[1]);gl.bindTexture(gl.TEXTURE_2D,T[k[0]]);gl.uniform1i(U[k[0]],k[1]);});
-    var B=(KAM.top-KAM.bottom)/(2*KAM.half);gl.uniform1f(U.hoehe,el.clientHeight/el.clientWidth/B);gl.uniform1f(U.zeit,ruhig.matches?4:(t-t0)/1000);gl.uniform1f(U.zeig,wahl&&wahl.teile.length?zeich*zeich*(3-2*zeich):0);gl.uniform1f(U.puls,ruhig.matches?0:puls);gl.uniform3f(U.welle,welle[0],welle[1],welle[2]);gl.uniform1f(U.dunkel,/nacht/.test(name)?1:0);gl.uniform3f(U.lage,FELD.x,lage?lage.z:FELD.z,lage?lage.r:FELD.r);
+    var B=(KAM.top-KAM.bottom)/(2*KAM.half);gl.uniform1f(U.hoehe,el.clientHeight/el.clientWidth/B);gl.uniform1f(U.zeit,ruhig.matches?4:(t-t0)/1000);gl.uniform1f(U.zeig,wahl&&wahl.teile.length?zeich*zeich*(3-2*zeich):0);gl.uniform1f(U.puls,ruhig.matches?0:puls);gl.uniform3f(U.welle,welle[0],welle[1],welle[2]);var wi=root.ORVIA.wind;gl.uniform1f(U.treibt,ruhig.matches||!wi?3:wi.weg%3600);gl.uniform1f(U.wind,wi&&!ruhig.matches?wi.stark:.7);gl.uniform1f(U.dunkel,/nacht/.test(name)?1:0);gl.uniform3f(U.lage,FELD.x,lage?lage.z:FELD.z,lage?lage.r:FELD.r);
     gl.drawArrays(gl.TRIANGLES,0,3);
     var ruht=(ruhig.matches||still)&&zeich>=1;if(!ruht&&sicht>.02)wecke();
   }

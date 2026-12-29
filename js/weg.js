@@ -85,6 +85,8 @@
     else{offen=false;alt.apply(window,args||[n,glatt]);}
     seite=n==='mehr'?seite:n;if(seite!=='heute')html.classList.remove('ohne-auftritt');markiere();
   }
+  /* Schneefall wie draußen am Berg, Wind für alle Bühnen gemeinsam. Nur Gestaltung. */
+  function wetter(nurWeg){var w=ORVIA.wind;if(nurWeg)return w?w.weg:0;var s=0;try{s=S.state.env.snowfall||0;}catch(e){}return {schnee:s,weg:w?w.weg:0,richtung:w?w.richtung:1};}
   function bereit(){return (modul||Promise.resolve()).then(function(x){return x&&x.erst;}).catch(function(){});}
   function markiereVorab(n){[].forEach.call(wrap.querySelectorAll('button[data-tab]'),function(k){k.classList.toggle('on',k.dataset.tab===n);});if(window._orviaTabSync&&n!=='basis')window._orviaTabSync();window.dispatchEvent(new Event('resize'));}
   function fahre(von,nach,fort){
@@ -179,7 +181,7 @@
     if(app){app.an().catch(melde);if(!Z&&!app.gewaehlt)app.medaillenNeu();return Promise.resolve(app);}
     if(modul)return modul;
     modul=import(new URL('js/basecamp/basecamp.js',document.baseURI).href).then(function(M){return M.erstelle(pane,{pfad:new URL('assets/basecamp/',document.baseURI).href,licht:licht,unten:'calc(env(safe-area-inset-bottom,0px) + var(--leiste,86px))',medaillen:medaillen,einheit:einheitZu,
-        werte:ORVIA.raumwerte?ORVIA.raumwerte.hole:undefined,kz:{kennzahl:ORVIA.kennzahl,sport:ORVIA.raumwerte&&ORVIA.raumwerte.sport},text:Object.assign({titel:ORVIA.raumwerte&&ORVIA.raumwerte.titel},ORVIA.raumwerte&&ORVIA.raumwerte.text),haptik:function(a){try{ORVIA.nativ&&ORVIA.nativ.haptik(a);}catch(e){}},
+        werte:ORVIA.raumwerte?ORVIA.raumwerte.hole:undefined,wetter:wetter,kz:{kennzahl:ORVIA.kennzahl,sport:ORVIA.raumwerte&&ORVIA.raumwerte.sport},text:Object.assign({titel:ORVIA.raumwerte&&ORVIA.raumwerte.titel},ORVIA.raumwerte&&ORVIA.raumwerte.text),haptik:function(a){try{ORVIA.nativ&&ORVIA.nativ.haptik(a);}catch(e){}},
         /* aus der Liste oder zu einem anderen Raum: direkt dorthin. Am Ort: sofort öffnen. */
         ziel:function(id,objekt,vonListe,o){o=o||{};var z=ZIELE[id];if(!z)return;if(o.direkt)return void zu(id,{direkt:true});if(vonListe&&objekt||z.modus==='raum')zu(id,{objekt:z.modus==='raum'?z.objekt:objekt,von:'basis'});else starte(id,o);},zurueck:zurueck});})
       .then(function(x){app=x;ORVIA.basecamp360.app=x;x.oeffne(wartet||Z);wartet=null;if(!offen&&!fahrt)x.aus();return x;})
@@ -241,7 +243,7 @@
     var Z={objekt:objekt,ort:o.ort||null,sicht:z&&z.sicht},neu=!app;if(neu)wartet=Z;
     if(!offen)tab('basis');
     return oeffne(Z).then(function(x){if(nr!==lauf||!x)return false;x.rueckweg(herkunft?herkunft.name:'');return Promise.resolve(x.erst).then(function(){if(nr!==lauf||!offen&&!fahrt)return false;return x.bringe({objekt:objekt,ort:o.ort,sicht:z&&z.sicht});});}).then(function(da){return da&&angekommen(nr);})
-      .then(function(da){if(!da||nr!==lauf||!offen)return false;if(id==='medaillen'&&o.von){neueMedaille(o.von==='mitteilung',nr);return true;}if(z&&!o.nurOrt&&z.modus!=='raum'){if(z.karte)starte(id,o);else return new Promise(function(r){setTimeout(function(){if(nr===lauf&&offen)starte(id,o);r(true);},ruhig.matches?0:240);});}return true;}).catch(function(e){melde(e);if(nr===lauf&&z)(z.modus==='raum'?z.ersatz:z.auf)(o);return false;});
+      .then(function(da){if(!da||nr!==lauf||!offen)return false;if(id==='medaillen'&&o.von&&o.von!=='basis'){neueMedaille(o.von==='mitteilung',nr);return true;}if(z&&!o.nurOrt&&z.modus!=='raum'){if(z.karte)starte(id,o);else return new Promise(function(r){setTimeout(function(){if(nr===lauf&&offen)starte(id,o);r(true);},ruhig.matches?0:240);});}return true;}).catch(function(e){melde(e);if(nr===lauf&&z)(z.modus==='raum'?z.ersatz:z.auf)(o);return false;});
   }
   /* Steht die Kamera schon am Ziel, ist der Weg im Haus sofort fertig. Die Karte wartet trotzdem, bis die Seite gewechselt hat. */
   function angekommen(nr){return new Promise(function(r){(function pruefe(){if(nr!==lauf)r(false);else if(offen&&!fahrt)r(true);else if(!fahrt)r(false);else setTimeout(pruefe,40);})();});}

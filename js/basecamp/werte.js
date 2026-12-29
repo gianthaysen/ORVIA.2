@@ -6,7 +6,7 @@ const PFEIL='<svg class="bw-pf" viewBox="0 0 24 24" aria-hidden="true"><path d="
 export const CSS=`
 .bw{position:absolute;left:0;right:0;bottom:calc(var(--bc-unten,16px) + 6px);padding:0 24px;max-width:560px;margin:0 auto;color:#f7f0e4;will-change:opacity;text-shadow:0 1px 3px #0a0705b3,0 0 18px #0a070599}
 .bw.mitte{text-align:center}.bw[inert]{pointer-events:none}
-.bc-schatten{position:absolute;inset:38% 0 0;pointer-events:none;background:linear-gradient(#0b080600,#0b080680 34%,#0b0806c7 66%,#0b0806e6);will-change:opacity}
+.bc-schatten{position:absolute;inset:38% 0 0;pointer-events:none;background:linear-gradient(#0b080600,#0b080647 38px,#0b080694 84px,#0b0806b8 190px,#0b0806e0);will-change:opacity}
 .bw button{min-height:44px;text-shadow:inherit}.bw-leit{display:inline-flex;align-items:baseline;gap:10px;padding:0!important;margin:0!important;text-align:left}
 .bw-leit strong{font:360 clamp(56px,17.5vw,72px)/.95 var(--schrift-anzeige);letter-spacing:-.025em;font-variant-numeric:lining-nums tabular-nums}.bw-leit.lang strong{font-size:clamp(42px,13vw,54px)}
 .bw-leit small{font:400 21px/1 var(--schrift-kursiv);color:#efe4d2}.bw-leit strong small{font:360 .52em/1 var(--schrift-anzeige);margin:0 .14em 0 .08em}
@@ -17,10 +17,10 @@ export const CSS=`
 .bw-kalt{--f:#a9d6ea}.bw-stiel{stroke:url(#bwst);stroke-width:1.5}.bw-ruhe{fill:none;stroke:#f0c98799;stroke-width:1.3}
 .bw-lese{position:absolute;top:-24px;left:0;white-space:nowrap;font-size:13.5px;font-weight:600;font-variant-numeric:tabular-nums;color:#fffaf0;opacity:0;transition:opacity .15s;pointer-events:none}.bw-lese.an{opacity:1}
 .bw-rand{display:flex;justify-content:space-between;font-size:12.5px;color:#ddd2c1;margin-top:5px;font-variant-numeric:tabular-nums}
-.bw-neben{display:flex;gap:26px;margin:6px 0 0}.mitte .bw-neben{justify-content:center}.bw-neben button{padding:2px 0!important;text-align:left;display:grid;gap:0}.mitte .bw-neben button{text-align:center}.bw-neben b{font:380 23px/1.15 var(--schrift-anzeige);font-variant-numeric:lining-nums tabular-nums}.bw-neben b small{font:400 14px/1 var(--schrift-kursiv);margin-left:4px;color:#e6dbc9}.bw-neben span{font-size:12.5px;color:#ddd2c1}
+.bw-neben{display:flex;gap:26px;margin:6px 0 0}.mitte .bw-neben{justify-content:center}.bw-neben button{min-width:44px;padding:2px 0!important;text-align:left;display:grid;gap:0}.mitte .bw-neben button{text-align:center}.bw-neben b{font:380 23px/1.15 var(--schrift-anzeige);font-variant-numeric:lining-nums tabular-nums}.bw-neben b small{font:400 14px/1 var(--schrift-kursiv);margin-left:4px;color:#e6dbc9}.bw-neben span{font-size:12.5px;color:#ddd2c1}
 .bw-los{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:2px}.mitte .bw-los{justify-content:center;gap:22px}.bw-los button{white-space:nowrap;display:inline-flex;align-items:center;gap:5px;padding:0!important}
 .bw-los .eins{font:400 19px/1.2 var(--schrift-kursiv);color:#f6d79f}.bw-los .zwei{font-size:14px;font-weight:560;color:#efe6d7;text-align:right}.bw-pf{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:none}
-.bw-filter{display:flex;gap:18px;overflow-x:auto;scrollbar-width:none;margin-top:2px}.bw-filter::-webkit-scrollbar{display:none}.bw-filter button{flex:none;padding:0!important;font-size:14px;font-weight:540;color:#d8ccba}.bw-filter button[aria-pressed=true]{color:#f6d79f}.bw-hinweis{font-size:13px;color:#ddd2c1;margin:4px 0 0}
+.bw-filter{display:flex;gap:18px;overflow-x:auto;scrollbar-width:none;margin-top:2px}.bw-filter::-webkit-scrollbar{display:none}.bw-filter button{flex:none;min-width:44px;text-align:left;padding:0!important;font-size:14px;font-weight:540;color:#d8ccba}.bw-filter button[aria-pressed=true]{color:#f6d79f}.bw-hinweis{font-size:13px;color:#ddd2c1;margin:4px 0 0}
 .bw-zeile{display:flex;justify-content:space-between;align-items:baseline;font-size:13px;font-weight:560;letter-spacing:.115em;text-transform:uppercase;margin-top:13px}.bw-zeile b{font:400 19px/1 var(--schrift-kursiv);letter-spacing:0;text-transform:none;font-variant-numeric:lining-nums tabular-nums}
 .bw-skala{display:flex;justify-content:space-between;height:15px;margin-top:8px}.bw-skala i{width:1.6px;background:#f3eadb59;height:9px;align-self:center}.bw-skala i.da{background:#f2cd8d;height:15px}
 .bw-archiv{margin-top:4px}.bw-woche{display:flex;align-items:center;justify-content:space-between}.bw-woche button{width:44px;display:grid;place-content:center;padding:0!important}.bw-woche button:first-child{margin-left:-14px!important}.bw-woche button:last-child{margin-right:-14px!important}.bw-woche button:disabled{opacity:.3}.bw-woche .bw-pf{width:20px;height:20px}.bw-woche .zur{transform:scaleX(-1)}
@@ -31,7 +31,7 @@ export const CSS=`
 .bw-laedt .bw-leit strong{opacity:.4}
 @media(max-height:700px){.bw-leit strong{font-size:50px}.bw-neben{margin-top:2px}.bw-delta{font-size:15.5px}.bw-zeile{margin-top:8px}}
 @media(min-aspect-ratio:1/1){.bw{left:auto;right:0;width:400px;margin:0}.bw.mitte{margin:0}}
-@media(prefers-contrast:more){.bc-schatten{background:linear-gradient(#0b080600,#0b0806eb 30%,#0b0806)}.bw :is(small,span,.bw-hinweis,.bw-rand){color:#fff!important}}
+@media(prefers-contrast:more){.bc-schatten{background:linear-gradient(#0b080600,#0b0806eb 70px,#0b0806)}.bw :is(small,span,.bw-hinweis,.bw-rand){color:#fff!important}}
 `
 const PH={deep:['Tief','#b79bef'],light:['Leicht','#8fb6ec'],rem:['REM','#7fd0de'],awake:['Wach','#f2cf93']}
 export class Anzeige{
@@ -45,7 +45,7 @@ export class Anzeige{
   zeige(ort,{sicht}={}){const neu=ort!==this.ort;this.ort=ort;const s=this.#s();if(sicht)s.sicht=sicht;if(neu){this.m=null;this.host.innerHTML=''}return this.lade()}
   async lade(){const nr=++this.nr,o=this.ort,s=this.#s(),m=await this.hole(o,{sicht:s.sicht,woche:s.woche});if(nr!==this.nr||o!==this.ort)return false;this.m=m;if(m?.sicht)s.sicht=m.sicht;this.#male();this.deckung=-1;this.setze(this.nahe);this.beiLaden?.(m);return true}
   /** Sichtbarkeit: nahe = Blick am Gegenstand, takt = Zeitwert einer Fahrt */
-  setze(nahe,takt=this.takt){this.nahe=nahe;this.takt=takt;const d=Math.round(nahe*takt*100)/100;if(d===this.deckung)return;this.deckung=d;this.host.style.opacity=d;this.schatten.style.opacity=d*(this.m&&/^(eingang|terrasse)$/.test(this.m.art)?.5:1);this.host.inert=d<.6;this.host.style.visibility=d?'visible':'hidden'}
+  setze(nahe,takt=this.takt){this.nahe=nahe;this.takt=takt;const d=Math.round(nahe*takt*100)/100;if(d===this.deckung)return;this.deckung=d;this.host.style.opacity=d;this.schatten.style.opacity=d*(this.m&&/^(eingang|terrasse)$/.test(this.m.art)?.92:1);this.host.inert=d<.6;this.host.style.visibility=d?'visible':'hidden'}
   #male(){const m=this.m,h=this.host;if(!m){h.innerHTML='';return}h.className='bw'+(m.mitte?' mitte':'');const s=this.#s(),lang=String(m.wert||'').length>4&&!/^\d{1,2},\d$/.test(m.wert)
     const einheiten=t=>esc(t).replace(/ (h|min)(?= |$)/g,'<small>$1</small>')
     const leit=k=>m.wert==null?'':`<button type="button" class="bw-leit${lang?' lang':''}${k||''}" ${m.ziel?`data-ziel="${m.ziel}"`:'disabled'} aria-label="${esc([m.name,m.wert,m.einheit,m.wann].filter(Boolean).join(', '))}${m.ziel?'. Details öffnen':''}"><strong>${einheiten(m.wert)}</strong>${m.einheit?`<small>${esc(m.einheit)}</small>`:''}</button>`
@@ -65,7 +65,7 @@ export class Anzeige{
     else if(m.art==='eingang')H=`<div class="bw-orte">${m.zuletzt?.length?`<span>Zuletzt</span>${m.zuletzt.map(z=>`<button type="button" data-raum="${z.ort}">${esc(z.name)}</button>`).join('')}`:'<button type="button" data-alle>Alle Räume</button>'}</div>`
     else if(m.art==='terrasse')H=`<div class="bw-los"><button type="button" class="eins" style="font-size:30px" data-tuer="${m.los.tuer}">${esc(m.los.text)}${PFEIL}</button><button type="button" class="zwei" data-alle>Alle Räume</button></div>`
     else H=leit()+name+delta+leer+(m.graf?'<div class="bw-bild" data-noswipe></div>':'')+(m.filter?`<div class="bw-filter" role="group" aria-label="Sportart">${m.filter.map(f=>`<button type="button" data-sport="${f.id}" aria-pressed="${f.an}">${esc(f.name)}</button>`).join('')}</div>`:'')+(m.hinweis?`<p class="bw-hinweis">${esc(m.hinweis)}</p>`:'')+neben+los
-    h.innerHTML=H;if(m.graf&&!m.art)this.#graf(h.querySelector('.bw-bild'),m.graf)}
+    h.innerHTML=H;if(m.graf&&!m.art)this.#graf(h.querySelector('.bw-bild'),m.graf);this.schatten.style.top=Math.max(0,h.offsetTop-78)+'px'}   // Abdunklung beginnt knapp über dem Leitwert, darüber bleibt das Bild frei
   // Verlauf mit Ablesepunkt. Lücken bleiben offen.
   #graf(b,g){const W=Math.max(220,b.clientWidth||340),K=this.kz.kennzahl,H=g.art==='wochen'?74:70,o=8,u=4;let P,svg,lies,rand
     if(g.art==='wochen'){const w=g.w,mx=Math.max(1,...w.map(x=>x.min||0)),st=W/w.length;P=w.map((x,i)=>({x:st*(i+.5),y:x.min==null?H-u:o+(1-x.min/mx)*(H-o-u),leer:x.min==null,halb:x.ohneDauer>0,x0:x}));lies=p=>p.leer?'keine Daten':`${this.text.dauer(p.x0.min)}, Woche ab ${this.text.tag(p.x0.von)}`

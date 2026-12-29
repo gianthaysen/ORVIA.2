@@ -74,7 +74,7 @@
   function kachel(k,x){
     if(x.bild){
       var zusatz='';if(k==='medaillen'){try{var a=gmAchievements();if(a&&a.medals.length)zusatz=a.medals.length===1?'1 Medaille':a.medals.length+' Medaillen';}catch(e){}}
-      return '<button type="button" class="hk hk-raum" data-kachel="'+k+'"><img src="assets/basecamp/v2/kacheln/'+x.bild+'-'+bildlicht()+'.webp" alt="" loading="lazy" decoding="async" onerror="this.remove()"><span><b>'+esc(x.t)+'</b><small>'+esc(zusatz||x.d)+'</small></span></button>';
+      return '<button type="button" class="hk hk-raum" data-kachel="'+k+'"><img src="assets/basecamp/v3/kacheln/'+x.bild+'-'+bildlicht()+'.webp" alt="" loading="lazy" decoding="async" onerror="this.remove()"><span><b>'+esc(x.t)+'</b><small>'+esc(zusatz||x.d)+'</small></span></button>';
     }
     var r=null,s=null;try{r=gmMetric(x.m);s=gmMetricSeries(x.m,x.n)||gmMetricSeries(x.m,14);}catch(e){}
     var def=(typeof GM_METRIC_DEFS!=='undefined'&&GM_METRIC_DEFS[x.m])||{},w=wert(x.m,r&&r.value,x.e!=null?x.e:(def.unit||'')),stand='';
