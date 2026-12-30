@@ -160,7 +160,7 @@ export async function erstelle(host,{pfad='assets/basecamp/',licht=()=>'gold',zi
     kontoNeu(){schliesse();listeAn(false);wahlAn(false);H.leere()},
     oeffne(Z){return api.erst=start(Z)},
     /** Außenflug: Die Kamera kommt von draußen. Bis zur Ankunft führt js/flug.js, danach geht es ohne Halt weiter. */
-    async anflug(){clearTimeout(ruhe);await raum.wach();raum.an();const l=lichtName();if(raum.ort!=='terrasse'||raum.weg||raum.licht!==l)await raum.oeffne('terrasse',l);return raum.ort==='terrasse'},
+    async anflug(){clearTimeout(ruhe);await raum.wach();raum.an();const l=lichtName();raum.vorHaus('terrasse',l);if(raum.ort!=='terrasse'||raum.weg||raum.licht!==l)await raum.oeffne('terrasse',l);return raum.ort==='terrasse'},
     fremd(k){raum.fremd(k)},
     gelandet(v,d){raum.fremd(null);const a=raum.ankunft('terrasse');[raum.yaw,raum.pitch,raum.fov]=a;if(v)raum.einflug={v,d,t:performance.now()};raum.wecke()},
     /** Rückwärts hinaus auf die Terrasse, mit Schwung v in Richtung d */

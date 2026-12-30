@@ -88,6 +88,6 @@ Cycles würfelt bei Glas die Deckung je Bildpunkt. Das war das Korn in den Fenst
 | `assets/flug/v2` | Landschaft ohne Haus, dazu Hausausschnitte. Die Maße in `HAUS` (`js/flug.js`) gehören zu genau diesen Bildern |
 
 - Fehlt eine Datei oder ist sie beschädigt, fliegt die Kamera mit der Technik aus v8-543.
-- Vor der ersten Fahrt müssen Tiefenwürfel entstehen, eine Seite je Bild. Bis dahin gilt ebenfalls die alte Technik.
+- Vor der ersten Fahrt müssen Tiefenwürfel entstehen, eine Seite je Bild. Bis dahin gilt die alte Technik. Nach einer Pause lädt schon der Anflug die Farben nach (`vorHaus`).
 - Unter der Wasserlinie (z = −1,86 m) endet das Haus, dort spiegelt der See.
 - Verlässt man das Basecamp mitten im Flug, endet der Flug (`halt`). Im Hintergrund hält er nur an.
