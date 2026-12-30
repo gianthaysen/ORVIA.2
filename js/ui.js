@@ -16757,7 +16757,7 @@ function orbitActivity(a){
      let b=el.querySelector('.session-main b');
      if(b){
        const bits=b.textContent.split(' · ');
-       if(bits.length>=3&&/^\d\d\.\d\d/.test(bits[1])){
+       if(bits.length>=3&&/^\d{1,2}\.\d{1,2}/.test(bits[1])){
          const date=make('span','peak-date',bits.shift()+' '+bits.shift());
          b.textContent=bits.join(' · ');el.prepend(date);
        }

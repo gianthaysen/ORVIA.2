@@ -293,6 +293,8 @@ function plan(){
  function show(b){
  all('button',strip).forEach(x=>{x.classList.toggle('selected',x===b);x.setAttribute('aria-pressed',String(b===x))})
  all('.session-card',list).forEach(c=>c.classList.toggle('v-hide',!!b&&$('.peak-date',c)?.textContent!==b.getAttribute('aria-label')))
+ // Zusätzliche Einheiten stehen hinter ihrem Tag und werden mit ihm gezeigt oder verborgen
+ {let weg=false;for(const c of list.children){if(c.classList.contains('session-card'))weg=c.classList.contains('v-hide');else c.classList.toggle('v-hide',weg)}}
  $('strong',caption).textContent=b?['Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag','Sonntag'][[...strip.children].indexOf(b)]+' · '+b.getAttribute('aria-label').slice(3):T('vista.alle_tage')
  $('button',caption).textContent=b?T('vista.ganze_woche'):'Tagesansicht'
  $('button',caption).onclick=()=>show(b?null:current)
