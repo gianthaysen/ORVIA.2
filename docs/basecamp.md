@@ -1,6 +1,6 @@
 # Basecamp in ORVIA
 
-Stand: v8-542 (Entwicklungsstand). Neun Räume, zehn Gegenstände, drei Tageszeiten.
+Stand: v8-544 (Entwicklungsstand). Der Abschnitt „Echte Geometrie“ ersetzt die ältere Beschreibung der Bewegung, wo beide sich widersprechen. Neun Räume, zehn Gegenstände, drei Tageszeiten.
 
 ## Aufbau
 
@@ -74,3 +74,20 @@ Cycles würfelt bei Glas die Deckung je Bildpunkt. Das war das Korn in den Fenst
 - Eigene Morgenbilder fehlen, morgens erscheint das Tagbild.
 - Vor den Fenstern liegt immer Winter. Vor dem Frühjahr werden Bilder je Jahreszeit gebraucht.
 - Man steht an festen Punkten. Freies Gehen bräuchte eine stark vereinfachte 3D-Szene.
+
+## Echte Geometrie in der Bewegung (v8-544)
+
+**Entscheidung:** In Ruhe zeigt die App das fertig berechnete Raumbild, in der Bewegung die echte Hausgeometrie, auf die dieselben Raumbilder projiziert sind. Reines Echtzeit-3D (eigener Prototyp) wurde verglichen und nicht übernommen: gleiche Perspektive, aber fleckigeres Licht auf Holz, dunklere Metalle und Gläser. Übernommen ist daraus die Geometrie.
+
+| Datei | Aufgabe |
+|---|---|
+| `js/basecamp/haus.js` | Haus innen (`Haus`) und in der Landschaft (`HausAussen`) |
+| `js/basecamp/meshopt.js` | Entpacker für `haus.bin` |
+| `assets/basecamp/v3/haus-1/haus.bin` | 362.227 Dreiecke, 3,8 MB |
+| `assets/basecamp/v3/haus-1/ersatz-<licht>.webp` | Farben für Flächen, die kein Raumbild sieht |
+| `assets/flug/v2` | Landschaft ohne Haus, dazu Hausausschnitte. Die Maße in `HAUS` (`js/flug.js`) gehören zu genau diesen Bildern |
+
+- Fehlt eine Datei oder ist sie beschädigt, fliegt die Kamera mit der Technik aus v8-543.
+- Vor der ersten Fahrt müssen Tiefenwürfel entstehen, eine Seite je Bild. Bis dahin gilt ebenfalls die alte Technik.
+- Unter der Wasserlinie (z = −1,86 m) endet das Haus, dort spiegelt der See.
+- Verlässt man das Basecamp mitten im Flug, endet der Flug (`halt`). Im Hintergrund hält er nur an.
