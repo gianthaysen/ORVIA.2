@@ -61,6 +61,7 @@
       <linearGradient id="wegGold" gradientUnits="userSpaceOnUse" x1="0" y1="1620" x2="0" y2="590"><stop offset="0" stop-color="#ffb765"/><stop offset=".55" stop-color="#ffd694"/><stop offset="1" stop-color="#fff3d8"/></linearGradient></defs>
       <g class="weg-rest"><path d="${d}" class="weg-shadow"/><path d="${d}" class="weg-ahead"/></g>
       <path d="${d}" class="weg-halo" pathLength="1"/><path d="${d}" class="weg-done" pathLength="1"/></svg></div></div>`
+    box.classList.toggle('leer',!!m.empty)                 // ohne Ziel kein Weg und keine Fahne, nur die Einladung
     path=box.querySelector('.weg-ahead')
     const at=t=>along(t).map(v=>v*W/1000)
     const place=(n,t)=>{const [x,y]=at(t);n.style.left=x+'px';n.style.top=y+'px';n.dataset.at=t;n._p=[x,y];box.append(n);return n}
@@ -139,7 +140,7 @@
   /* Auftritt nach der Ankunft. Ausführlich nur beim ersten Mal und nach Fortschritt, sonst kurze Blende. */
   function enter(on){
     anims.forEach(a=>a.cancel());anims=[]
-    if(!on||!shown()){box.classList.remove('on');return}
+    if(!on||!shown()||root.dataset.fahrt){box.classList.remove('on');return}   // unterwegs verborgen, sichern() zeigt ihn bei der Ankunft
     build();if(!path)return
     box.classList.add('on');measure();dissolve()
     if(still.matches)return
@@ -160,10 +161,13 @@
   }
   const shown=()=>!tab.classList.contains('hide')&&root.dataset.orbit==='0'&&root.dataset.theme!=='light'
   // Ruhende Planseite aktualisieren, nie während der Fahrt
-  const refresh=()=>{if(shown()&&!ORVIA.summit.travelling){const k=last;build();if(k!==last){box.classList.add('on');seen=last}}}
+  // Zwei getrennte Fragen: Hat sich der Inhalt geändert (build)? Ist der vorhandene Weg sichtbar (sichern)?
+  const refresh=()=>{if(shown()&&!ORVIA.summit.travelling&&!root.dataset.fahrt){const k=last;build();if(k!==last&&box.classList.contains('on'))seen=last;sichern()}}
+  /** Gewünschten Zustand herstellen. Mehrfach aufrufbar: baut nichts doppelt und startet keinen laufenden Auftritt neu. true = war verborgen */
+  function sichern(){if(!shown()||ORVIA.summit.travelling||root.dataset.fahrt||document.querySelector('.gd-hero .summit-object'))return false;if(box.classList.contains('on')){if(box.style.opacity)box.style.opacity='';return false}enter(true);return box.classList.contains('on')}
   for(const k of ['orvia:profile-updated','orvia:auth-ready','orvia:hydration-end','orvia:week-plan-loaded','pageshow'])addEventListener(k,()=>setTimeout(refresh,60))
   addEventListener('resize',()=>setTimeout(refresh,60))
   document.fonts?.ready.then(()=>{last='';refresh()})
   new MutationObserver(()=>{if(!shown())box.classList.remove('on');else if(!ORVIA.summit.travelling&&!box.classList.contains('on'))enter(true)}).observe(root,{attributes:true,attributeFilter:['data-theme','data-orbit']})
-  window.ORVIA.gipfelweg={prepare:build,enter,model,refresh:()=>{last='';refresh()}}
+  window.ORVIA.gipfelweg={prepare:build,enter,sichern,model,refresh:()=>{last='';refresh()}}
 })()

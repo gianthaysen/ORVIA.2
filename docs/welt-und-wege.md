@@ -14,7 +14,7 @@ Alle Orte liegen im selben Koordinatensystem: Meter, Ursprung ist die Hausmitte 
 
 | Strecke | Datei | Verfahren |
 |---|---|---|
-| Heute, Plan, Analyse ↔ Aktivitäten, Haus | `js/flug.js` | Gerechnete Ansichten H, M, A, C, B, S liegen auf ihrer eigenen Tiefe (`assets/flug/v1`). Die Kamera fliegt auf festen Bahnen hindurch |
+| Heute, Plan, Analyse ↔ Aktivitäten, Haus | `js/flug.js` | Gerechnete Ansichten H, M, A, C, B, S liegen auf ihrer eigenen Tiefe (`assets/flug/v3`). Die Kamera fliegt auf festen Bahnen hindurch |
 | Raum ↔ Raum | `js/basecamp/raum.js` | Jeder Raum ist ein Rundbild mit Tiefe. Der Weg führt durch Türen, Halle und Treppe |
 | Heute ↔ Plan | `js/summit.js` | Eine Kamera im selben Bergbild |
 

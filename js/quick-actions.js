@@ -420,9 +420,10 @@
     ACTION_RESULT_REASONS: ACTION_RESULT_REASONS,
     bindPlusButton: bindPlusButton,
     gotoMorningCheckin: function () { _gotoCheckin('morningForm'); },
-    gotoEveningCheckin: function () { _gotoCheckin('eveForm'); },
+    gotoEveningCheckin: function () { if (root.ORVIA.formular && root.ORVIA.formular.oeffne('eve')) return; _gotoCheckin('eveForm'); },
     /* P8/P7: Routinen-Zugang — Heute öffnen, Karte einblenden (auch wenn erledigt) + hinscrollen. */
     gotoRoutines: function () {
+      if (root.ORVIA.formular && root.ORVIA.formular.oeffne('routinen')) return;
       try { root._routinesForceShow = true; } catch (e) {}   // H5: renderRoutines respektiert das Flag
       try { if (typeof root.showTab === 'function') root.showTab('heute'); } catch (e) {}
       try {

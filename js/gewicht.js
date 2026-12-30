@@ -1,4 +1,4 @@
-/* ORVIA · Gewicht, Protein und Flüssigkeit einzeln eintragen (v8-543)
+/* ORVIA · Gewicht einzeln eintragen (v8-545). Protein und Flüssigkeit: js/ernaehrung.js
    Ein Feld, ein Wert. Geschrieben wird nur dieser Wert über den vorhandenen Speicher- und Abgleichsweg:
    Gewicht steht im Gewichtsverlauf des Profils. Gibt es am selben Tag schon einen Morgenwert, gewinnt der überall in der App
    (js/profile-model.js, weightSeries). Dann wird genau dieser Wert geändert, sonst wäre der neue Eintrag unsichtbar.
@@ -33,18 +33,14 @@
     if(!gesichert(PROFILE_KEY,function(q){return q.performance.weightHistory.some(function(x){return x.id===id&&x.valueKg===kg;});})){PROFILE.performance=vor;PROFILE.weightKg=vorKg;PROFILE.updatedAt=vorZeit;throw Error('Speichern hat nicht geklappt. Deine Eingabe steht noch hier.');}
     return 'profil';
   }
-  /* Protein und Flüssigkeit liegen beim Abend des Tages. Ohne Zeitstempel gilt der Abend-Check-in weiter als offen. */
-  function abendwert(k,v,d){var L=LIM[k];if(!(v>=L[0]&&v<=L[1]))throw Error('Gib einen Wert zwischen '+L[0]+' und '+L[1]+' ein.');var e=entry(d),vor=e.eve;e.eve=Object.assign({},vor||{});e.eve[k]=v;if(save()===false){if(vor===undefined)delete e.eve;else e.eve=vor;throw Error('Speichern hat nicht geklappt. Deine Eingabe steht noch hier.');}return 'abend';}
   var ART={
-    gewicht:{titel:'Gewicht eintragen',feld:'Gewicht',einheit:'kg',datum:true,da:function(d){var e=am(d);return e?{v:e.kg,t:de(e.kg,1)+' kg, '+QUELLE[e.source]}:null;},sichere:speichere},
-    protein:{titel:'Protein eintragen',feld:'Protein heute gesamt',einheit:'g',da:function(d){var v=((DB[d]||{}).eve||{}).prot;return v==null?null:{v:v,t:de(v,0)+' g'};},sichere:function(v,d){return abendwert('prot',Math.round(v),d);}},
-    wasser:{titel:'Flüssigkeit eintragen',feld:'Getrunken heute gesamt',einheit:'l',da:function(d){var v=((DB[d]||{}).eve||{}).hydL;return v==null?null:{v:v,t:de(v,2)+' l'};},sichere:function(v,d){return abendwert('hydL',v,d);}}
+    gewicht:{titel:'Gewicht eintragen',feld:'Gewicht',einheit:'kg',datum:true,da:function(d){var e=am(d);return e?{v:e.kg,t:de(e.kg,1)+' kg, '+QUELLE[e.source]}:null;},sichere:speichere}
   };
   var sh=null,laeuft=false,entwurf={};
   function bau(){if(sh)return sh;sh=document.createElement('div');sh.className='sheet';sh.id='wertSheet';sh.setAttribute('role','dialog');var d=document.getElementById('detailSheet');(d&&d.parentNode||document.body).appendChild(sh);return sh;}
   function wer(){return (ORVIA.user&&ORVIA.user.id)||'';}
   function eintragen(k){
-    var a=ART[k];if(!a)return false;bau();laeuft=false;var heute=todayStr(),q=entwurf[k]&&entwurf[k].wer===wer()&&entwurf[k].tag===heute?entwurf[k]:null;sh.setAttribute('aria-label',a.titel);
+    if(k!=='gewicht')return !!ORVIA.ernaehrung&&ORVIA.ernaehrung.eintragen(k,'plus');var a=ART[k];if(!a)return false;bau();laeuft=false;var heute=todayStr(),q=entwurf[k]&&entwurf[k].wer===wer()&&entwurf[k].tag===heute?entwurf[k]:null;sh.setAttribute('aria-label',a.titel);
     sh.innerHTML='<div class="grab"></div><div class="sh-head"><div><h3>'+a.titel+'</h3></div></div><form class="wert-form" novalidate><label for="wertFeld">'+a.feld+'</label><div class="wert-zeile"><input id="wertFeld" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" maxlength="12" aria-describedby="wertDa wertFehl"><span>'+a.einheit+'</span></div>'+
       (a.datum?'<label for="wertTag">Datum</label><input id="wertTag" type="date" max="'+heute+'" value="'+(q&&q.d||heute)+'">':'')+'<p id="wertDa" class="wert-da" aria-live="polite"></p><p id="wertFehl" class="wert-fehl" role="alert"></p><div class="sheet-cta"><button type="button" class="sec" data-ab>Abbrechen</button><button type="submit" class="prim">Speichern</button></div></form>';
     var f=sh.querySelector('form'),i=f.querySelector('#wertFeld'),t=f.querySelector('#wertTag'),da=f.querySelector('#wertDa'),fehl=f.querySelector('#wertFehl'),knopf=f.querySelector('.prim');
@@ -56,7 +52,7 @@
     f.onsubmit=function(e){e.preventDefault();if(laeuft)return;var r=pruefe(i.value,k),v=r.wert;if(!r.ok){fehl.textContent=r.text;i.setAttribute('aria-invalid','true');i.focus();return;}
       laeuft=true;knopf.disabled=true;try{a.sichere(v,tagDa());}catch(x){fehl.textContent=x.message;laeuft=false;knopf.disabled=false;knopf.textContent='Erneut versuchen';i.focus();return;}
       delete entwurf[k];try{if(document.activeElement)document.activeElement.blur();}catch(_){}gmCloseSheets();try{window.dispatchEvent(new CustomEvent('orvia:eingetragen',{detail:{art:k}}));}catch(_){}
-      try{if(typeof renderDay==='function')renderDay();}catch(_){}if(typeof toast==='function')toast({gewicht:'Gewicht gespeichert',protein:'Protein gespeichert',wasser:'Flüssigkeit gespeichert'}[k]);};
+      try{if(typeof renderDay==='function')renderDay();}catch(_){}if(typeof toast==='function')toast('Gewicht gespeichert');};
     gmOpenSheet('wertSheet');setTimeout(function(){try{i.focus();i.select();}catch(_){}},260);return true;
   }
   /** Alle Messungen als Liste, neueste zuerst */

@@ -68,7 +68,7 @@
     var t = targetSec(g);
     var out = { activityId: best.activityId, date: best.date, distanceKm: best.distanceKm, timeSec: best.timeSec,
       sport: 'running', goalDistanceKm: dist, targetSec: t, deltaSec: t != null ? best.timeSec - t : null,
-      verdict: t == null ? 'finished' : (best.timeSec <= t ? 'achieved' : 'missed') };
+      verdict: t == null ? 'finished' : ((((g.categoryData || {}).zielOperator === '<') ? best.timeSec < t : best.timeSec <= t) ? 'achieved' : 'missed') };
     return out;
   }
 

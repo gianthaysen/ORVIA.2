@@ -29,8 +29,8 @@
    ============================================================ */
 (function (root) {
   var O = root.ORVIA = root.ORVIA || {};
-  var VERSION = 'plan-auto-link@7';
-  var WEEKS_BACK = 8;
+  var VERSION = 'plan-auto-link@8';
+  var WEEKS_BACK = 8, NEU_TAGE = 3;
 
   function _iso(d) { return (typeof root.todayStr === 'function') ? root.todayStr(d) : new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); }
   function weekOf(dateIso) {
@@ -73,15 +73,13 @@
     var acts = ((input && input.activities) || []).filter(function (a) { return a && a.id && a.sportId && a.sportId !== 'other' && a.localDate; })
       .slice().sort(function (x, y) { var kx = x.localDate + '|' + (x.startedAt || ''), ky = y.localDate + '|' + (y.startedAt || ''); return kx < ky ? -1 : kx > ky ? 1 : 0; });
     var units = ((input && input.units) || []).filter(function (u) { return u && u.occurrenceId && u.sportId && u.localDate; });
-    var taken = {}; var out = [];
+    /* v8-545: Zugeordnet wird nur, was in BEIDE Richtungen eindeutig ist. Unpassendes scheidet vorher aus.
+       Passen zwei Einheiten zu einem Planpunkt oder zwei Planpunkte zu einer Einheit, bleibt es offen und die App fragt. */
+    var out = [], passt = function (a, u) { return u.sportId === a.sportId && u.localDate === a.localDate && fits(a, u); };
     acts.forEach(function (a) {
-      var cands = units.filter(function (u) { return !taken[u.occurrenceId] && u.sportId === a.sportId && u.localDate === a.localDate; });
-      if (!cands.length) return;
-      cands.sort(function (x, y) {
-        return (fits(a, y) ? 1 : 0) - (fits(a, x) ? 1 : 0);   /* stabil: sonst Planreihenfolge */
-      });
-      var pick = cands[0]; taken[pick.occurrenceId] = true;
-      out.push({ activityId: a.id, occurrenceId: pick.occurrenceId, reason: 'auto_same_day' });
+      var U = units.filter(function (u) { return passt(a, u); }); if (U.length !== 1) return;
+      if (acts.filter(function (b) { return passt(b, U[0]); }).length !== 1) return;
+      out.push({ activityId: a.id, occurrenceId: U[0].occurrenceId, reason: 'auto_same_day' });
     });
     return out;
   }
@@ -149,6 +147,18 @@
       if (!acts.length) return { ok: true, applied: 0, decisions: [], dangling: 0, deferred: deferred };
       /* Fehlzuordnung zuerst loesen: ihre Einheit ist damit wieder frei. */
       var freed = {};
+      /* v8-545: Kommt später eine zweite passende Einheit dazu, ist die frühere automatische Wahl nicht mehr eindeutig. Dann wird sie gelöst und
+         die App fragt. Nur frische Tage (kein Umbau der Vergangenheit), nie bei bestätigten Zuordnungen. */
+      var frisch = _iso(new Date(new Date(today + 'T12:00').getTime() - NEU_TAGE * 864e5));
+      linked.forEach(function (l) {
+        if (!l.act.auto || l.act.mismatch || l.act.dangling || l.act.localDate < frisch || !store.unlinkActivityFromPlan) return;
+        var u = Object.assign({ occurrenceId: l.occ }, unitOf(l.occ));
+        var zweite = acts.some(function (a) { return a !== l.act && !a.mismatch && a.localDate === l.act.localDate && a.sportId === l.act.sportId && fits(a, u); });
+        if (!zweite) return;
+        var g = store.unlinkActivityFromPlan(l.act.id, l.occ, { reason: 'auto_ambiguous', method: 'auto' });
+        if (g && g.ok) { freed[l.occ] = 1; l.act.mehrdeutig = true; }
+      });
+      linked.forEach(function (l) { if (l.act.mehrdeutig) acts.push(l.act); });
       acts.forEach(function (a) { if (a.mismatch && store.unlinkActivityFromPlan) { var u = store.unlinkActivityFromPlan(a.id, a.mismatch, { reason: 'auto_mismatch', method: 'auto' }); if (u && u.ok) freed[a.mismatch] = 1; } });
       var units = (res.results || []).filter(function (r) { return r && r.plannedSessionId && (r.state !== 'completed' || freed[r.plannedSessionId]) && r.planned; })
         .map(function (r) { var i = unitOf(r.plannedSessionId); return { occurrenceId: r.plannedSessionId, sportId: r.planned.sportId, localDate: r.planned.localDate, kind: i.kind || null, km: i.km || null }; });

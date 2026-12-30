@@ -100,13 +100,21 @@
     const a=YEAR[i],b=YEAR[i+1],t=ease(clamp((n-a[0])/(b[0]-a[0]),0,1)),v=k=>mix(a[k],b[k],t)
     return {snowline:v(1),fresh:v(2),autumn:v(3),winter:v(4),melt:v(5)}
   }
+  /* v8-545 · Ein Licht für alle Ansichten. Heute und Plan rechnete bisher der echte Sonnenstand, Flüge, See und Haus zeigten feste Motive.
+     Kurz nach Sonnenaufgang war der Berg im Plan dadurch fast dunkel und im Flug hell. Jetzt gilt überall der Sonnenstand, bei dem die Motive entstanden sind.
+     Die Tageszeit selbst (Nacht, Morgen, Tag, Abend) kommt weiter aus dem echten Sonnenstand, Schnee und Jahreszeit aus dem echten Datum. */
+  const LICHT={winter:{morgen:[12,28,8,35],tag:[12,28,12,10],abend:[12,28,16,5],nacht:[12,28,22,30]},sommer:{morgen:[7,20,6,25],tag:[7,20,13,20],abend:[7,20,20,40],nacht:[7,20,23,45]}}
+  const zeitraum=s=>s.elevation<-6?'nacht':s.elevation<9?(s.t<0?'morgen':'abend'):'tag'
   function world(){
-    const d=now(),s=sky(d),y=season(s.n),phase=((d-Date.UTC(2000,0,6,18,14))/DAY/29.530588)%1
+    // Während einer Fahrt bleibt das Licht stehen
+    if(!fixed&&typeof env!=='undefined'&&env&&document.documentElement.dataset.fahrt)return env
+    const d=now(),echt=sky(d),y=season(echt.n),period=zeitraum(echt),z=zone(d),[mo,ta,st,mi]=LICHT[y.winter>.5?'winter':'sommer'][period],jz=z.south?(mo+5)%12:mo-1
+    const s=sky(new Date(d.getFullYear(),jz,ta,st,mi)),phase=((d-Date.UTC(2000,0,6,18,14))/DAY/29.530588)%1
     const morning=Math.exp(-(((s.t+.95)/.45)**2)),evening=Math.exp(-(((s.t-1)/.35)**2))
     const roll=(Math.sin(Math.floor(d/DAY)*12.9898)*43758.5453)%1,flakes=Math.abs(roll)<.5?.35+.5*Math.abs(roll):0
-    return {...(fxTest===null?{}:{fx:fxTest}),month:d.getMonth()+(d.getDate()-1)/31,hour:d.getHours()+d.getMinutes()/60,elevation:s.elevation,azimuth:s.azimuth,season:y,mist:.025+(.15+.12*y.autumn)*morning+(.045+.05*y.autumn)*evening,haze:.013,
+    return {...(fxTest===null?{}:{fx:fxTest}),month:d.getMonth()+(d.getDate()-1)/31,hour:st+mi/60,elevation:s.elevation,azimuth:s.azimuth,season:y,mist:.025+(.15+.12*y.autumn)*morning+(.045+.05*y.autumn)*evening,haze:.013,
       moon:[-.150,.196,.969,phase],moonLight:.5-.5*Math.cos(phase*2*Math.PI),snowfall:flakes*clamp((y.winter-.6)*2.5,0,1),
-      period:s.elevation<-6?'nacht':s.elevation<9?(s.t<0?'morgen':'abend'):'tag'}
+      period}
   }
   // Himmel als Platzhalter und Kontraststeuerung der weißen Schrift: ohne WebGL-Zugriff berechnet
   /* v8-531 · Neuladen zeigt immer die aktuelle Landschaft.
@@ -161,7 +169,8 @@
     // Absolute Adresse: url() in einer Variable löst sonst relativ zur vista.css auf
     css('--poster',`url("${new URL(`assets/summit/${env.season.winter>.5?'winter':'sommer'}-${env.period}.webp`,document.baseURI)}")`)
   }
-  let env=world(),envAt=performance.now(),shown=null
+  var env
+  env=world();let envAt=performance.now(),shown=null
   // Neues 4K-Bild erst, wenn sich das Licht sichtbar geändert hat: spart Akku und Wärme.
   const lightKey=e=>[Math.round(e.elevation/(Math.abs(e.elevation)<9?.6:e.elevation<-9?6:2)),Math.floor(e.month*4),e.period,!!detail,fixed?+fixed:0,e.fx??''].join()
 
@@ -312,12 +321,16 @@
         return ended(f)
       })
     }
-    // ---- Ankunft: wenn Kamera und Oberfläche wirklich fertig sind
-    Promise.all([ended(rig[0]),ui]).then(()=>{
-      if(trip!==t){done();return}
+    // ---- Ankunft: wenn Kamera und Oberfläche wirklich fertig sind. Bleibt eine Meldung aus, landet die Fahrt nach Ablauf der Frist trotzdem.
+    const frist=new Promise(ok=>{let rest=(VIEW.ms*1.5+1400)*(window.ORVIA_PRUEFSTAND?20:1),vor=Date.now();const u=setInterval(()=>{const j=Date.now(),d=j-vor;vor=j;if(trip!==t){clearInterval(u);return ok()}if(document.hidden)return;rest-=Math.min(400,d);if(rest<=0){clearInterval(u);ORVIA.diagnose?.melde('notlandung','Schwenk '+name);ok(true)}},120)})
+    const akte=ORVIA.diagnose?.auftrag('Schwenk',to?'heute':'plan',name)
+    Promise.race([Promise.all([ended(rig[0]),ui]).then(()=>{},()=>true),frist]).then(not=>{
+      if(trip!==t){akte?.ende('umgelenkt');done();return}
+      akte?.ende(not?'Frist':'angekommen')
+      if(not){for(const a of rig){a.pause();a.currentTime=to?VIEW.ms:0}if(incoming.classList.contains('hide'))try{hooks.swap?.()}catch(e){console.error('[ORVIA Schwenk]',e)}incoming.classList.remove('hide');outgoing.classList.add('hide');incoming.style.opacity=outgoing.style.opacity=''}
       trip=null;clearFades();layer.classList.remove('flying');hold(false);offset=null;pan()
       done()
-      hooks.land?.()
+      try{hooks.land?.()}catch(e){console.error('[ORVIA Schwenk]',e)}
       ORVIA.gipfelweg?.enter?.(to);schedule()
     })
     return true
@@ -625,6 +638,7 @@
     const visible=active()
     layer.classList.toggle('on',visible)
     if(visible&&!detail&&!trip&&inPlanTab()!==inPlan)place(inPlanTab())
+    if(!trip&&visible&&!detail&&inPlanTab())ORVIA.gipfelweg?.sichern?.()             // Rückkehr auf den Plan ohne neue Kamerafahrt
     if(!trip&&(!visible||detail||!inPlanTab()))ORVIA.gipfelweg?.enter?.(false)      // Weg gehört nur zur Planseite
     if(visible&&!onStage)enterStage()
     if(visible)schedule()
@@ -759,7 +773,7 @@
     blickX:canvasX,
     /** Lage des Hauses im aktuellen Bild, in CSS-Pixeln des Bildschirms (nur Heute, ohne Scrollen) */
     hausLage(){if(!layer.clientWidth||detail||inPlan)return null;const w=layer.clientWidth,x=canvasX();return {x:layer.getBoundingClientRect().left+(VIEW.haus[0]-x)*w,y:VIEW.haus[1]*w,w:w*.46}},get travelling(){return !!trip},get progress(){return rig?(rig[0].currentTime||0)/VIEW.ms:0},
-    get state(){return {inPlan,reading,renderWidth:canvas.width,renderHeight:canvas.height,ready:!!scene,failed,freeze,step,intro,scroll,env,stats:scene&&scene.stats}}
+    get state(){return {fahrt:trip&&rig?Math.abs((trip.to?0:1)-(rig[0].currentTime||0)/VIEW.ms):null,inPlan,reading,renderWidth:canvas.width,renderHeight:canvas.height,ready:!!scene,failed,freeze,step,intro,scroll,env,stats:scene&&scene.stats}}
   }
   window.ORVIA=window.ORVIA||{};window.ORVIA.summit=api
 })()

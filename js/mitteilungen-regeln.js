@@ -12,6 +12,7 @@
     {id:'abend',name:'Tagesabschluss',text:'Offene Einträge am Abend',art:'termin',kanal:'aus',ziel:'abend',zeit:'20:30',gruppe:'Tag'},
     {id:'training',name:'Trainingserinnerung',text:'Vor deiner Trainingszeit',art:'termin',kanal:'sofort',ziel:'plan',gruppe:'Training'},
     {id:'plan',name:'Planänderung',text:'Termin, Umfang oder Sportart geändert',art:'ereignis',kanal:'app',ziel:'plan',gruppe:'Training'},
+    {id:'folgewoche',name:'Nächste Woche planen',text:'Freitags, am Sonntag nur wenn noch offen',art:'termin',kanal:'aus',ziel:'woche-planen',zeit:'18:00',gruppe:'Training'},
     {id:'nachbericht',name:'Nachbesprechung',text:'Nach einer Einheit ohne Rückmeldung',art:'ereignis',kanal:'app',ziel:'einheit',gruppe:'Training'},
     {id:'aktivitaet',name:'Neue Aktivität',text:'Nach erfolgreichem Import',art:'ereignis',kanal:'app',ziel:'einheit',gruppe:'Training'},
     {id:'ziel',name:'Trainingsziel',text:'Meilenstein oder Zieltermin',art:'termin',kanal:'app',ziel:'plan',gruppe:'Erfolge'},
@@ -76,6 +77,8 @@
         Object.keys(G).forEach(function(g){var q=G[g],u=q.u[0];dazu('training',um(t,q.b-e.vorlauf),t+'|'+q.u.map(function(x){return x.id;}).join(','),q.u.length>1?q.u.length+' Einheiten':u.titel,'Start um '+uhr(q.b)+' Uhr. Die Einheit und deine Zielbereiche findest du im Plan.',{art:'plan',datum:t,einheit:String(u.id)},{einheiten:q.u.map(function(x){return String(x.id);})});});}
       dazu('ernaehrung',um(t,hm(k.ernaehrung.zeit)),t,'Kurzer Blick auf dein Essen','Trage ein, was du bisher gegessen und getrunken hast.',{art:'ernaehrung',datum:t});
       if(!(i===0&&s.abendOffen===false))dazu('abend',um(t,hm(k.abend.zeit)),t,'Tag abschließen','Schau, ob noch etwas offen ist.',{art:'abend',datum:t});
+      /* folgeOffen: Montage, deren Woche noch nicht bestätigt ist. Freitag fragt, Sonntag nur, solange sie offen bleibt. */
+      if(wt===5||wt===0){var fm=plus(t,wt===5?3:1);if((s.folgeOffen||[]).indexOf(fm)>=0)dazu('folgewoche',um(t,hm(k.folgewoche.zeit)),fm+'|'+wt,'Was steht nächste Woche an?','Ein Satz genügt. ORVIA zeigt dir den Vorschlag vor dem Speichern.',{art:'woche-planen',datum:fm});}
       if(wt===k.woche.tag)dazu('woche',um(t,hm(k.woche.zeit)),t,'Dein Wochenrückblick','Sieh dir an, wie deine Woche gelaufen ist.',{art:'analyse',datum:t});
     }
     [['wettkampf',s.rennen,[7,1,0]],['ziel',s.ziel,[7,1]]].forEach(function(p){var r=p[1];if(!r||!/^\d{4}-\d\d-\d\d$/.test(r.datum||''))return;p[2].forEach(function(n){var t=plus(r.datum,-n);if(t<heute||t>plus(heute,30))return;
@@ -117,7 +120,7 @@
   function planBild(tage){var o={};(tage||[]).forEach(function(t){o[t.datum]=(t.einheiten||[]).map(function(u){return [u.sport,u.titel,String(u.umfang==null?'':u.umfang).replace(/\s+/g,' ').trim()].join('|');}).sort().join('||');});return o;}
   function planWechsel(alt,neu,heute){if(!alt)return [];return Object.keys(neu).filter(function(d){return d>=heute&&alt[d]!=null&&alt[d]!==neu[d];}).sort();}
   /* Ziel aus einer Mitteilung prüfen. Nur bekannte Arten und einfache Felder, nie Adressen oder Programmtext */
-  var ARTEN={heute:1,plan:1,checkin:1,abend:1,einheit:1,medaillen:1,rekorde:1,vo2lauf:1,vo2rad:1,leistung:1,last:1,analyse:1,erholung:1,schlaf:1,hrv:1,ruhepuls:1,batterie:1,stress:1,ernaehrung:1,garmin:1,konto:1,mitteilungen:1,zentrale:1,aktivitaeten:1};
+  var ARTEN={heute:1,plan:1,checkin:1,abend:1,einheit:1,medaillen:1,rekorde:1,vo2lauf:1,vo2rad:1,leistung:1,last:1,analyse:1,erholung:1,schlaf:1,hrv:1,ruhepuls:1,batterie:1,stress:1,ernaehrung:1,garmin:1,konto:1,mitteilungen:1,zentrale:1,aktivitaeten:1,'woche-planen':1,auswertung:1};
   function pruefeZiel(z){if(!z||typeof z!=='object'||!ARTEN[z.art])return null;var o={art:z.art};if(/^\d{4}-\d\d-\d\d$/.test(z.datum||''))o.datum=z.datum;['einheit','aktivitaet'].forEach(function(k){if(typeof z[k]==='string'&&/^[\w:.\-]{1,120}$/.test(z[k]))o[k]=z[k];});return o;}
   var api={KAT:KAT,NACH:NACH,STUFEN:STUFEN,vorgabe:vorgabe,einst:einst,kennung:kennung,plane:plane,zeitFuer:zeitFuer,ausSchluessel:ausSchluessel,buche:buche,hakeAb:hakeAb,abgleich:abgleich,entscheide:entscheide,buendle:buendle,neueEinheiten:neueEinheiten,neueErfolge:neueErfolge,planBild:planBild,planWechsel:planWechsel,pruefeZiel:pruefeZiel,inRuhe:inRuhe,nachRuhe:nachRuhe,tag:tag,plus:plus,um:um,hm:hm,streu:streu};
   root.ORVIA.mitRegeln=api;if(typeof module!=='undefined'&&module.exports)module.exports=api;

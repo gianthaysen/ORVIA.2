@@ -56,13 +56,21 @@
     L.forEach(function(a){var g=G[a.sportId]||(G[a.sportId]={sek:0,ohne:0,l:[]});if(+a.durationSeconds>0)g.sek+=+a.durationSeconds;else g.ohne++;g.l.push(a);});
     return {art:'archiv',name:tag(von)+' bis '+tag(bis),woche:w,zeilen:Object.keys(G).sort(function(a,b){return G[b].sek-G[a].sek;}).map(function(s){return {id:s,name:NAME[s]||s,wert:G[s].sek?dauer(G[s].sek/60):'ohne Dauer',einheiten:G[s].l.map(function(a){var vm={};try{vm=activityDetailViewModel(a)||{};}catch(e){}return {id:a.clientRecordId||a.id,titel:vm.title||NAME[s]||s,wann:new Date(String(a.startedAt).slice(0,10)+'T12:00').toLocaleDateString('de-DE',{weekday:'short',day:'numeric',month:'short'}),wert:+a.durationSeconds>0?dauer(a.durationSeconds/60):''};})};}),
       leer:L.length?'':'Keine Einheit in dieser Woche.',los:{text:'Alle Aktivitäten',ziel:'verlauf',weg:true},zweit:{text:'Erfolge · Bestzeiten',ziel:'rekorde'}};}
+  /* Küche: Übersicht aller fünf Werte, dahinter je Wert Tagesstand, Ziel, Abstand, letzter Eintrag und Verlauf.
+     Antippen öffnet immer die Ansicht. Erst „Eigene Menge" öffnet eine Eingabe. */
+  function essen(){var E=ORVIA.ernaehrung,Z=E.ziele(),d=todayStr();return {art:'essen',name:'Heute',zeilen:Object.keys(E.ART).map(function(a){var s=E.stand(d,a,Z),e=E.ART[a].e;return {id:a,name:E.ART[a].t,wert:s.summe==null?'':E.text(a,s.summe)+' '+e,ziel:s.ziel==null?'':E.text(a,s.ziel)+' '+e,anteil:s.summe!=null&&s.ziel?Math.min(1,s.summe/s.ziel):null};}),
+    hinweis:Z.energie==null?'Für ein Tagesziel fehlen Gewicht, Größe oder Alter im Profil.':'',los:{text:'Wasser hinzufügen',ziel:'wasser-neu'},zweit:{text:'Ziele anpassen',ziel:'ernaehrung-ziele'}};}
+  function naehr(a){var E=ORVIA.ernaehrung,A=E.ART[a],n=zeit['n_'+a]||30,s=E.stand(todayStr(),a),R=E.reihe(a,n),P=R.filter(function(x){return x.v!=null;}).map(function(x){return [KZ.tagzahl(x.tag),x.v/A.f,x.tag];}),offen=n-P.length;
+    return {art:'naehr',naehr:a,name:s.summe==null?A.t:'Heute',wert:s.summe==null?'—':E.text(a,s.summe),einheit:s.summe==null?'':A.e,datum:todayStr(),ziel:s.summe==null?'':a+'-verlauf',leer:s.summe==null?'Heute noch kein Eintrag.':'',delta:E.restText(s),letzter:s.summe==null?'':E.letzterText(s),
+      graf:P.length>1?{art:'linie',id:a,p:P,tage:n,farbe:a==='wasser'?'kalt':'',luecke:1.5,fmt:function(v){return E.text(a,Math.round(v*A.f));},einheit:A.e}:null,grafname:P.length>1?'Verlauf'+(offen?' · '+offen+(offen===1?' Tag':' Tage')+' ohne Eintrag':''):'',verlaufleer:P.length>1?'':'Ab zwei eingetragenen Tagen entsteht hier ein Verlauf.',
+      spannen:[[7,'7 Tage'],[30,'30 Tage'],[90,'3 Monate']].map(function(x){return {n:x[0],name:x[1],an:x[0]===n};}),schnell:A.schnell.map(function(m){return {m:m,name:'+ '+m+' '+(a==='wasser'?'ml':A.e)};}),
+      los:{text:'Eigene Menge',ziel:a+'-neu'},zweit:{text:'Summe korrigieren',ziel:a+'-summe'},dritt:{text:'Verlauf',ziel:a+'-verlauf'}};}
   var RAUM={
     galerie:{titel:'Performance Lab',sichten:[['rad','Rad'],['laufen','Laufen'],['ausdauer','Ausdauer']],
       hole:function(o){if(o.sicht==='ausdauer')return ausdauer();var r=o.sicht==='rad',id=r?'vo2max_cycling':'vo2max_running',n=zeit[id]||180;
         return kurve(id,n,Object.assign({name:r?'VO₂max Radfahren':'VO₂max Laufen',einheit:'ml/kg/min',ziel:r?'vo2rad-verlauf':'vo2lauf-verlauf',grafname:'Verlauf · '+jaehrlich(n),
           los:{text:'Verlauf und Quelle',ziel:r?'vo2rad-verlauf':'vo2lauf-verlauf'}},da(r?[kurz('cycling_ftp','FTP','W','leistung'),kurz('acute_load','Trainingslast','','last')]:[kurz('acute_load','Trainingslast','','last'),kurz('endurance_score','Ausdauerwert','','ausdauerwert')])));}},
-    kueche:{titel:'Ernährung',hole:function(){var t=null,k=typeof cur!=='undefined'?cur:todayStr(),e=(DB[k]||{}).eve||{};try{t=nutToday();}catch(x){}var p=e.prot!=null&&isFinite(e.prot)?+e.prot:null,h=e.hydL!=null&&isFinite(e.hydL)?+e.hydL:null;
-        return {art:'kueche',name:'Tagesziel Energie',wert:t?zahl(t.kcal):'—',einheit:t?'kcal':'',wann:(k===todayStr()?'heute':tag(k))+(t?' · berechnet':''),ziel:'ernaehrung-ziele',leer:t?'':'Für ein Tagesziel fehlen Gewicht, Größe oder Alter im Profil.',protein:{ist:p,soll:t?t.protein:null},wasser:h,los:{text:'Verlauf und Ziele',ziel:'ernaehrung-ziele'}};}},
+    kueche:{titel:'Ernährung',sichten:[['alles','Übersicht'],['wasser','Flüssigkeit'],['protein','Protein'],['energie','Energie'],['kh','Kohlenhydrate'],['fett','Fett']],hole:function(o){return o.sicht==='alles'?essen():naehr(o.sicht);}},
     bad:{titel:'Gewicht',hole:function(){var R=ORVIA.gewicht&&ORVIA.gewicht.reihe?ORVIA.gewicht.reihe():[],t=todayStr(),l=R[R.length-1],ab=plus(t,-89),S=R.filter(function(e){return e.date>=ab;}),P;if(l&&!S.length)S=[l];
         P=S.map(function(e){return [KZ.tagzahl(e.date),e.kg,e.date];});var d0=l&&P.length>1?Math.round((l.kg-P[0][1])*10)/10:null;
         return {name:l&&l.date!==t?'Letzte Messung':'Gewicht',wert:l?zahl1(l.kg):'—',einheit:l?'kg':'',delta:d0==null?'':(d0>0?'+':d0<0?'−':'±')+zahl(Math.abs(d0),1)+' kg seit '+tag(P[0][2]),wann:l?wann(l.date):'',quelle:l?ORVIA.gewicht.quelle[l.source]:'',ziel:l?'gewicht-verlauf':'',leer:l?'':'Noch kein Gewicht erfasst.',
@@ -79,7 +87,7 @@
     var kopf={ort:ort,titel:R.titel,mitte:!!R.mitte,sicht:s,sichten:R.sichten?R.sichten.map(function(x){return {id:x[0],name:x[1]};}):null};
     return Promise.resolve().then(function(){return R.hole({sicht:s,woche:o.woche||0});}).then(function(m){return Object.assign(kopf,m);}).catch(function(e){try{console.error('[Raumwerte]',e);}catch(_){}return Object.assign(kopf,{fehler:true,leer:'Die Werte konnten nicht geladen werden.'});});};
   root.ORVIA.raumwerte.titel=function(ort){return RAUM[ort]?RAUM[ort].titel:'';};
-  root.ORVIA.raumwerte.spanne=function(ort,sicht,tage){zeit[sicht==='rad'?'vo2max_cycling':'vo2max_running']=tage;};
+  root.ORVIA.raumwerte.spanne=function(ort,sicht,tage){if(ort==='kueche'){zeit['n_'+sicht]=tage;return;}zeit[sicht==='rad'?'vo2max_cycling':'vo2max_running']=tage;};
   root.ORVIA.raumwerte.sport=function(s){sportfilter=s||'';};
   root.ORVIA.raumwerte.leere=function(){zeit={};sportfilter='';};
   root.ORVIA.raumwerte.text={dauer:dauer,tag:tag,wann:wann,jaehrlich:jaehrlich};

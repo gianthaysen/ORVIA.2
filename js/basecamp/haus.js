@@ -98,7 +98,8 @@ vec4 eins(sampler2D b,sampler2D t,vec4 f,vec3 o,float ein,vec3 k,vec3 n){if(ein<
  float x=ein*s*smoothstep(.02,.14,c)/(2.*(1.-dot(q,k))+.0015);return vec4(texture(b,u).rgb*x,x);}
 void main(){if(P.z<-1.84)discard;   // unter der Wasserlinie: hier spiegelt der See
  vec3 k=normalize(P-auge),n=normalize(N);vec4 s=eins(bA,tA,fA,oA,ein.x,k,n)+eins(bB,tB,fB,oB,ein.y,k,n);s+=vec4(texture(ersatz,L).rgb,1.)*(s.a<1.?.12:0.);
- float zart=P.z<2.4?smoothstep(-16.7,-15.3,P.y)*(P.y<4.?1.-smoothstep(13.2,15.2,P.x):1.):1.;if(zart<=.01)discard;aus=vec4(s.rgb/s.a,1.)*deck*zart;}`   // Schnee um das Haus läuft weich in die Landschaft aus
+ float zart=P.z<2.4?smoothstep(-16.7,-15.3,P.y)*(P.y<4.?1.-smoothstep(13.2,15.2,P.x):1.):1.;if(P.z<.2){float flach=smoothstep(.72,.92,n.z);zart*=mix(1.,smoothstep(-15.6,-12.6,P.y)*(P.y<4.?1.-smoothstep(10.6,13.4,P.x):1.),flach);}
+ if(zart<=.01)discard;aus=vec4(s.rgb/s.a,1.)*deck*zart;}`   // Schnee um das Haus läuft weich in die Landschaft aus
 export class HausAussen{
   constructor(gl,pfad){this.gl=gl;this.pfad=pfad;this.tiefe={};this.bereit=false}
   async lade(){if(this.laeuft)return this.laeuft;return this.laeuft=(async()=>{const gl=this.gl,ps=[bau(gl,AVS,AFS),bau(gl,AVS,ATF)],n=await netz(gl,this.pfad,()=>gl.isContextLost());if(!n)return false;Object.assign(this,n);await pause();[this.haupt,this.tief]=ps.map(p=>pruef(gl,p));this.fb=gl.createFramebuffer();return this.bereit=!!(this.haupt&&this.tief)})()}

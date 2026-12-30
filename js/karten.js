@@ -55,9 +55,9 @@
       if(el.id==='suppSheet'&&typeof root.closeSupp==='function')root.closeSupp();else if(typeof root.gmCloseSheets==='function')root.gmCloseSheets();
       frei(el);
     };
-    fahre(el,el.offsetHeight+24,v,ende);
+    el._schliesst=1;fahre(el,el.offsetHeight+24,v,function(){if(!el._schliesst)return;el._schliesst=0;ende();});
   }
-  function stufe(el,i,v){var r=rasten(el);if(i>=r.length-1){schliesse(el,v);return;}el._stufe=i;fahre(el,r[i],v);griffText(el);}
+  function stufe(el,i,v){el._schliesst=0;var r=rasten(el);if(i>=r.length-1){schliesse(el,v);return;}el._stufe=i;fahre(el,r[i],v);griffText(el);}
   function griffText(el){var g=el.querySelector('.grab');if(g)g.setAttribute('aria-label',(el._stufe?'Karte vergrößern':'Karte verkleinern oder schließen'));}
   /* ---------------------------------------------------------------- Griff und Schließen-Knopf */
   function ruesten(el){
@@ -70,7 +70,7 @@
     }
   }
   function beobachte(el){if(!el||el._karte)return;el._karte=1;new MutationObserver(function(){ruesten(el);}).observe(el,{childList:true});
-    new MutationObserver(function(){if(!el.classList.contains('on')&&!el._fahrt&&(el._lage||el.dataset.eingabe))setTimeout(function(){if(!el.classList.contains('on'))frei(el);},440);}).observe(el,{attributes:true,attributeFilter:['class']});ruesten(el);}
+    new MutationObserver(function(){if(!el.classList.contains('on'))setTimeout(abgleich,0);if(!el.classList.contains('on')&&!el._fahrt&&(el._lage||el.dataset.eingabe))setTimeout(function(){if(!el.classList.contains('on'))frei(el);},440);}).observe(el,{attributes:true,attributeFilter:['class']});ruesten(el);}
   document.querySelectorAll('.sheet').forEach(beobachte);
   document.addEventListener('keydown',function(e){
     var g=e.target&&e.target.closest&&e.target.closest('.grab[data-griff]');if(!g)return;var el=g.closest('.sheet'),r=rasten(el),i=el._stufe||0;
@@ -83,8 +83,16 @@
     if(!e.target||e.target.id!=='scrim')return;var s=document.querySelector('.sheet.on');if(s&&!darf(s)){e.stopImmediatePropagation();e.preventDefault();}},true);
   var oeffne=root.gmOpenSheet;
   if(typeof oeffne==='function')root.gmOpenSheet=function(id){
-    var el=document.getElementById(id);if(el){beobachte(el);if(!el.classList.contains('on')){frei(el);el.scrollTop=0;}document.querySelectorAll('.sheet.on').forEach(function(s){if(s!==el){s.classList.remove('on');frei(s);}});}
-    var r=oeffne.apply(this,arguments);if(el)ruesten(el);return r;};
+    var el=document.getElementById(id);if(el){beobachte(el);if(el._fahrt||el._schliesst||!el.classList.contains('on')){var neu=!el.classList.contains('on')||el._schliesst;el._schliesst=0;frei(el);if(neu)el.scrollTop=0;}   /* Öffnen gewinnt: ein noch laufendes Schließen entfernt den neuen Inhalt nicht mehr */
+    document.querySelectorAll('.sheet.on').forEach(function(s){if(s!==el){s.classList.remove('on');frei(s);}});}
+    var r=oeffne.apply(this,arguments);if(el){ruesten(el);clearTimeout(el._probe);el._probe=setTimeout(function(){pruefe(el);},700);}return r;};
+  /* Nie eine Abdunklung ohne sichtbare Karte: Schleier und Karte gehören zusammen */
+  function abgleich(){var s=document.getElementById('scrim'),an=document.querySelector('.sheet.on');if(s&&!an&&(s.classList.contains('on')||s.style.opacity)){s.classList.remove('on');s.style.opacity='';}}
+  function pruefe(el){
+    if(!el.classList.contains('on')||el._fahrt||el.classList.contains('zieht')||document.hidden)return;var b=el.getBoundingClientRect();if(b.height>60&&b.top<root.innerHeight-40&&b.bottom>40)return;
+    frei(el);b=el.getBoundingClientRect();if(b.height>60&&b.top<root.innerHeight-40)return;try{root.ORVIA.diagnose.melde('reparatur','Karte ohne Inhalt');}catch(_){}
+    if(typeof root.gmCloseSheets==='function')root.gmCloseSheets();abgleich();}
+  document.addEventListener('visibilitychange',function(){if(!document.hidden)setTimeout(abgleich,60);});
   /* ---------------------------------------------------------------- Geste. Touch und Maus laufen durch dieselben drei Schritte. */
   var z=null;
   function start(ziel_,x,y,t){

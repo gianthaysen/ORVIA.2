@@ -63,14 +63,17 @@ function update(){
  const host=document.createElement('section')
  host.id='sun-home'
  card.after(host)
- host.innerHTML='<div class="sun-head"><b>' + T('vista.deine_woche') + '</b><button data-sun="variants">'+labels[letters.indexOf(m.sel)]+'　⌄</button></div><div class="sun-days">'+v.days.map((a,i)=>{const date=planLocalDateForIndex(i);return '<button data-sun="day'+i+'" '+(date===todayStr()?'aria-current="date"':'')+'>'+names[i]+'<b>'+Number(date.slice(-2))+'</b><span>'+a.map(t=>'<i data-type="'+esc(t.t)+'"></i>').join('')+'</span></button>'}).join('')+'</div><div class="sun-links"><button data-sun="check">' + T('vista.check_in_aendern') + '</button><button data-sun="free">' + T('vista.freies_training') + '</button></div>'
+ const ki=!!(window.ORVIA&&ORVIA.kiDialog&&ORVIA.kiPlan&&ORVIA.kiPlan.an()),n=v.days.reduce((s,a)=>s+a.length,0),um=v.days.reduce((s,a)=>s+(a.length>0),0)
+ host.innerHTML='<div class="sun-head"><b>'+T('vista.deine_woche')+'</b><small>'+(n?n+(n===1?' Einheit':' Einheiten')+' an '+um+(um===1?' Tag':' Tagen'):'Noch keine Einheit')+'</small></div><div class="sun-days">'+v.days.map((a,i)=>{const date=planLocalDateForIndex(i);return '<button data-sun="day'+i+'" aria-expanded="false" aria-label="'+esc(new Date(date+'T12:00').toLocaleDateString('de-DE',{weekday:'long',day:'numeric',month:'long'})+', '+(a.map(u=>u.l||u.t).join(' und ')||'frei'))+'" '+(date===todayStr()?'aria-current="date"':'')+'>'+names[i]+'<b>'+Number(date.slice(-2))+'</b><span>'+a.map(t=>'<i data-type="'+esc(t.t)+'"></i>').join('')+'</span></button>'}).join('')+'</div><div class="sun-tag" hidden></div><div class="sun-links"><button data-sun="'+(ki?'orvia':'variants')+'">'+(ki?'Mit ORVIA planen':T('vista.varianten_vergleichen'))+'</button><button data-sun="free">'+T('vista.freies_training')+'</button></div>'
 }
 function plan(){
  let tools=$('.pano-tools');if(!tools)return
  tools.firstChild.textContent='Grundplan';let fold=[...document.querySelectorAll('#gmPlan details')].find(x=>x.querySelector('summary')?.innerText.includes('Planvariante'));if(fold)fold.style.display='none'
  if(!$('#sun-change')){let b=document.createElement('button');b.id='sun-change';b.dataset.sun='variants';tools.before(b)}
  let m=gmPlanVariantModel(),v=m.built[m.sel]
- $('#sun-change').innerHTML='<span>' + T('vista.diese_woche_anpassen') + '<small>'+v.count+T('vista.einheiten')+v.trainingDays+' Trainingstage</small></span><b>'+labels[letters.indexOf(m.sel)]+'　›</b>'
+ $('#sun-change').innerHTML='<span>' + T('vista.varianten_vergleichen') + '<small>'+T('vista.diese_woche_anpassen')+': '+v.count+T('vista.einheiten')+v.trainingDays+' Trainingstage</small></span><b>'+labels[letters.indexOf(m.sel)]+'　›</b>'
+ /* „Mit ORVIA planen" steht vor den Werkzeugen, im ersten Bild */
+ const tor=$('#gmPlan .ki-tor'),vor=$('#gmPlan .v-tabs')||$('#sun-change');if(tor&&vor&&tor.nextElementSibling!==vor)vor.before(tor)
 }
 function watch(){
  let last=$('#command .orb-training')
@@ -116,12 +119,13 @@ document.addEventListener('click',e=>{
  if(a==='variants')variants()
  if(a==='accept'){gmSetPlanVariant(letters[chosen]);if(cur===todayStr())renderDay()}
  if(a==='plan')showTab('plan')
- if(a.startsWith('day')){
-   const i=+a.at(-1),date=planLocalDateForIndex(i),units=activeWeekPlan()[i]||[]
-   const day=new Date(date+'T12:00').toLocaleDateString('de-DE',{weekday:'long',day:'numeric',month:'long'})
-   const preview=dialog(day,(units.length?units.map((u,k)=>'<button class="sun-choice" data-preview="'+k+'"><b>'+esc(u.l||u.t)+'</b><small>'+esc(u.t)+(u.d&&!/^(iv|ez|lr|tempo)$/.test(u.d)?' · '+esc(u.d):'')+'</small></button>').join(''):'<p>'+esc(T('today.empty'))+'</p>')+'<button class="sun-quiet" data-sun="plan">'+esc(T('today.week'))+'</button>')
-   preview.querySelectorAll('[data-preview]').forEach((b,k)=>b.onclick=()=>{
-     preview.close()
+ if(a==='orvia')ORVIA.weg.zu('woche-planen',{von:'heute',datum:todayStr()})   /* dieselbe Woche, die hier zu sehen ist */
+ if(a.startsWith('day')){                                   /* v8-545: Der Tag klappt unter der Woche auf, kein eigenes Fenster */
+   const i=+a.at(-1),date=planLocalDateForIndex(i),units=activeWeekPlan()[i]||[],k=e.target.closest('[data-sun]'),box=k.closest('#sun-home')?.querySelector('.sun-tag');if(!box)return
+   const zu=box.dataset.tag===date&&!box.hidden;k.parentElement.querySelectorAll('button').forEach(b=>b.setAttribute('aria-expanded',String(!zu&&b===k)))
+   box.hidden=zu;box.dataset.tag=zu?'':date;if(zu)return
+   box.innerHTML='<p>'+esc(new Date(date+'T12:00').toLocaleDateString('de-DE',{weekday:'long',day:'numeric',month:'long'}))+'</p>'+(units.length?units.map((u,k)=>'<button type="button" data-preview="'+k+'"><b>'+esc(u.l||u.t)+'</b><small>'+esc(u.t)+(u.d&&!/^(iv|ez|lr|tempo)$/.test(u.d)?' · '+esc(u.d):'')+'</small></button>').join(''):'<p class="frei">An diesem Tag ist nichts geplant.</p>')
+   box.querySelectorAll('[data-preview]').forEach((b,k)=>b.onclick=()=>{
      if(planLocalDateForIndex(i)!==date||activeWeekPlan()[i]?.[k]?.id!==units[k].id)return showTab('plan')
      openUnit(i,k,date)
    })
@@ -192,12 +196,12 @@ function createCard(index){
  text(T('vista.o_r_v_i_a_'),65,1245,22,gold);$('#download').href=c.toDataURL()
 }
 function selectRide(){if(!items().some(a=>a.sportId==='cycling'))return popup(T('vista.radfahrt_auswaehlen'),'<p>' + T('vista.noch_keine_radfahrt_erfasst') + '</p>');popup(T('vista.radfahrt_auswaehlen'),items().map((a,i)=>a.sportId==='cycling'?row('ride'+i,'card',date(a),time(a.durationSeconds)+' · '+fmt(a.summary?.distanceKm||0)+' km'):'').join(''))}
-function shortcuts(){popup('Schnellzugriff',row('variants','timer',T('vista.woche_anpassen'),T('vista.varianten_vergleichen'))+row('goals','goal',T('vista.meine_ziele'),T('vista.prioritaet_und_fortschritt'))+row('addgoal','goal',T('vista.ziel_hinzuf_gen'),T('vista.alle_zielarten_und_schneller_laufmodus'))+row('journal','search',T('vista.training_finden'),T('vista.sport_datum_oder_distanz'))+row('review','bars','Wochenrückblick',T('vista.trainingszeit_und_verteilung'))+row('cards','card','Radkarten',T('vista.vier_motive_zwei_designs'))+row('pace','timer','Pace-Rechner',T('vista.zeit_tempo_und_distanz'))+row('best','bars','Bestzeiten',T('vista.laufen_rad_und_schwimmen'))+row('mile','goal','Meilensteine',T('vista.naechstes_etappenziel'))+row('strength','weight','Kraftprofil',T('vista.uebungen_und_satzverlauf'))+row('settings','grid','Einstellungen',T('vista.geraete_darstellung_und_konto'))+row('lab','book',T('vista.freie_wochenplanung'),T('vista.wochenplan_bearbeiten')))}
+function shortcuts(){popup('Schnellzugriff',(window.ORVIA&&ORVIA.kiPlan&&ORVIA.kiPlan.an()?row('kiweek','timer','Mit ORVIA planen','Termine, Reisen oder wenig Zeit in einem Satz'):'')+row('variants','grid',T('vista.varianten_vergleichen'),'Weniger, normal oder mehr Umfang')+row('lab','book','Von Hand planen',T('vista.wochenplan_bearbeiten'))+row('goals','goal',T('vista.meine_ziele'),T('vista.prioritaet_und_fortschritt'))+row('addgoal','goal',T('vista.ziel_hinzuf_gen'),T('vista.alle_zielarten_und_schneller_laufmodus'))+row('journal','search',T('vista.training_finden'),T('vista.sport_datum_oder_distanz'))+row('review','bars','Wochenrückblick',T('vista.trainingszeit_und_verteilung'))+row('cards','card','Radkarten',T('vista.vier_motive_zwei_designs'))+row('pace','timer','Pace-Rechner',T('vista.zeit_tempo_und_distanz'))+row('best','bars','Bestzeiten',T('vista.laufen_rad_und_schwimmen'))+row('mile','goal','Meilensteine',T('vista.naechstes_etappenziel'))+row('strength','weight','Kraftprofil',T('vista.uebungen_und_satzverlauf'))+row('settings','grid','Einstellungen',T('vista.geraete_darstellung_und_konto')))}
 function inject(){
  let previous;const summary=()=>previous??=week(0)
  for(let [id,selector,html] of [
  ['today','#sun-home',()=>row('review','bars',T('vista.dein_wochenrueckblick'),summary().label+' · '+summary().rows.length+T('vista.einheiten_'))+row('short','grid',T('vista.alle_werkzeuge'),T('vista.ziele_rekorde_rechner_und_mehr'))],
- ['plan','#gmPlan .pano-tools',()=>'<div class="pl-route">'+bt('lab',svg('book')+T('vista.freie_planung'))+bt('short',svg('grid')+T('vista.werkzeuge'))+'</div>'],
+ ['plan','#gmPlan .pano-tools',()=>'<div class="pl-route drei">'+bt('addgoal',svg('goal')+' Neues Ziel')+bt('lab',svg('book')+' Von Hand')+bt('short',svg('grid')+T('vista.werkzeuge'))+'</div>'],
  ['akt','#gmAkt .hdr',()=>'<div class="pl-route">'+bt('journal',svg('search')+T('vista.suchen'))+bt('cards',svg('card')+T('vista.radkarten'))+bt('compact',svg('book')+(compact?T('vista.gross'):T('vista.liste')))+'</div>'],
  ['dash','#gmAna .hdr',()=>row('review','bars','Wochenrückblick',summary().label+' · '+time(summary().secs))],
  ['prof','#gmProf .ig-profile',()=>'<div class="pl-route">'+bt('short',svg('grid')+T('vista.werkzeuge'))+bt('cards',svg('card')+T('vista.radkarten'))+'</div>']
@@ -227,6 +231,8 @@ document.addEventListener('click',e=>{
  switch(k){
  case 'compact':compact=!compact;$('#pl-akt').remove();inject();break
  case 'item':{let t=items()[n];if(!t)return;showTab('akt');gmOpenActivityPage(t.clientRecordId);break}
+ // Dieselbe Woche wie der Knopf im Plan: die gerade gezeigte
+ case 'kiweek':{const tor=!document.getElementById('tab-plan').classList.contains('hide')&&$('#gmPlan .ki-tor-a');if(tor)tor.click();else ORVIA.weg.zu('woche-planen',{von:'heute'});break}
  case 'variants':gmOpenVariantSheet();break
  case 'goals':showTab('mehr');ORVIA.screens.profileV14.setTab('ziele');break
  case 'addgoal':openGoalEditor();break
@@ -304,13 +310,13 @@ function plan(){
  show(current);let totals=$('.ws-card',p);if(totals)list.after(totals)
  let group=0
  for(let el of [...p.children]){
- if(el.matches('.hdr,.pano-tools,#pl-plan,.tabspacer'))continue
+ if(el.matches('.hdr,.pano-tools,#pl-plan,.tabspacer,.ki-tor'))continue
  if(el.matches('.sectlabel')&&el.nextElementSibling?.querySelector('.pq-grid'))group=1
  if(el.matches('.sectlabel')&&el.nextElementSibling?.querySelector('.fc-labels,.ph-bar,.ph-now,.vol-row'))group=2
  el.dataset.vgroup=group
  }
  let tabs=nav(['Woche','Plancheck','Aufbau'],i=>all('[data-vgroup]',p).forEach(x=>x.classList.toggle('v-hide',+x.dataset.vgroup!==i)))
- $('.hdr',p).after(tabs);tabs.firstChild.click()
+ $('.hdr',p).after(tabs);{const tor=$('.ki-tor',p);if(tor)tabs.before(tor)}tabs.firstChild.click()   // der Assistent steht über den Reitern, im ersten Bild
  let tools=$('.pano-tools',p)
  if(tools){tools.children[0].textContent=T('vista.plan_aendern');tools.children[2].textContent=T('vista.ziel_');tabs.after(tools)}
  let ig=$('.ig-card',p);if(ig&&ig.tagName==='DETAILS')list.after(ig);if($('#pl-plan',p))p.insertBefore($('#pl-plan',p),$('.tabspacer',p))

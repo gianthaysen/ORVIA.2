@@ -136,6 +136,7 @@ function mergeDay(local,inc){
   if(inc.routines)out.routines=Object.assign({},local.routines||{},inc.routines);
   if(Array.isArray(inc.subs))out.subs=[...new Set([...(local.subs||[]),...inc.subs])];
   if(inc.hsr&&!out.hsr)out.hsr=inc.hsr; // Altdaten erhalten
+  if((local.nahrung||inc.nahrung)&&window.ORVIA&&ORVIA.ernaehrung){if(out.eve)out.eve=Object.assign({},out.eve);ORVIA.ernaehrung.mische(local,inc,out);} // einzelne Mengen beider Seiten behalten
   return out;
 }
 function importData(ev){

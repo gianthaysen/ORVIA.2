@@ -108,7 +108,7 @@
   }
   function wecke(){if(an&&!raf&&!document.hidden)raf=requestAnimationFrame(male);}
   var sicht=1;
-  root.addEventListener('scroll',function(){if(!an)return;var v=Math.max(0,Math.min(1,(root.scrollY-40)/360));schleier.style.opacity=String(v*.86);strecke.style.opacity=String(1-Math.min(1,root.scrollY/220));var s=1-Math.min(1,root.scrollY/(root.innerHeight*.95));if(s>.02&&sicht<=.02){sicht=s;wecke();}sicht=s;},{passive:true});
+  root.addEventListener('scroll',function(){if(!an)return;var v=Math.max(0,Math.min(1,(root.scrollY-40)/360));schleier.style.opacity=String(v*.86);el.style.setProperty('--titel',(1-Math.min(1,Math.max(0,root.scrollY)/110)).toFixed(2));strecke.style.opacity=String(1-Math.min(1,root.scrollY/220));var s=1-Math.min(1,root.scrollY/(root.innerHeight*.95));if(s>.02&&sicht<=.02){sicht=s;wecke();}sicht=s;},{passive:true});
   root.addEventListener('resize',function(){gross=0;vektor(false);wecke();});document.addEventListener('visibilitychange',function(){if(!document.hidden&&an){lade();wecke();}});
   var api=root.ORVIA.see;
   api.el=el;api.passt=passt;

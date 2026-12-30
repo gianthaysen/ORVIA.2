@@ -344,6 +344,16 @@
     return { ok: true, code: 'linked', activity: corrected, fromOccurrenceId: current || null };
   }
 
+  /* v8-545: „Keine davon": Der Nutzer sagt, dass diese Einheit nicht zum Plan gehört. Gilt wie eine gelöste Zuordnung, die Automatik fasst sie nicht mehr an. */
+  function lehnePlanAb(id) {
+    var all = readAll(), idx = findIndexByRef(all, id); if (idx < 0) return { ok: false, code: 'activity_not_found' };
+    var a = all[idx], current = planLinkOf(a), m = Object.assign({}, a.metrics || {});
+    m.planLinkCorrection = { schemaVersion: 1, fromOccurrenceId: current || null, toOccurrenceId: null, reason: 'user_unlinked', method: 'manual_correction', correctedAt: now() };
+    m.plannedSessionId = null;
+    all[idx] = Object.assign({}, a, { plannedSessionId: null, metrics: m, syncStatus: 'pending', updatedAt: now() });
+    return writeAll(all) ? { ok: true, code: 'refused', activity: all[idx] } : { ok: false, code: 'persist_failed' };
+  }
+
   /* v8-428: mehrere Zuordnungen in EINEM Lese-/Schreibvorgang (automatische Zuordnung:
      beim ersten Lauf Dutzende — einzeln waere das je Zuordnung ein kompletter
      Schreibzyklus des Speichers). Gleiche Regeln wie linkActivityToPlan: one-to-one,
@@ -706,7 +716,7 @@
   var api = {
     upsertActivityFromWorkout: upsertActivityFromWorkout, upsertManualActivity: upsertManualActivity,
     getActivityById: getActivityById, getActivityBySource: getActivityBySource,
-    planLinkOf: planLinkOf, unlinkActivityFromPlan: unlinkActivityFromPlan, linkActivityToPlan: linkActivityToPlan,
+    planLinkOf: planLinkOf, unlinkActivityFromPlan: unlinkActivityFromPlan, lehnePlanAb: lehnePlanAb, linkActivityToPlan: linkActivityToPlan,
     ensureLocal: ensureLocal, ensureLocalMany: ensureLocalMany, linkManyToPlan: linkManyToPlan, findIndexByRef: findIndexByRef,
     correctActivityDuration: correctActivityDuration, setActivityCorrection: setActivityCorrection, editActivity: editActivity, repairWorkoutSnapshot: repairWorkoutSnapshot,
     recordingFor: recordingFor, setActivityLink: setActivityLink,

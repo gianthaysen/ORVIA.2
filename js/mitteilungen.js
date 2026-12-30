@@ -21,7 +21,10 @@
     var ab=Date.now()-60*864e5;D.liste=D.liste.filter(function(x){return x.um>ab;}).slice(0,200);return still(function(){localStorage.setItem(Dk,JSON.stringify({v:1,einst:D.einst,liste:D.liste,gesehen:D.gesehen,merk:D.merk}));return true;},false);}
   /* ---------------------------------------------------------------- Ereignis annehmen */
   var warte=[],offen=null,uhr=0;
-  function zustand(z){return {training:!!$('.wo-overlay:not(.hide)')||document.body.classList.contains('story-open'),fahrt:!!(O.weg&&O.weg.faehrt)||!!still(function(){return O.basecamp360.app.raum.weg;},0),dialog:!!$('.sheet.on,.orvia-sheet,dialog[open],.orvia-modal-bg,.onboarding.show'),bearbeitet:!!(O.heute&&O.heute.bearbeitet),amZiel:!!z&&!!O.weg&&O.weg.seite==='plan'&&z.art==='plan',heuteGezeigt:gezeigtHeute()};}
+  /* Folgewochen ohne bestätigten Plan. Nur wenn das Planungsgespräch eingeschaltet ist und dort etwas geplant ist */
+  function folgeOffen(){return still(function(){if(!O.kiPlan||!O.kiPlan.an())return [];return [0,1].filter(function(i){return i&&!O.kiPlan.dok(i)&&gmPlanForOffset(i).days.some(function(d){return d.length;});}).map(function(i){var m=O.kiSprache.montag(todayStr());return O.kiSprache.plus(m,7*i);});},[]);}
+  function auswertungsZiel(id){return {art:O.kiPlan&&O.kiPlan.an()?'auswertung':'einheit',aktivitaet:id};}
+  function zustand(z){return {training:!!$('.wo-overlay:not(.hide)')||document.body.classList.contains('story-open'),fahrt:!!(O.weg&&O.weg.faehrt)||!!still(function(){return O.basecamp360.app.raum.weg;},0),dialog:!!$('html.ki-an,.sheet.on,.orvia-sheet,dialog[open],.orvia-modal-bg,.onboarding.show'),bearbeitet:!!(O.heute&&O.heute.bearbeitet),amZiel:!!z&&!!O.weg&&O.weg.seite==='plan'&&z.art==='plan',heuteGezeigt:gezeigtHeute()};}
   function gezeigtHeute(){var t=R.tag(new Date());return buch().filter(function(x){return x.datum===t;}).length;}
   /* ev: {kat,ref,fassung,titel,text,ziel,einheit,wichtig} → true, wenn neu */
   function melde(liste){
@@ -125,7 +128,7 @@
   function wunsch(){
     var d=lies(),P=[];P=einheitenListe();var h=R.tag(new Date()),e=still(function(){return DB[h];},null)||{},g=still(function(){return goalOf();},null),c={};if(e.morning&&Object.keys(e.morning).length)c[h]=true;
     var r=g&&g.raceDate?{datum:g.raceDate,name:still(function(){return gmGoalLabel(g);},'')||'Dein Wettkampf',id:String(g.id||'ziel')}:null,istRennen=g&&/half_marathon|marathon|run_|triathlon|race|wettkampf|ironman/i.test(String(g.category||g.type||''));
-    return R.plane({zugestellt:buch(),ausgelassen:d.merk.aus||{},jetzt:new Date(),einst:d.einst,konto:konto(),name:vorname(),plan:P,checkin:c,abendOffen:!(e.evening&&Object.keys(e.evening).length),rennen:istRennen?r:null,ziel:istRennen?null:r});
+    return R.plane({zugestellt:buch(),ausgelassen:d.merk.aus||{},jetzt:new Date(),einst:d.einst,konto:konto(),name:vorname(),folgeOffen:folgeOffen(),plan:P,checkin:c,abendOffen:!(e.evening&&Object.keys(e.evening).length),rennen:istRennen?r:null,ziel:istRennen?null:r});
   }
   function vorname(){return still(function(){var n=String((PROFILE&&(PROFILE.firstName||PROFILE.name||PROFILE.displayName))||'').trim().split(/\s+/)[0];return /^[\p{L}\-']{2,24}$/u.test(n)?n:'';},'');}
   function einheitenListe(){var P=[];planTage().forEach(function(t){t.einheiten.forEach(function(u){P.push({id:u.id,datum:t.datum,titel:u.titel,sport:u.sport,nr:u.nr,erledigt:u.erledigt});});});return P;}
@@ -140,7 +143,7 @@
   /* Browser und Web-App: ausgewählte Erinnerungen erscheinen, solange ORVIA offen ist */
   function imWeb(){if(N&&N.da)return;var d=lies(),j=Date.now(),e=JSON.parse(JSON.stringify(d.einst));e.an=true;e.diskret=false;
     var P=einheitenListe();if(!d.merk.web)d.merk.web=j;
-    var L=R.plane({jetzt:new Date(Math.max(d.merk.web,j-6e5)),einst:e,konto:konto(),name:vorname(),plan:P,checkin:{},zugestellt:buch(),ausgelassen:d.merk.aus||{}});d.merk.web=j;L.filter(function(x){return x.um<=j;}).forEach(function(x){if(x.kat==='checkin'&&still(function(){return Object.keys(DB[x.datum].morning).length;},0))return;melde({id:x.id,kat:x.kat,titel:x.titel,text:x.text,ziel:x.ziel,wichtig:true});d.merk.buch=(d.merk.buch||[]).concat([{id:x.id,datum:x.datum,zeit:x.zeit,rang:x.rang}]);schreib();});}
+    var L=R.plane({jetzt:new Date(Math.max(d.merk.web,j-6e5)),einst:e,konto:konto(),name:vorname(),folgeOffen:folgeOffen(),plan:P,checkin:{},zugestellt:buch(),ausgelassen:d.merk.aus||{}});d.merk.web=j;L.filter(function(x){return x.um<=j;}).forEach(function(x){if(x.kat==='checkin'&&still(function(){return Object.keys(DB[x.datum].morning).length;},0))return;melde({id:x.id,kat:x.kat,titel:x.titel,text:x.text,ziel:x.ziel,wichtig:true});d.merk.buch=(d.merk.buch||[]).concat([{id:x.id,datum:x.datum,zeit:x.zeit,rang:x.rang}]);schreib();});}
   /* ---------------------------------------------------------------- Ereignisse aus bestätigten Daten */
   function einheiten(){return still(function(){return listActivitiesUnified(2000).filter(function(a){return a&&a.status==='completed'&&a.startedAt;}).map(function(a){return {id:String(a.clientRecordId||a.id||''),datum:String(a.startedAt).slice(0,10),sport:a.sportId,a:a};}).filter(function(x){return x.id;});},[]);}
   var SPORT={running:'Lauf',cycling:'Radfahrt',swimming:'Schwimmeinheit',gym:'Krafteinheit',strength:'Krafteinheit',mobility:'Mobilitätseinheit',hiking:'Wanderung',walking:'Spaziergang'};
@@ -148,8 +151,8 @@
   function sammle(grund){
     if(O.hydrating||document.documentElement.classList.contains('orvia-gated'))return;var d=lies(),h=R.tag(new Date()),E=[],k=konto();
     var A=einheiten(),na=R.neueEinheiten(d.merk.akt,A,h);d.merk.akt=na.bekannt;
-    na.neu.forEach(function(x){var s=SPORT[x.sport]||'Einheit',v=still(function(){return activityDetailViewModel(x.a);},{})||{};E.push({kat:'aktivitaet',ref:x.id,einheit:x.id,titel:'Neue Einheit: '+(v.title||s),text:[v.distanceLabel,v.durationLabel].filter(Boolean).join(' · ')||'Sieh dir deine Auswertung an.',ziel:{art:'einheit',aktivitaet:x.id}});
-      if(x.a.source!=='manual'&&!still(function(){return x.a.summary.rpe;},null)&&x.datum>=R.plus(h,-1))E.push({kat:'nachbericht',ref:x.id,einheit:x.id,titel:'Wie war deine Einheit?',text:'Halte kurz fest, wie anstrengend sie sich angefühlt hat.',ziel:{art:'einheit',aktivitaet:x.id}});});
+    na.neu.forEach(function(x){var s=SPORT[x.sport]||'Einheit',v=still(function(){return activityDetailViewModel(x.a);},{})||{};E.push({kat:'aktivitaet',ref:x.id,einheit:x.id,titel:'Neue Einheit: '+(v.title||s),text:[v.distanceLabel,v.durationLabel].filter(Boolean).join(' · ')||'Sieh dir deine Auswertung an.',ziel:auswertungsZiel(x.id)});
+      if(x.a.source!=='manual'&&!still(function(){return x.a.summary.rpe;},null)&&x.datum>=R.plus(h,-1))E.push({kat:'nachbericht',ref:x.id,einheit:x.id,titel:'Wie war deine Einheit?',text:'Halte kurz fest, wie anstrengend sie sich angefühlt hat.',ziel:auswertungsZiel(x.id)});});
     var M=still(function(){return gmAchievements().medals.map(function(m){return {id:(m.ladderId||m.label)+'|'+m.step,datum:m.date,titel:m.title,m:m};});},null);
     if(M){var nm=R.neueErfolge(d.merk.med,M,h),hoch={};d.merk.med=nm.bekannt;nm.neu.forEach(function(m){var l=m.m.ladderId||m.m.label;if(!hoch[l]||m.m.step>hoch[l].m.step)hoch[l]=m;});nm.neu.filter(function(m){return hoch[m.m.ladderId||m.m.label]===m;}).forEach(function(m){var a=na.neu.filter(function(x){return x.datum===m.datum;})[0]||na.neu[0];E.push({kat:'erfolg',ref:m.id,einheit:a?a.id:undefined,gruppe:'med-'+m.datum,titel:'Neue Medaille',kurz:m.titel,text:m.titel+'. Sie hängt jetzt im Basecamp.',ziel:{art:'medaillen'}});});}
     var B=R.planBild(planTage().slice(0,7)),w=still(function(){return planLocalDateForIndex(0);},''),selbst=grund==='nutzer'||(O.weg&&O.weg.seite==='plan')||!!$('.sheet.on,.orvia-sheet,dialog[open]');

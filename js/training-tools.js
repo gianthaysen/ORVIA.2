@@ -181,11 +181,14 @@
   function iv(it) { var m = /(\d+)\s*[×x]\s*(\d+)\s*min/.exec(String(it.d || '')); return m ? { n: +m[1], m: +m[2] } : null; }
   function kindOf(it) { if (it.race) return 'race'; var k = unitKind(it), D = O.weekPlanDesigner; return k === 'interval' || k === 'tempo' ? 'hard' : k === 'bike' ? (iv(it) || it.kind === 'bike_hard' ? 'bike_hard' : 'bike') : k === 'gym' ? (D && D.isLegHeavy(it) ? 'gym_leg' : 'gym') : k; }
   function minutesOf(it, off) {
-    if (it.race) return null; if (it.t === 'Laufen') { var k = runUnitKm(it, off), p = easyPace(); return k > 0 && p ? Math.round(k * p / 60) : null; }
+    if (it.race) return null; if (it.dauer > 0) return it.dauer; if (it.t === 'Laufen') { var k = runUnitKm(it, off), p = easyPace(); return k > 0 && p ? Math.round(k * p / 60) : null; }
     var v = it.t === 'Rad' && iv(it); if (v) return 25 + v.n * v.m + (v.n - 1) * v.m; if (it.t === 'Schwimmen') { var m = /(\d{3,5})\s*m\b/.exec(String(it.d || '').replace(/(\d)\.(\d{3})/g, '$1$2')); return m ? Math.round(m[1] * swimPace() / 6000) + 5 : null; }
     var d = /(\d+)\s*min/.exec(String(it.d || '')); return d && !/\d\s*[–-]\s*\d+\s*(h|min)/.test(it.d) ? +d[1] : null;
   }
   function shorten(it, n, off) {
+    if (it.dauer > 0) { var A = it.ablauf, F = A ? A.reduce(function (x, y) { return x + y.n * (y.reps || 1); }, 0) - n : 0, o0 = Object.assign({}, it, { dauer: n, d: n + ' min' });
+      /* Gekuerzt wird der laengste Abschnitt. Bleibt davon zu wenig, entfaellt der Ablauf statt falsch zu stehen. */
+      if (A) { var g = A.reduce(function (b, x, i) { return x.n * (x.reps || 1) > A[b].n * (A[b].reps || 1) ? i : b; }, 0); if ((A[g].reps || 1) === 1 && A[g].n - F >= 10) o0.ablauf = A.map(function (x, i) { return i === g ? Object.assign({}, x, { n: x.n - F }) : x; }); else delete o0.ablauf; } return o0; }
     if (it.t === 'Laufen') return Object.assign({}, it, { fitKm: Math.max(1, Math.floor(n * 60 / easyPace() * 10) / 10) });
     if (it.t === 'Schwimmen') return Object.assign({}, it, { d: '~' + Math.max(200, Math.floor((n - 5) * 6000 / swimPace() / 50) * 50) + ' m' });
     var v = it.t === 'Rad' && iv(it); if (v) { var r = Math.floor((n - 25 + v.m) / (2 * v.m)); return r >= 2 ? Object.assign({}, it, { d: r + '×' + v.m + ' min' }) : Object.assign({}, it, { l: 'Easy Z2', d: n + ' min', kind: 'bike' }); }
@@ -193,7 +196,7 @@
   }
   function fitWeek(days, off, ti, w, done) {
     try {
-      delete fitNotes[off]; if (!O.timeFit || !O.weekWishes || !Array.isArray(days) || days.length !== 7) return days; var cfg = O.profileModel.effectiveTrainingConfig(PROFILE), c = ctx(cfg), X = PROFILE.timeDays || {}, lock = {}, limit = c.maxMin.map(function (m, i) { var k = dkey(i - ti + 7 * off); return X[k] != null ? X[k] : m; });
+      delete fitNotes[off]; if (!O.timeFit || !O.weekWishes || !Array.isArray(days) || days.length !== 7) return days; var cfg = O.profileModel.effectiveTrainingConfig(PROFILE), c = ctx(cfg), X = PROFILE.timeDays || {}, lock = {}, limit = c.maxMin.map(function (m, i) { var k = dkey(i - ti + 7 * off); return X[k] != null ? X[k] : m; }), KG = O.kiPlan && O.kiPlan.grenzen(off); if (KG) limit = limit.map(function (m, i) { return KG[i] != null ? KG[i] : m; });
       if (off === 0) for (var i = 0; i <= ti; i++) { var k = dkey(i - ti); if (i < ti || (days[i] || []).some(function (it) { return it && done && done['po:' + k + ':' + it.id]; })) lock[i] = 1; }
       if (!limit.some(function (x) { return x > 0; })) return days; var W = { off: 5000, cap: 4000, same: 3000, two: 3000, gap: 2000, legs: 1500, chain: 1500 };
       var r = O.timeFit.fit(days, { limit: limit, lock: lock, off: c.off, cap: c.cap, phase: w && w.phase, kind: kindOf, minutes: function (it) { return minutesOf(it, off); }, shorten: function (it, n) { return shorten(it, n, off); }, easyLabel: _uiT('ui.z2_dauerlauf'),
@@ -218,5 +221,5 @@
   /* Hinweis im Plan-Editor, wenn eine von Hand gewaehlte Lage gegen eine Belastungsregel steht. Nichts wird verboten. */
   function editNote(plan) { try { var c = ctx(O.profileModel.effectiveTrainingConfig(PROFILE)), k = O.weekWishes.check(plan, c).filter(function (x) { return x !== 'muscle'; }); return k.length ? '<div class="mini-note" role="status">' + icon('info', 'xs') + '<div>' + E(T('verschoben', { g: k.map(function (x) { return T('g_' + x); }).join(', ') })) + '</div></div>' : ''; } catch (_) { return ''; } }
 
-  O.trainingTools = { VERSION: 'training-tools@3', checkUnit: checkUnit, useSets: useSets, fitWeek: fitWeek, fitHtml: fitHtml, fitUnitHtml: fitUnitHtml, dayTime: dayTime, take: take, sync: sync, gymHtml: gymHtml, assign: assign, editSet: editSet, template: template, templateOf: templateOf, templateOptions: templateOptions, useTemplate: useTemplate, ftp: ftp, ftpNow: ftpNow, bikePlan: bikePlan, bikeHtml: bikeHtml, remember: remember, zwift: zwift, wish: wish, arrange: arrange, unmetHtml: unmetHtml, editNote: editNote, _raw: raw };
+  O.trainingTools = { VERSION: 'training-tools@3', checkUnit: checkUnit, useSets: useSets, fitWeek: fitWeek, fitHtml: fitHtml, fitUnitHtml: fitUnitHtml, dayTime: dayTime, take: take, sync: sync, gymHtml: gymHtml, assign: assign, editSet: editSet, template: template, templateOf: templateOf, templateOptions: templateOptions, useTemplate: useTemplate, ftp: ftp, ftpNow: ftpNow, bikePlan: bikePlan, bikeHtml: bikeHtml, remember: remember, zwift: zwift, wish: wish, arrange: arrange, unmetHtml: unmetHtml, editNote: editNote, _raw: raw, _minuten: minutesOf, _kuerzen: shorten, _art: kindOf, _ctx: ctx, _tempo: easyPace };
 })();

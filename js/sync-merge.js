@@ -69,6 +69,8 @@
       }
       out[k] = _clone(remoteNewer ? b : a);
     });
+    /* v8-545: Einzelne Mengen (Protein, Flüssigkeit …) sind ein Protokoll. Zusätze beider Geräte bleiben, die Tagessumme folgt daraus. */
+    if (_obj(l.nahrung) || _obj(r.nahrung)) { try { out = (O.ernaehrung || require('./ernaehrung.js')).mische(l, r, out); } catch (e) { /* ohne Modul bleibt der bisherige Abgleich */ } }
     return out;
   }
 

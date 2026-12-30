@@ -67,7 +67,7 @@ for (guard = 0; tot(i) > L && guard < 4; guard++) {
     for (i = l.length - 1; i >= 0 && est(l) > target; i--) while (l[i].sets > 2 && est(l) > target) l[i].sets--;
     while (l.length > 2 && est(l) > target) l.pop(); return l;
   }
-  var api = { VERSION: 'time-fit@1', fit: fit, trimGym: trimGym, RANK: K };
+  var api = { VERSION: 'time-fit@1', fit: fit, trimGym: trimGym, RANK: K, mindest: function (k) { return (K[k] || K.other)[1]; } };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.ORVIA.timeFit = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

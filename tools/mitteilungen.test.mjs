@@ -6,7 +6,7 @@ const ok=(b,t)=>{n++;if(!b){f++;console.log('FEHLER',t)}}
 const J=(s)=>new Date(s),E=(x={})=>{const e=R.vorgabe();e.an=true;e.diskret=false;Object.assign(e,x);return e}
 const plan=[{id:'u1',datum:'2026-12-29',titel:'Lockerer Dauerlauf'},{id:'u2',datum:'2026-12-30',titel:'Kraft',erledigt:true},{id:'u3',datum:'2026-12-31',titel:'Intervalle',abgesagt:true}]
 const P=(e,x={})=>R.plane({jetzt:J('2026-12-29T09:00'),einst:e,konto:'A',plan,...x})
-ok(R.KAT.length===20,'20 Kategorien');ok(P(R.vorgabe()).length===0,'ohne Einwilligung nichts geplant')
+ok(R.KAT.length===21,'21 Kategorien');ok(P(R.vorgabe()).length===0,'ohne Einwilligung nichts geplant')
 {const e=R.vorgabe();ok(e.an===false&&e.gefragt===false,'kein ungefragter Dialog');ok(e.diskret===true,'diskret als Vorgabe')}
 {const l=P(E());ok(l.filter(x=>x.kat==='training').length===1,'nur offene Einheit');ok(l[0].zeit==='17:00'&&l[0].ziel.einheit==='u1'&&l[0].ziel.datum==='2026-12-29','Vorlauf und Ziel');ok(!/Minuten/.test(l[0].text),'absolute Uhrzeit')}
 {const e=E({diskret:true}),l=P(e);ok(l.every(x=>x.titel==='ORVIA'&&!/lauf|kraft/i.test(x.text)),'diskrete Vorschau')}
@@ -59,6 +59,12 @@ const S=(e,t,x={})=>R.plane({jetzt:J(t),einst:e,konto:'A',plan:[],...x})
  const c=E();c.kat.checkin.kanal='sofort';const k={[R.ausSchluessel('checkin',T)]:1},l=S(c,T+'T05:00',{ausgelassen:k}).filter(x=>x.kat==='checkin');ok(l.length===6&&!l.some(x=>x.datum===T),'Check-in nur heute ausgelassen');
  const g=S(E(),T+'T08:00',{plan:P2,ausgelassen:aus}).filter(x=>x.kat==='training'&&x.datum===T);ok(g.length===1&&g[0].titel==='Rad','gemeinsame Erinnerung ohne die ausgelassene Einheit')}
 ok(JSON.stringify(R.einst({zeiten:{regel:{'9|x|0':'08:00','1|Rad|0':'25:00','2|Rad|0':'08:00'},tag:{'morgen|x|0':'08:00','2026-12-29|Rad|0':'09:15'},boese:1}}).zeiten)==='{"regel":{"2|Rad|0":"08:00"},"tag":{"2026-12-29|Rad|0":"09:15"}}','kaputte Uhrzeiten fallen weg')
+// Folgewoche: Freitag fragt, Sonntag nur solange offen, nie ohne Einwilligung
+{const e=E();e.kat.folgewoche.kanal='sofort';const p=(t,o)=>R.plane({jetzt:J(t),einst:e,konto:'A',plan:[],folgeOffen:o}).filter(x=>x.kat==='folgewoche'),l=p('2026-12-29T12:00',['2027-01-04']);
+ok(l.length===2&&l[0].datum==='2027-01-01'&&l[1].datum==='2027-01-03'&&l.every(x=>x.zeit==='18:00'&&x.ziel.art==='woche-planen'&&x.ziel.datum==='2027-01-04'),'Folgewoche Freitag und Sonntag')
+ok(!p('2026-12-29T12:00',[]).length&&!p('2026-12-29T12:00').length,'bestätigte Folgewoche: keine Frage');ok(p('2027-01-02T09:00',['2027-01-04']).length===1,'nach Freitag nur noch Sonntag')
+ok(R.vorgabe().kat.folgewoche.kanal==='aus','Folgewoche ist zunächst aus');const d=E();d.diskret=true;d.kat.folgewoche.kanal='sofort';ok(R.plane({jetzt:J('2026-12-29T12:00'),einst:d,konto:'A',plan:[],folgeOffen:['2027-01-04']}).every(x=>x.titel==='ORVIA'),'diskret: nichts Inhaltliches auf dem Sperrbildschirm')
+ok(R.pruefeZiel({art:'auswertung',aktivitaet:'a-1'}).aktivitaet==='a-1'&&R.pruefeZiel({art:'auswertung',aktivitaet:'<b>'}).aktivitaet===undefined,'Ziel Auswertung wird geprüft')}
 // Sommerzeit und Reisen: jeder Lauf in eigener Zeitzone
 if(!process.env.KIND){for(const z of ['Europe/Berlin','America/New_York','Asia/Tokyo','Pacific/Auckland']){const r=spawnSync(process.execPath,[new URL(import.meta.url).pathname],{env:{...process.env,TZ:z,KIND:'1'},encoding:'utf8'});ok(r.status===0,'Zeitzone '+z+' '+r.stdout)}}
 else{for(const t of ['2026-03-28','2026-03-29','2026-10-24','2026-10-25','2026-03-07','2026-03-08','2026-11-01']){const e=E();e.kat.morgen.kanal='sofort';const l=R.plane({jetzt:J(t+'T05:00'),einst:e,konto:'A',plan:[]}).filter(x=>x.kat==='morgen');ok(l.length===7&&l.every(x=>x.zeit==='07:15')&&new Set(l.map(x=>x.datum)).size===7,'Zeitumstellung '+t)}}

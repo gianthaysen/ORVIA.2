@@ -76,8 +76,57 @@
       metric: 'maxSingle', sport: 'swimming' },
     { id: 'gym_sessions', label: 'Krafteinheiten', unit: '', icon: 'dumbbell',
       steps: [10, 25, 50, 100, 200],
-      metric: 'countSport', sport: 'gym' }
+      metric: 'countSport', sport: 'gym' },
+    /* v8-545 (Auftrag 30.12.): weitere Stufen aus derselben Logik. Kennungen sind dauerhaft, Schwellen übliche Marken. */
+    { id: 'ride_total_km', label: 'Radkilometer gesamt', unit: ' km', icon: 'activity',
+      steps: [250, 500, 1000, 2500, 5000], metric: 'sumAll', sport: 'cycling' },
+    { id: 'swim_total_km', label: 'Schwimmkilometer gesamt', unit: ' km', icon: 'activity',
+      steps: [5, 10, 25, 50, 100], metric: 'sumAll', sport: 'swimming' },
+    { id: 'active_weeks', label: 'Aktive Wochen', unit: ' Wo.', icon: 'calendar',
+      steps: [4, 12, 26, 52, 104], metric: 'activeWeeks', sport: null },
+    { id: 'tri_weeks', label: 'Wochen mit Laufen, Rad und Schwimmen', unit: ' Wo.', icon: 'calendar',
+      steps: [1, 4, 12, 26], metric: 'triWeeks', sport: null },
+    { id: 'strength_gain', label: 'Kraftfortschritt bei derselben Übung', unit: ' %', icon: 'dumbbell',
+      steps: [10, 25, 50, 100], metric: 'strengthGain', sport: 'gym' }
   ];
+  /* Bedingung in Worten, sichtbar an der Medaille */
+  var BEDINGUNG = {
+    maxSingle: 'Eine einzelne abgeschlossene Einheit mit mindestens dieser gemessenen Distanz.',
+    maxWeekSum: 'Gemessene Distanzen einer Kalenderwoche (Montag bis Sonntag) zusammen.',
+    count: 'Abgeschlossene Einheiten aller Sportarten.', countSport: 'Abgeschlossene Einheiten dieser Sportart.',
+    weekStreak: 'Wochen in Folge mit mindestens drei abgeschlossenen Einheiten.',
+    sumAll: 'Alle gemessenen Distanzen dieser Sportart zusammen.',
+    activeWeeks: 'Kalenderwochen mit mindestens einer abgeschlossenen Einheit.',
+    triWeeks: 'Kalenderwochen mit mindestens je einer Einheit Laufen, Radfahren und Schwimmen.',
+    strengthGain: 'Schwerster Arbeitssatz mit mindestens fünf Wiederholungen, verglichen mit deinem ersten bei derselben Übung und Ausführung. Aufwärmsätze zählen nicht.'
+  };
+  LADDERS.forEach(function (l) { l.bedingung = BEDINGUNG[l.metric]; });
+  /* Kraft: nur dieselbe Übung und Ausführung, nur echte Sätze mit Gewicht. Ergibt je Tag die bisher größte Steigerung in Prozent.
+     Der Ausgangswert ist der erste Trainingstag der Übung. Körpergewichtsübungen ohne Zusatzlast lassen sich so nicht vergleichen und fehlen. */
+  function strengthMarks(acts) {
+    var erst = {}, best = 0, marks = [];
+    acts.filter(function (a) { return normSport(a.sportId) === 'gym' && Array.isArray(a.workoutSnapshot); })
+      .slice().sort(function (a, b) { return String(a.startedAt) < String(b.startedAt) ? -1 : 1; }).forEach(function (a) {
+        var tag = {};
+        a.workoutSnapshot.forEach(function (u) {
+          if (!u) return; var n = u.exerciseId || u.id || u.name || u.exerciseName; if (!n) return;
+          var k = [n, u.variant || '', u.equipment || ''].join('|');
+          (u.sets || []).forEach(function (s) {
+            if (!s || s.done === false || s.warmup || /warm/i.test(s.type || s.setType || '')) return;
+            var kg = num(s.weightKg) != null ? num(s.weightKg) : num(s.weight), w = num(s.reps);
+            if (kg > 0 && kg < 600 && w >= 5 && !(tag[k] >= kg)) tag[k] = kg;
+          });
+        });
+        var d = dayOf(a);
+        Object.keys(tag).forEach(function (k) {
+          if (!erst[k]) { erst[k] = { kg: tag[k], day: d }; return; }
+          if (erst[k].day === d) { erst[k].kg = Math.max(erst[k].kg, tag[k]); return; }   /* zwei Einheiten am ersten Tag: der schwerere Satz ist der Anfang */
+          var p = Math.floor((tag[k] / erst[k].kg - 1) * 100 + 1e-6);
+          if (p > best) { best = p; marks.push({ day: d, v: p, id: a.id || a.clientRecordId || null }); }
+        });
+      });
+    return { value: best, marks: marks };
+  }
 
   /* activities: vereinheitlichte kanonische Liste (Server > lokal > Legacy,
      bereits dedupliziert). Nur abgeschlossene Einheiten zaehlen. */
@@ -99,16 +148,24 @@
       var day = dayOf(a);
       var km = distanceKm(a), kmSum = km;
       if (distOf) { var dd = distOf(a); if (dd && dd.handled) { km = dd.single; kmSum = dd.sum; if (dd.day) day = dd.day; } }
-      (per[sp] = per[sp] || []).push({ day: day, km: km, kmSum: kmSum });
+      (per[sp] = per[sp] || []).push({ day: day, km: km, kmSum: kmSum, id: a.id || a.clientRecordId || null });
       var wk = weekKey(day);
       if (wk) {
-        var w = weeks[wk] = weeks[wk] || { count: 0, km: {} };
-        w.count++;
+        var w = weeks[wk] = weeks[wk] || { count: 0, km: {}, sp: {} };
+        w.count++; w.sp[sp] = 1;
         if (kmSum != null) w.km[sp] = (w.km[sp] || 0) + kmSum;
       }
     });
 
     function measure(l) {
+      if (l.metric === 'activeWeeks' || l.metric === 'triWeeks') {
+        var wl = Object.keys(weeks).sort().filter(function (k) { var s = weeks[k].sp; return l.metric === 'activeWeeks' || (s.running && s.cycling && s.swimming); });
+        return { value: wl.length, dateForStep: function (s) { return wl.length >= s ? wl[s - 1] : null; } };
+      }
+      if (l.metric === 'strengthGain') {
+        var sg = strengthMarks(acts), hit = function (s) { for (var i = 0; i < sg.marks.length; i++) if (sg.marks[i].v >= s) return sg.marks[i]; return null; };
+        return { value: sg.value, dateForStep: function (s) { var h = hit(s); return h && h.day; }, belegForStep: function (s) { var h = hit(s); return h && h.id; } };
+      }
       if (l.metric === 'count') {
         /* Datum der Stufe = Tag der n-ten Einheit (chronologisch). */
         var days = acts.map(dayOf).sort();
@@ -120,12 +177,12 @@
         var rows2 = (per[l.sport] || []).filter(function (x) { return x.kmSum != null; })
           .slice().sort(function (a, b) { return a.day < b.day ? -1 : 1; });
         var run2 = 0, marks = [];
-        rows2.forEach(function (x) { run2 += x.kmSum; marks.push({ day: x.day, sum: run2 }); });
+        rows2.forEach(function (x) { run2 += x.kmSum; marks.push({ day: x.day, sum: run2, id: x.id }); });
         return { value: Math.round(run2 * 10) / 10,
           dateForStep: function (s) {
             for (var i = 0; i < marks.length; i++) if (marks[i].sum + 1e-9 >= s) return marks[i].day;
             return null;
-          } };
+          }, belegForStep: function (s) { for (var i = 0; i < marks.length; i++) if (marks[i].sum + 1e-9 >= s) return marks[i].id; return null; } };
       }
       /* Einheitenzahl EINER Sportart (das bestehende 'count' zaehlt sportuebergreifend). */
       if (l.metric === 'countSport') {
@@ -141,7 +198,7 @@
           dateForStep: function (s) {
             for (var i = 0; i < sorted.length; i++) if (sorted[i].km + 1e-9 >= s) return sorted[i].day;
             return null;
-          } };
+          }, belegForStep: function (s) { for (var i = 0; i < sorted.length; i++) if (sorted[i].km + 1e-9 >= s) return sorted[i].id; return null; } };
       }
       if (l.metric === 'maxWeekSum') {
         var rows = Object.keys(weeks).sort().map(function (wk) { return { wk: wk, km: weeks[wk].km[l.sport] || 0 }; });
@@ -175,7 +232,7 @@
       var m = measure(l);
       var next = null, achieved = [];
       l.steps.forEach(function (s) {
-        if (m.value + 1e-9 >= s) achieved.push({ step: s, date: m.dateForStep(s) });
+        if (m.value + 1e-9 >= s) achieved.push({ step: s, date: m.dateForStep(s), beleg: m.belegForStep ? m.belegForStep(s) : null });
         else if (next == null) next = s;
       });
       var last = achieved.length ? achieved[achieved.length - 1] : null;
@@ -188,7 +245,8 @@
       });
       achieved.forEach(function (a2) {
         medals.push({ ladderId: l.id, icon: l.icon, label: l.label,
-          step: a2.step, unit: l.unit, date: a2.date,
+          step: a2.step, unit: l.unit, date: a2.date, beleg: a2.beleg, bedingung: l.bedingung, woche: /[wW]eek/.test(l.metric),
+          next: l.steps[l.steps.indexOf(a2.step) + 1] || null, current: m.value,
           title: l.label + ': ' + (a2.step % 1 ? a2.step.toFixed(1).replace('.', ',') : a2.step) + l.unit });
       });
     });

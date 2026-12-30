@@ -1,0 +1,82 @@
+/* ORVIA v8-545 */
+/* ------------------------------------------------------------ Einklappbare Karten auf Heute: eine Fläche, Kopf klappt, Inhalt und „Details" öffnen */
+#tab-heute.hm-seite .hm-karte{border-radius:26px;border:1px solid var(--glas-linie,#ffffff2e);background:linear-gradient(150deg,#ffffff21,#ffffff12);box-shadow:inset 0 1px 0 #ffffff1a;overflow:hidden}
+.hm-kopf{margin:0!important;font:inherit!important}
+.hm-klapp{all:unset;box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:56px;padding:12px 16px 10px 18px;cursor:pointer;color:#f6f3ec;-webkit-tap-highlight-color:transparent}
+.hm-klapp:focus-visible{outline:2px solid var(--gold);outline-offset:-3px;border-radius:26px}
+.hm-klapp>span{font:400 21px/1.2 var(--anzeige,Newsreader,serif);min-width:0}.hm-klapp small{display:none;font:450 14px/1.35 Inter,system-ui,sans-serif;color:#d3cdc2;margin-top:3px}
+.hm-karte.zu .hm-klapp small{display:block}.hm-karte.zu .hm-klapp{padding-bottom:13px}
+.hm-pf{width:20px;height:20px;flex:none;fill:none;stroke:#d9c9a8;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;transform:rotate(180deg);transition:transform .24s ease}.hm-karte.zu .hm-pf{transform:none}
+#tab-heute.hm-seite .hm-inhalt[hidden]{display:none!important}
+#tab-heute.hm-seite .hm-inhalt>:is(.card,.kcard,.sect,div,section){margin:0!important;border:0!important;box-shadow:none!important;background:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;border-radius:0!important}
+html[data-orbit][data-orbit] body #tab-heute.hm-seite .hm-inhalt :is(.card,.kcard,.simplecard){margin:0!important;border:0!important;box-shadow:none!important;background:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;border-radius:0!important}
+html[data-orbit][data-orbit] body #tab-heute.hm-seite .hm-inhalt>:is(.card,.kcard){padding:0 18px 16px!important}html[data-orbit][data-orbit] body #tab-heute.hm-seite .hm-inhalt>.kcard+.kcard{border-top:1px solid #ffffff1c!important;padding-top:14px!important}
+/* Der Name steht schon im Kopf der Karte */
+#tab-heute.hm-seite :is([data-mod=vitals],[data-mod=vitalsFull],[data-mod=stress],[data-mod=goal],[data-mod=readinessPro],[data-mod=pain]) .hm-inhalt :is(.ctitle,.gg-kicker,.eyebrow):not(:has(button)){display:none!important}
+.hm-detail{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;min-height:44px;font:600 15px/1.2 Inter,system-ui,sans-serif;color:var(--gold);cursor:pointer}.hm-detail:focus-visible{outline:2px solid var(--gold);outline-offset:3px;border-radius:8px}
+/* Belastung */
+.bl{padding:0 18px 6px!important}.bl-satz{margin:0;font:400 19px/1.3 var(--anzeige,Newsreader,serif);color:#f6efe2}.bl-satz.warn{color:#ffd3a1}.bl-satz .ic{vertical-align:-2px}
+.bl-band{position:relative;height:6px;border-radius:3px;margin:16px 0 0;background:linear-gradient(90deg,#ffffff2b,#ecc98c)}.bl-band i{position:absolute;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:#fff7e8;box-shadow:0 0 0 3px #0d1016}
+.bl-enden{display:flex;justify-content:space-between;font:450 13px/1.3 Inter,system-ui,sans-serif;color:#cfc8bb;margin-top:8px}
+.bl-werte{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:14px 0 0}.bl-werte div{display:flex;flex-direction:column-reverse}.bl-werte dd{margin:0;font:380 27px/1.1 var(--anzeige,Newsreader,serif);font-variant-numeric:lining-nums tabular-nums;color:#fffaf0}.bl-werte dt{font:600 13px/1.3 Inter,system-ui,sans-serif;color:#e8e1d4;margin-top:3px}.bl-werte dt small{display:block;font-weight:450;color:#cfc8bb}
+.bl-quelle{margin:12px 0 0;font:450 13px/1.45 Inter,system-ui,sans-serif;color:#cfc8bb}
+/* Energie und Ernährung */
+.nk{padding:0 18px 6px!important}.nk-z{all:unset;box-sizing:border-box;position:relative;display:grid;grid-template-columns:1fr auto;align-items:center;gap:0 12px;width:100%;min-height:54px;padding:8px 0 10px;border-top:1px solid #ffffff1c;cursor:pointer;color:#f6f3ec}.nk-z:first-child{border-top:0}.nk-z:focus-visible{outline:2px solid var(--gold);outline-offset:2px;border-radius:8px}
+.nk-z>span{font:500 16px/1.3 Inter,system-ui,sans-serif}.nk-z b{font:380 19px/1.2 var(--anzeige,Newsreader,serif);font-variant-numeric:lining-nums tabular-nums;text-align:right}.nk-z b small{display:block;font:450 13px/1.3 Inter,system-ui,sans-serif;color:#cfc8bb}.nk-z b.leer{font:450 14px/1.3 Inter,system-ui,sans-serif;color:#d8d1c4}
+.nk-b{position:absolute;left:0;right:0;bottom:4px;height:3px;border-radius:2px;background:#ffffff1f;overflow:hidden}.nk-b i{display:block;height:100%;background:var(--gold);border-radius:2px}
+.nk-los{display:flex;flex-wrap:wrap;gap:0 24px;padding-top:4px}
+/* Mengen eintragen und Verlauf */
+#nahrungSheet .wert-zeile input{all:unset;flex:1;min-width:0;font:360 54px/1.1 var(--anzeige);letter-spacing:-.02em;font-variant-numeric:lining-nums tabular-nums;color:#fffaf0;-webkit-user-select:text;user-select:text}#nahrungSheet .wert-zeile input::placeholder{color:#ffffff66;font-size:28px}
+.nf-ein{display:flex;gap:4px;align-self:center}.nf-ein button{min-width:52px;min-height:44px;border-radius:22px;border:1px solid #ffffff2b;background:none;color:#e6dbc9;font:560 16px Inter,system-ui}.nf-ein button[aria-pressed=true]{background:#ecc98c;border-color:#ecc98c;color:#1d1609}
+.nf-zeit{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:12px}.nf-zeit label:only-child{grid-column:1/-1}.nf-zeit label{min-width:0}
+/* Datum und Uhrzeit bleiben in der Karte. Safari gibt diesen Feldern sonst eine eigene Mindestbreite. */
+:is(#wertSheet,#nahrungSheet) input:is([type=date],[type=time]){-webkit-appearance:none;appearance:none;display:block;box-sizing:border-box;width:100%;min-width:0;max-width:100%;min-height:48px;margin:6px 0 0;padding:0 12px;border-radius:16px;border:1px solid #ffffff2b;background:#ffffff1a;color:#fffaf0;font:500 17px/46px Inter,system-ui;text-align:left;color-scheme:dark}
+:is(#wertSheet,#nahrungSheet) input::-webkit-date-and-time-value{text-align:left;margin:0}
+.nf-gross{margin:0;font:400 19px/1.2 var(--kursiv);color:#e6dbc9}.nf-gross strong{font:360 50px/1 var(--anzeige);letter-spacing:-.02em;font-variant-numeric:lining-nums tabular-nums;color:#fffaf0}.nf-gross span{font:450 14px/1.4 Inter,system-ui;color:#d9d1c4}
+.wert-liste>div:has(.nf-weg){grid-template-columns:1fr auto auto}.nf-weg{min-height:44px;padding:0 0 0 8px;border:0;background:none;color:#e8c78f;font:560 14px Inter,system-ui;cursor:pointer}
+.nf-link{min-height:44px;padding:0;border:0;background:none;color:var(--gold);font:600 15px/1.35 Inter,system-ui;text-align:left;cursor:pointer}
+.nf-zeilen button{all:unset;box-sizing:border-box;display:grid;grid-template-columns:1fr auto;align-items:center;gap:12px;width:100%;min-height:56px;border-top:1px solid #ffffff1f;cursor:pointer;font:500 16px/1.3 Inter,system-ui}.nf-zeilen b{font:380 20px/1.2 var(--anzeige);text-align:right;font-variant-numeric:lining-nums tabular-nums}.nf-zeilen b.leer{font:450 14px/1.3 Inter,system-ui}.nf-zeilen small{display:block;font:450 13px/1.3 Inter,system-ui;color:#cfc8bb}
+.hm-fehler{flex-basis:100%;margin:6px 4px 0;font:560 14px/1.35 Inter,system-ui;color:#ffb39a}
+/* Hell */
+html[data-theme=light] #tab-heute.hm-seite .hm-karte{background:#fff;border-color:#0000001a}
+html[data-theme=light] :is(.hm-klapp,.bl-satz,.bl-werte dd,.nk-z,.nf-gross strong,.nf-zeilen button,#nahrungSheet .wert-zeile input,#nahrungSheet .wert-liste span){color:#1b1d22}
+html[data-theme=light] :is(.hm-klapp small,.bl-enden,.bl-werte dt,.bl-werte dt small,.bl-quelle,.nk-z b small,.nk-z b.leer,.nf-gross,.nf-gross span,.nf-zeilen small,#nahrungSheet :is(label,.wert-da,.wert-liste small),.nf-ein button){color:#565a63}
+html[data-theme=light] :is(.hm-detail,.nf-weg,.nf-link){color:#7a5412}html[data-theme=light] .bl-satz.warn{color:#8a3d0a}html[data-theme=light] :is(.nk-z,.nf-zeilen button){border-color:#0000001a}html[data-theme=light] .nk-b{background:#0000001c}html[data-theme=light] .bl-band{background:linear-gradient(90deg,#00000024,#b98a3c)}html[data-theme=light] .bl-band i{background:#1b1d22;box-shadow:0 0 0 3px #fff}
+html[data-theme=light] :is(#wertSheet,#nahrungSheet) input:is([type=date],[type=time]){background:#0000000a;border-color:#00000026;color:#1b1d22;color-scheme:light}html[data-theme=light] .hm-fehler{color:#a5351a}
+@media(prefers-reduced-motion:reduce){.hm-pf{transition:none}}
+/* Woche: Tag klappt inline auf */
+#tab-heute .sun-head small{font:450 14px/1.3 Inter,system-ui;color:#d3cdc2;letter-spacing:0}#tab-heute .sun-tag{margin:10px 0 0;padding:12px 18px 6px;border-radius:22px;border:1px solid var(--glas-linie,#ffffff2e);background:#ffffff14}#tab-heute .sun-tag[hidden]{display:none}#tab-heute .sun-tag p{margin:0 0 4px;font:600 14px/1.3 Inter,system-ui;color:#ecd6ab}#tab-heute .sun-tag p.frei{font-weight:450;color:#ded8cc;padding-bottom:8px}
+#tab-heute .sun-tag button{all:unset;box-sizing:border-box;display:grid;gap:2px;width:100%;min-height:52px;align-content:center;border-top:1px solid #ffffff1c;cursor:pointer}#tab-heute .sun-tag p+button{border-top:0}#tab-heute .sun-tag b{font:400 19px/1.2 var(--anzeige,Newsreader,serif)}#tab-heute .sun-tag small{font:450 14px/1.3 Inter,system-ui;color:#d3cdc2}#tab-heute .sun-days button[aria-expanded=true]:not([aria-current]){background:#ffffff24}
+html[data-theme=light] #tab-heute .sun-tag{background:#fff;border-color:#0000001a}html[data-theme=light] #tab-heute :is(.sun-tag small,.sun-head small,.sun-tag p.frei){color:#565a63}html[data-theme=light] #tab-heute .sun-tag p{color:#7a5412}html[data-theme=light] #tab-heute .sun-tag button{border-color:#0000001a}
+/* Training: weitere Einheiten des Tages */
+#tab-heute .focus-list>summary{min-height:44px;display:flex;align-items:center;font:560 15px/1.3 Inter,system-ui;color:var(--gold);cursor:pointer;list-style:none}#tab-heute .focus-list>summary::-webkit-details-marker{display:none}
+/* Eintragen steht unten und ist nicht die Hauptaktion */
+#tab-heute.hm-seite #modules>.eintragen{order:799;margin:0 0 12px!important;background:#ffffff14;border:1px solid var(--glas-linie,#ffffff2e);color:#f6f3ec;font-weight:600}html[data-theme=light] #tab-heute.hm-seite #modules>.eintragen{background:#fff;color:#1b1d22;border-color:#0000001a}
+#tab-heute .hero-right .orb-fold .reco{margin:8px 0 0!important;padding:0!important;border:0!important;background:none!important;box-shadow:none!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+#tab-heute.hm-seite #command .ov-load{display:none!important}
+/* Anordnen: gewählte Karte */
+.hm-gewaehlt{outline:2px solid var(--gold)!important;outline-offset:3px;border-radius:26px}
+.hm-leiste{flex-wrap:wrap}.hm-wahl{flex-basis:100%;display:grid;gap:4px;padding:4px 6px 8px;border-bottom:1px solid #ffffff24;margin-bottom:6px}.hm-wahl b{font:600 14px/1.3 Inter,system-ui;color:#f6f3ec}.hm-wahl span{display:flex;gap:6px}.hm-wahl button{flex:1;min-height:44px;border-radius:22px;border:1px solid #ffffff2e;background:#ffffff14;color:#fff;font:560 14px Inter,system-ui;white-space:nowrap}.hm-wahl button:disabled{opacity:.38}
+#tab-heute.hm-seite [data-mod=goal] .hm-inhalt .link4 small{display:none}#tab-heute.hm-seite [data-mod=vitals] .hm-inhalt .taphint{display:none}
+html[data-orbit] body #tab-heute.hm-seite .hm-inhalt .bar-mini i{background:var(--gold)!important}
+.hm-rueck.oben{bottom:auto;top:calc(env(safe-area-inset-top,0px) + 12px)}
+:is(#wertSheet,#nahrungSheet) .wert-zeile input[type=text]{background:none!important;border:0!important;box-shadow:none!important}
+/* Dieser Stand (Über ORVIA) */
+.stand-karte{padding:6px 18px 14px}.stand-karte dl{margin:0}.stand-karte dl div{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.4fr);gap:12px;padding:11px 0;border-top:1px solid #ffffff1c}.stand-karte dl div:first-child{border-top:0}.stand-karte dt{font:500 15px/1.35 Inter,system-ui;color:#d9d1c4}.stand-karte dd{margin:0;font:500 15px/1.35 Inter,system-ui;text-align:right;overflow-wrap:anywhere}.stand-kopie{width:100%;min-height:48px;margin:10px 0 0;border-radius:24px;border:1px solid #ffffff2e;background:#ffffff14;color:inherit;font:600 16px Inter,system-ui}.stand-karte p{margin:10px 0 0;font:450 13px/1.45 Inter,system-ui;color:#cfc8bb}
+html[data-theme=light] .stand-karte :is(dt,p){color:#565a63}html[data-theme=light] .stand-karte dl div{border-color:#0000001a}html[data-theme=light] .stand-kopie{background:#0000000a;border-color:#00000026}
+/* Freigabe: wörtlicher Text und Angaben */
+.ki-freitext{display:block;margin:12px 0}.ki-freitext span{display:block;font:560 14px/1.3 Inter,system-ui;margin-bottom:6px;color:#e6dbc9}.ki-freitext textarea{width:100%;box-sizing:border-box;min-height:92px;padding:12px 14px;border-radius:18px;border:1px solid #ffffff2e;background:#ffffff14;color:#fffaf0;font:450 17px/1.4 Inter,system-ui;resize:vertical}
+.ki-freiliste{list-style:none;margin:6px 0 10px;padding:0}.ki-freiliste li{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px;padding:6px 0;border-top:1px solid #ffffff1c}.ki-freiliste b{display:block;font:500 15.5px/1.35 Inter,system-ui}.ki-freiliste small{display:block;font:450 13px/1.35 Inter,system-ui;opacity:.8}.ki-heikel[hidden],[data-ki=frei-immer][hidden]{display:none!important}
+.ki-tor .ki-still{min-height:44px}
+#gmPlan .ki-tor{margin:0 18px 10px!important;width:auto}
+/* Aktivitäten: Die Abdunklung oben links gehört zum Titel. Ist er weggescrollt oder noch nicht da, ist sie es auch. */
+#see::after{opacity:var(--titel,1);transition:opacity .28s ease}html[data-fahrt] #see::after{opacity:0;transition:none}
+/* Bereich ohne 3D: lesbare Liste mit denselben Wegen */
+#bereichSheet button.br-z{all:unset;box-sizing:border-box;display:grid;grid-template-columns:1fr 18px;align-items:center;gap:2px 12px;width:100%;min-height:58px;padding:8px 2px;border-top:1px solid #ffffff1f;cursor:pointer}#bereichSheet button.br-z:first-of-type{border-top:0}#bereichSheet .br-z b{font:400 20px/1.2 var(--anzeige)}#bereichSheet .br-z svg{width:18px;height:18px;fill:none;stroke:#d9c9a8;stroke-width:1.9}#bereichSheet .br-z:focus-visible{outline:2px solid var(--gold);outline-offset:2px;border-radius:10px}html[data-theme=light] #bereichSheet .br-z{border-color:#0000001a}
+/* Plan ohne Ziel: keine erfundene Strecke, die Einladung ist ein Knopf */
+#gipfelweg.leer .weg-line,#gipfelweg.leer .weg-goal i{display:none}#gipfelweg.leer .weg-goal span{right:-40px;padding:12px 18px 13px;border-radius:22px;background:#0b0e1480;-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:1px solid #ecc98c73;bottom:10px}#gipfelweg.leer .weg-goal b{color:#ffe0ab}
+/* Plan: Der Weg zum Assistenten steht auf jeder Bildschirmhöhe im ersten Bild */
+html[data-orbit="0"]:not([data-theme=light]) body .screen #tab-plan #gmPlan>.hdr{height:min(calc(var(--lw)*1.69 - var(--sat)),calc(100dvh - 190px - env(safe-area-inset-bottom)))!important}
+#gmPlan .ki-tor{background:#10141cb8!important;-webkit-backdrop-filter:blur(16px) saturate(1.2);backdrop-filter:blur(16px) saturate(1.2)}html[data-theme=light] #gmPlan .ki-tor{background:#ffffffe0!important}
+/* Ziel, Handplanung und Werkzeuge in einer Reihe. Die alte, übermalte Zielkarte bleibt auch für Tastatur und VoiceOver weg */
+html[data-orbit="0"]:not([data-theme=light]) body #tab-plan #gmPlan .focus5{display:none!important}.pl-route.drei{gap:4px}.pl-route.drei .pl-btn{flex:1;white-space:nowrap;font-size:13px}

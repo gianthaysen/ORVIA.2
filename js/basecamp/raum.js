@@ -96,13 +96,14 @@ export function strecke(welt,R,P,H){const O=alleOrte(welt),F=welt.flugpunkte||{}
 // Größte Entfernung je 1/64 des Rundblicks, aus den Halbzahlen der Tiefenkarte (für die Sichtprüfung der Netzspalten)
 function spaltenweite(d,W,H){const o=new Float32Array(64),n=W/64,h=x=>{const e=x>>10&31,m=x&1023;return e?(1+m/1024)*2**(e-15):m/1024*2**-14};for(let i=0;i<64;i++){let b=0;for(let j=0;j<H;j+=2)for(let k=i*n;k<(i+1)*n;k++){const v=d[j*W+k];if(v>b)b=v}for(const k of [i*n-1,(i+1)*n]){for(let j=0;j<H;j+=2){const v=d[j*W+(k+W)%W];if(v>b)b=v}}o[i]=Math.min(90,h(b))}return o}
 
+const pause_=ms=>new Promise(r=>setTimeout(r,ms))
 export class Raum{
   // pfad: Ordner mit welt.json · rueck: {gegenstand,weg,bewegt,fehler}
   constructor(canvas,welt,pfad,rueck={}){
     this.c=canvas;this.welt=welt;this.pfad=pfad;this.rueck=rueck;this.lager=new Map();this.yaw=0;this.pitch=GRUND;this.fov=1;this.vy=0;this.vp=0;this.licht1=[0,0,1,1];this.glut=0;this.zGlut=0;this.misch=1;this.t0=performance.now();this.bilder=[];this.aktiv=false;this.nr=0;this.ruhF=1;this.blicke=new Map();this.hoechst=Math.min(3,devicePixelRatio||1);this.stufe=1
     this.ruhig=matchMedia('(prefers-reduced-motion: reduce)');this.gl=null;this.#start()
-    canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();this.verloren=true})
-    canvas.addEventListener('webglcontextrestored',()=>{this.verloren=false;this.nr++;this.weg?.auf?.(false);this.weg=null;this.lager.clear();this.bilder.length=0;this.#start();if(this.tafelB)this.tafel(this.tafelB);if(this.schlaf||!this.ort)return;this.oeffne(this.ort,this.licht,false).catch(x=>this.rueck.fehler?.(x))})
+    canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();this.verloren=true;const w=this.weg;this.weg=null;w?.auf?.(false);clearTimeout(this.warteG);this.warteG=setTimeout(()=>{if(this.verloren)this.rueck.verloren?.()},2500)})
+    canvas.addEventListener('webglcontextrestored',()=>{this.verloren=false;clearTimeout(this.warteG);this.nr++;this.weg?.auf?.(false);this.weg=null;this.lager.clear();this.bilder.length=0;this.#start();if(this.tafelB)this.tafel(this.tafelB);if(this.schlaf||!this.ort)return;this.oeffne(this.ort,this.licht,false).catch(x=>this.rueck.fehler?.(x))})
     this.#gesten()
   }
   #start(){
@@ -141,7 +142,9 @@ export class Raum{
   // Echte Geometrie für die Fahrten nachladen. Scheitert das, bleibt es bei der bisherigen Darstellung.
   /** Vor dem Eintreten von außen: Geometrie und Farben sofort holen, nicht erst nach der Ankunft */
   vorHaus(n,l){if(!this.haus||this.haus.licht===l)return;this.#hausVor(n,l)}
-  async #hausVor(n,l){const h=this.haus;if(!h||h.aus)return;try{await h.lade();if(this.haus!==h||!h.bereit)return;await h.stimmung(l);const O=alleOrte(this.welt),L=[n,...new Set(Object.keys(O).filter(z=>z!==n).sort((a,b)=>{const d=q=>Math.hypot(...O[q].pos.map((v,i)=>v-O[n].pos[i]));return d(a)-d(b)}))];this.richt=L.map(z=>[z,O[z].pos]);this.wecke()}catch(x){h.aus=true;this.rueck.fehler?.(x)}}
+  #hausDa(){const h=this.haus;return !!(h?.bereit&&!h.aus&&h.licht===this.licht)}
+  #hausVor(n,l){return this.hausP=this.#hausHol(n,l)}
+  async #hausHol(n,l){const h=this.haus;if(!h||h.aus)return;try{await h.lade();if(this.haus!==h||!h.bereit)return;await h.stimmung(l);const O=alleOrte(this.welt),L=[n,...new Set(Object.keys(O).filter(z=>z!==n).sort((a,b)=>{const d=q=>Math.hypot(...O[q].pos.map((v,i)=>v-O[n].pos[i]));return d(a)-d(b)}))];this.richt=L.map(z=>[z,O[z].pos]);this.wecke()}catch(x){h.aus=true;this.rueck.fehler?.(x)}}
   async oeffne(n,l,blick){const e=await this.#grund(n,l);if(this.weg){const w=this.weg;this.weg=null;w.auf?.(false)}this.jetzt=e;this.ort=n;this.licht=l;this.pos=this.welt.orte[n].pos;const A=this.ankunft(n);this.ruhF=A[2];if(blick!==false){this.yaw=blick!=null?blick*Math.PI/180:A[0];this.pitch=blick!=null?GRUND:A[1];this.fov=this.ruhF;this.zoom=null}this.misch=1;this.#raeume([e]);this.wecke();this.rueck.ort?.(n);this.#voll(e).then(()=>this.vorladen()).catch(x=>this.rueck.fehler?.(x));return e}
   async licht_(l){if(l===this.licht)return;const n=this.ort;if(!n){this.licht=l;return}await this.#grund(n,l);if(this.weg||this.ort!==n)return;await this.oeffne(n,l,false)}
   /** Kürzeste Folge von Standpunkten nach Weglänge. Stationen (welt.stationen) sind nur Kamerapunkte in der Luft, nie ein Ziel. ohne: ausgelassene Station */
@@ -164,6 +167,8 @@ export class Raum{
     const von=[...new Set(w0?[w0.wo(w0.s).hop.a,w0.wo(w0.s).hop.b]:[this.ort])],alle=new Set(von.flatMap(o=>[o,...(o===n?[]:this.route(o,n))])),L=new Map()
     for(const s of Object.keys(this.welt.stationen||{}))if(alle.has(s)&&!von.includes(s))try{L.set(s,await this.#grund(s,this.licht))}catch{delete this.welt.stationen[s];delete alleOrte(this.welt)[s];clearTimeout(warnt);return nr===this.nr?this.#fluege(n,opt):false}
     try{await Promise.all([...alle].map(async o=>L.set(o,await this.#grund(o,this.licht))))}catch(x){this.rueck.fehler?.(x);clearTimeout(warnt);return nr===this.nr?this.#direkt(n,opt):false}
+    // Die Fahrt braucht die echte Geometrie: ohne sie ginge die Kamera durch gedehnte Wände. Ist sie noch unterwegs, kurz warten, sonst ein ruhiger direkter Übergang.
+    if(!this.weg?.flug&&!opt.hinaus&&!this.einflug&&!this.#hausDa()){if(this.haus&&!this.haus.aus)await Promise.race([this.hausP||this.#hausVor(this.ort,this.licht),pause_(700)]);if(!this.#hausDa()){clearTimeout(warnt);return nr===this.nr?this.#direkt(n,opt):false}}
     clearTimeout(warnt);if(nr!==this.nr||!this.jetzt||!this.aktiv&&!this.weg&&this.schlaf)return false
     const alt=this.weg?.flug?this.weg:null,O=alleOrte(this.welt);let P=[],H=[],A={p:this.pos,d:null,v:0,rate:[0,0,0]},R
     if(alt){                                                   // aus der Bewegung heraus: zum näheren Ende der Teilstrecke
@@ -201,7 +206,7 @@ export class Raum{
     w.q=w.wo(w.s);const e=klemm(L>0?w.s/L:x,0,1);w.e=w.e0+(1-w.e0)*e;this.rueck.takt?.(w.e,w.n,w.zeigt,this.#raumBei(w,dt))
     if(x>=1){const b=w.L.get(w.n);this.weg=null;this.jetzt=b;this.ort=w.n;this.pos=this.welt.orte[w.n].pos;this.ruhF=this.ankunft(w.n)[2];[this.yaw,this.pitch,this.fov]=[wickel(w.Z[0]),w.Z[1],w.Z[2]];this.misch=b.bild?1-(b.neu?.()??0):1;this.#raeume([b]);if(!w.hinaus){this.rueck.ort?.(w.n);this.vorladen()}w.auf(true)}}
   /** Von außen geführte Kamera über dem Bild der Terrasse (js/flug.js): {p:Ort, g:Drehung, n:Neigung, f:Brennweite, m:Bildmitte}, Längen in Bildbreiten */
-  fremd(k){this.frei=k;if(!k){this.schmutz=true;return this.wecke()}if(!this.jetzt||this.verloren)return;this.#groesse();this.#zeichne(performance.now())}
+  fremd(k){this.frei=k;if(!k){this.schmutz=true;return this.wecke()}if(!this.jetzt||this.verloren)return;try{this.#groesse();this.#zeichne(performance.now())}catch(x){this.frei=null;this.rueck.fehler?.(x)}}
   // Direkte Wahl: ein einziger Übergang aus dem sichtbaren Bild ins Zielbild. Kein Zwischenraum wird geladen oder gemeldet.
   async #direkt(n,opt){const w=this.weg
     if(w?.direkt){if(n===w.n){w.um=false;return w.ende}if(n===w.von&&!w.stand&&!w.um){this.nr++;w.um=true;w.auf(false);return w.ende=new Promise(ok=>w.auf=ok)}if(n===w.von&&w.um)return w.ende}
@@ -278,7 +283,9 @@ export class Raum{
   #spalten(e,ort,auge,yaw,pitch){if(Math.abs(pitch)>.62)return null;const [lx,ly]=this.linse(),w=Math.atan(lx*1.06/Math.max(.25,Math.cos(pitch)-ly*Math.abs(Math.sin(pitch)))),a=ort[0]-auge[0],b=ort[1]-auge[1],n=[[Math.sin(yaw+w-Math.PI/2),Math.cos(yaw+w-Math.PI/2)],[Math.sin(yaw-w+Math.PI/2),Math.cos(yaw-w+Math.PI/2)],[Math.sin(yaw),Math.cos(yaw)]],L=[];if(w>1.4)return null
     for(let i=0;i<64;i++){const r=e.weit[i],p=[[a,b]];for(const k of [i,i+.5,i+1]){const z=(k/64-.5)*TAU;p.push([a+Math.sin(z)*r*1.02,b+Math.cos(z)*r*1.02])}if(n.every(q=>p.some(v=>v[0]*q[0]+v[1]*q[1]>-.02))){const l=L[L.length-1];if(l&&l[0]+l[1]===i)l[1]++;else L.push([i,1])}}return L}
   #feuerSicht(){const o=this.pos,{vor}=this.achsen();return (this.welt.feuer||[]).some(f=>{const z=[f[0]-o[0],f[1]-o[1],f[2]+.3-o[2]],n=Math.hypot(...z);return n<14&&(z[0]*vor[0]+z[1]*vor[1]+z[2]*vor[2])/n>.62&&(f[4]||[]).includes(this.ort)})}
-  #takt(t){this.raf=0;if(!this.aktiv||this.verloren)return;const dt=this.letzt?Math.min(50,t-this.letzt):16.7;this.letzt=t;let weiter=false
+  // Ein Fehler in einem Bild hält nie die ganze Ansicht an: der Weg endet am letzten festen Ort, danach geht es weiter. Bei Dauerfehlern wird neu aufgebaut.
+  #takt(t){this.raf=0;if(!this.aktiv||this.verloren)return;try{this.#bildlauf(t);this.fehlt_=0}catch(x){this.rueck.fehler?.(x);this.fehlt_=(this.fehlt_||0)+1;this.halt();if(this.fehlt_>3){this.verloren=true;this.rueck.verloren?.()}else this.wecke()}}
+  #bildlauf(t){const dt=this.letzt?Math.min(50,t-this.letzt):16.7;this.letzt=t;let weiter=false
     const laden=this.bilder.shift();if(laden){laden();weiter=true}
     else if(this.richt?.length&&!this.weg&&!this.greift&&!this.frei&&!this.zoom){const [z,o]=this.richt[0];if(this.haus.richte(z,o))this.richt.shift();weiter=weiter||!!this.richt.length}
     if(!this.jetzt){if(weiter||this.bilder.length)this.wecke();return}

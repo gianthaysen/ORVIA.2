@@ -22,7 +22,14 @@
       '<div class="see-werte">'+w.map(function(c){return '<span><b>'+esc(c[0])+'</b>'+(c[1]?'<small>'+esc(c[1])+'</small>':'')+'</span>';}).join('')+'</div>'+
       '<div class="see-los"><button type="button" data-auf="details">Details<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 6 6 6-6 6"/></svg></button>'+(gps?'<button type="button" data-auf="karte">Karte öffnen</button>':'')+'</div>';
     var key=id(a)+'|'+(ORVIA.user&&ORVIA.user.id||'')+'|'+ende;if(key!==gezeigt||neu){gezeigt=key;var n=SEE.waehle({route:W,puls:+(vm.avgHr||(a.summary||{}).avgHr)||0});k.dataset.gps=n?'1':'0';}
+    passeAn();
   }
+  /* Der Hauptknopf steht im ersten Bild ganz über der Leiste. Gemessen statt gerechnet: Kopf, Statusleiste und Leiste sind je Gerät verschieden hoch. */
+  var passt=0;function passeAn(){cancelAnimationFrame(passt);passt=requestAnimationFrame(function(){
+    var h=host.querySelector('.see-held'),b=host.querySelector('.hub-act.primary'),t=document.getElementById('tab-akt');if(!h||!b||t.classList.contains('hide')||document.documentElement.dataset.fahrt)return;
+    var L=document.querySelector('#leiste .tabwrap,.tabwrap'),r=L&&L.getBoundingClientRect(),nativ=document.documentElement.classList.contains('nativ-leiste'),q=document.createElement('i');q.style.cssText='position:fixed;bottom:0;height:calc(env(safe-area-inset-bottom,0px) + var(--leiste,86px));visibility:hidden';document.body.appendChild(q);var u=innerHeight-q.offsetHeight;q.remove();if(!nativ&&r&&r.height&&r.top>innerHeight*.6)u=Math.min(u,r.top);
+    var ist=b.getBoundingClientRect().bottom+scrollY,neu=Math.round(h.offsetHeight+(u-12-ist)),inhalt=h.querySelector('.see-karte').scrollHeight+20;neu=Math.max(inhalt,Math.min(760,neu));if(Math.abs(neu-h.offsetHeight)>1){h.style.setProperty('height',neu+'px','important');h.style.setProperty('min-height','0','important');}});}
+  window.addEventListener('resize',passeAn);window.addEventListener('orientationchange',passeAn);
   function zurKarte(n){var m=document.querySelector('#gmActPage :is(.ax-vroute,.route-map,.pl-route)');if(m)m.scrollIntoView({block:'center',behavior:'auto'});else if(n<12)setTimeout(function(){zurKarte(n+1);},60);}
   function schritt(d){var l=liste(),i=l.findIndex(function(a){return id(a)===akt;})+d;if(i<0||i>=l.length)return;akt=id(l[i]);zeige();}
   function einbau(){
@@ -37,7 +44,7 @@
   new MutationObserver(function(){if(!document.getElementById('tab-akt').classList.contains('hide')||!host.querySelector('.see-held'))einbau();}).observe(host,{childList:true});
   new MutationObserver(einbau).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme','data-orbit']});
   window.addEventListener('orvia:konto',function(){akt=null;gezeigt='';zeige(true);});
-  window.addEventListener('orvia:seite',function(e){if(e.detail.seite==='akt')zeige();});
+  window.addEventListener('orvia:seite',function(e){if(e.detail.seite==='akt'){zeige();setTimeout(passeAn,60);}});
   if(host.childElementCount)einbau();
   ORVIA.see.einheit=function(i){akt=String(i);zeige();};
 })();

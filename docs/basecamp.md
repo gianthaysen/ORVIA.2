@@ -85,7 +85,7 @@ Cycles würfelt bei Glas die Deckung je Bildpunkt. Das war das Korn in den Fenst
 | `js/basecamp/meshopt.js` | Entpacker für `haus.bin` |
 | `assets/basecamp/v3/haus-1/haus.bin` | 362.227 Dreiecke, 3,8 MB |
 | `assets/basecamp/v3/haus-1/ersatz-<licht>.webp` | Farben für Flächen, die kein Raumbild sieht |
-| `assets/flug/v2` | Landschaft ohne Haus, dazu Hausausschnitte. Die Maße in `HAUS` (`js/flug.js`) gehören zu genau diesen Bildern |
+| `assets/flug/v4` | Landschaft ohne Haus, dazu Hausausschnitte. Die Maße in `HAUS` (`js/flug.js`) gehören zu genau diesen Bildern |
 
 - Fehlt eine Datei oder ist sie beschädigt, fliegt die Kamera mit der Technik aus v8-543.
 - Vor der ersten Fahrt müssen Tiefenwürfel entstehen, eine Seite je Bild. Bis dahin gilt die alte Technik. Nach einer Pause lädt schon der Anflug die Farben nach (`vorHaus`).
