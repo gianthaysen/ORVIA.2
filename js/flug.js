@@ -42,6 +42,8 @@
   var DA={winter:1};   /* Jahreszeiten mit fertigen Ansichten. Fehlt eine, gelten die kurzen Übergänge. */
   /* v8-544: Das Haus ist echte Geometrie (js/basecamp/haus.js). Die Landschaft liegt ohne Haus darunter, die Farben des Hauses stammen aus dem
      Ausschnitt der fertigen Ansicht. Fehlt etwas davon, gelten die bisherigen Ansichten aus v1. Ausschnitte in denselben Tangenten wie SICHT. */
+  /* Schneefarbe je Licht: Lücken am Bildrand zeigen nie, was unter der Flugebene liegt */
+  var GRUND={abend:[.631,.579,.686],tag:[.792,.801,.831],nacht:[.252,.367,.559],morgen:[.672,.601,.693]};
   var HAUS={H:[-.43,.03358,.01009,-.16053],M:[-.62,.11455,-.00984,-.62459],A:[-.62,.56,-.10173,-1.34],C:[-1.0,.23017,.1386,-1.12],B:[-.66,.9,.98,-1.18]},haus=null,hausWeg=false,vA_=null,ebene='v1';
   function mitHaus(){if(hausWeg||root.ORVIA_HAUS===false)return Promise.resolve(false);if(haus)return haus.bereit?Promise.resolve(true):haus.lade();
     if(!(gl.getExtension('EXT_color_buffer_half_float')||gl.getExtension('EXT_color_buffer_float'))){hausWeg=true;return Promise.resolve(false);}
@@ -83,7 +85,7 @@
   function groesse(){var w=Math.round(cv.clientWidth*schaerfe),h=Math.round(cv.clientHeight*schaerfe);if(w&&h&&(cv.width!==w||cv.height!==h)){cv.width=w;cv.height=h;}}
   /* L: [[Ansicht, Gewicht]] · Grund ist die nähere Ansicht samt gedehnter Stellen, die andere füllt diese Lücken mit echten Flächen, danach der weiche Übergang */
   function zeichne(k,L){
-    if(!gl)return;groesse();var B=cv.clientWidth||1,H=cv.clientHeight||1,a=achsen(k.g,k.n);gl.useProgram(U.p);gl.bindVertexArray(vA_);gl.viewport(0,0,cv.width,cv.height);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);
+    if(!gl)return;groesse();var B=cv.clientWidth||1,H=cv.clientHeight||1,a=achsen(k.g,k.n);gl.useProgram(U.p);gl.bindVertexArray(vA_);gl.viewport(0,0,cv.width,cv.height);{var g_=GRUND[look.split('-')[1]]||GRUND.abend;gl.clearColor(g_[0],g_[1],g_[2],1);}gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);
     gl.uniform3fv(U.auge,k.p);gl.uniform3fv(U.r1,a.r);gl.uniform3fv(U.h1,a.h);gl.uniform3fv(U.b1,a.b);gl.uniform3fv(U.r0,A0.r);gl.uniform3fv(U.h0,A0.h);gl.uniform3fv(U.b0,A0.b);gl.uniform4f(U.linse,2*k.f,2*k.f*B/H,k.m[0],k.m[1]*B/H);gl.uniform1i(U.bild,0);gl.uniform1i(U.tiefe,1);
     function lege(n,deck,echt,auf){var s=SICHT[n],e=lager[n];if(!e)return;gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,e.bild);gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,e.tiefe);gl.uniform4fv(U.feld,s.tan);gl.uniform3fv(U.ort,s.pos);gl.uniform1f(U.deck,deck);gl.uniform1f(U.echt,echt===true?1:+echt);gl.uniform1f(U.vor,auf?.03:0);if(!auf)gl.clear(gl.DEPTH_BUFFER_BIT);
       if(deck<1){gl.colorMask(false,false,false,false);gl.drawElements(gl.TRIANGLES,U.n,gl.UNSIGNED_INT,0);gl.colorMask(true,true,true,true);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);}gl.drawElements(gl.TRIANGLES,U.n,gl.UNSIGNED_INT,0);gl.disable(gl.BLEND);}

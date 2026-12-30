@@ -96,7 +96,8 @@ vec4 eins(sampler2D b,sampler2D t,vec4 f,vec3 o,float ein,vec3 k,vec3 n){if(ein<
  vec2 px=1./vec2(textureSize(t,0));float s=0.,e=.05+z*.0022/max(c,.1),w=0.;if(n.z>.55&&(P.y<-12.4||P.x>9.8))e=max(e,.30);for(int i=0;i<5;i++){vec2 g=i==0?vec2(0):px*1.1*vec2(i<3?1.:-1.,(i==1||i==3)?1.:-1.);s+=1.-smoothstep(e,e*2.2,z-textureLod(t,u+g,0.).r);}s=smoothstep(.35,1.,s*.2);if(s<=0.)return vec4(0);
  for(int i=0;i<8;i++){float a=float(i)*.7854+.3,g=i%2==0?14.:6.;w+=1.-smoothstep(.15+e,.3+e*2.5,z-textureLod(t,u+vec2(cos(a),sin(a))*g*px,0.).r);}s*=mix(.04,1.,smoothstep(.15,1.,w*.125));
  float x=ein*s*smoothstep(.02,.14,c)/(2.*(1.-dot(q,k))+.0015);return vec4(texture(b,u).rgb*x,x);}
-void main(){vec3 k=normalize(P-auge),n=normalize(N);vec4 s=eins(bA,tA,fA,oA,ein.x,k,n)+eins(bB,tB,fB,oB,ein.y,k,n);s+=vec4(texture(ersatz,L).rgb,1.)*(s.a<1.?.12:0.);
+void main(){if(P.z<-1.84)discard;   // unter der Wasserlinie: hier spiegelt der See
+ vec3 k=normalize(P-auge),n=normalize(N);vec4 s=eins(bA,tA,fA,oA,ein.x,k,n)+eins(bB,tB,fB,oB,ein.y,k,n);s+=vec4(texture(ersatz,L).rgb,1.)*(s.a<1.?.12:0.);
  float zart=P.z<2.4?smoothstep(-16.7,-15.3,P.y)*(P.y<4.?1.-smoothstep(13.2,15.2,P.x):1.):1.;if(zart<=.01)discard;aus=vec4(s.rgb/s.a,1.)*deck*zart;}`   // Schnee um das Haus läuft weich in die Landschaft aus
 export class HausAussen{
   constructor(gl,pfad){this.gl=gl;this.pfad=pfad;this.tiefe={};this.bereit=false}
